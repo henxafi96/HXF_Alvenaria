@@ -23,7 +23,7 @@ export interface TipoEstacaCadastro { id: string; nome: string; tipo: string; D:
 export interface ElBloco { id: string; name: string; x: number; y: number; n: number; dir: 'x' | 'y'; est: string; }
 export interface ElSapata { id: string; name: string; x: number; y: number; B: number | null; h: number | null; }
 export interface ElBaldrame { id: string; name: string; x1: number; y1: number; x2: number; y2: number; b: number | null; h: number | null; corrida: boolean; Bc: number | null; }
-export interface ElRadier { id: string; name: string; x1: number; y1: number; x2: number; y2: number; h: number; }
+export interface ElRadier { id: string; name: string; x1: number; y1: number; x2: number; y2: number; /** null = espessura padrão (radH) */ h: number | null; }
 export interface ElementosFundacao { blocos: ElBloco[]; sapatas: ElSapata[]; baldrames: ElBaldrame[]; radiers: ElRadier[]; }
 export interface ParamFund {
   tipo: string; fck: number; cob: number; bB: number; hB: number; spt: string; solo: string;

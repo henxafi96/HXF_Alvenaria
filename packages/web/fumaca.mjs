@@ -1,5 +1,5 @@
 // Teste de fumaça do frontend montado (packages/web/dist): serve os arquivos, abre no Chrome instalado, passa pelas
-// vistas Planta, Fiadas e 3D, lança paredes e uma porta, arrasta uma parede, desfaz, abre as pendências e troca de exemplo. Falha em qualquer erro da página.
+// vistas Planta, Fiadas e 3D, lança paredes e uma porta, arrasta uma parede, desfaz, lança radier, bloco e um patamar, abre as pendências e troca de exemplo. Falha em qualquer erro da página.
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {extname, join, dirname} from 'node:path';
@@ -36,6 +36,17 @@ await passo('lançamento', async () => {
   if (await pg.getByLabel('X inicial (cm)').inputValue() !== '750') throw new Error('desfazer não voltou a parede');
   await pg.keyboard.press('Escape');
 });
+await passo('fundação e nível', async () => {
+  await pg.getByRole('button', {name: 'Fundação', exact: true}).click(); await pg.getByRole('heading', {name: 'Fundação'}).waitFor({timeout: 3000});
+  await pg.getByRole('button', {name: 'Radier'}).last().click(); await pg.waitForTimeout(800);
+  await pg.keyboard.press('k'); await clique(300, 450); await pg.getByRole('heading', {name: /^Bloco B/}).waitFor({timeout: 3000});
+  await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape');
+  await pg.getByRole('button', {name: 'Térreo', exact: true}).click(); await pg.getByRole('heading', {name: 'Térreo'}).waitFor({timeout: 3000});
+  await pg.getByRole('button', {name: '+ Nível intermediário'}).click();
+  await pg.keyboard.press('l'); await clique(300, 240); await clique(600, 450); await pg.getByRole('heading', {name: 'Laje LP1'}).waitFor({timeout: 3000});
+  if (await pg.getByLabel('Nível (face inferior) (cm)').inputValue() !== '140') throw new Error('laje do patamar fora de +140');
+  await pg.keyboard.press('Escape');
+});
 await passo('fiadas', async () => { await pg.keyboard.press('f'); await pg.getByText('Fiada 1 de 14').waitFor({timeout: 3000}); await pg.keyboard.press('PageUp'); await pg.getByText('Fiada 2 de 14').waitFor({timeout: 3000}); });
 await passo('3d', async () => { await pg.keyboard.press('Escape'); await pg.keyboard.press('3'); await pg.locator('.tres canvas').waitFor({timeout: 5000}); await pg.getByRole('radio', {name: 'Opacos'}).click(); });
 await passo('pendências', async () => { await pg.locator('.bt-pend').click(); await pg.getByRole('dialog').waitFor({timeout: 3000}); await pg.getByRole('button', {name: 'Fechar'}).click(); });
@@ -43,4 +54,4 @@ await passo('exemplo', async () => { await pg.selectOption('select[aria-label="A
 await b.close(); srv.close();
 const reais = erros.filter(e => !/fonts\.googleapis|ERR_FAILED/.test(e));
 if (reais.length) { console.error('falhou:\n' + reais.join('\n')); process.exit(1); }
-console.log('fumaça do frontend: ok (planta, lançamento, fiadas, 3D, pendências, exemplo)');
+console.log('fumaça do frontend: ok (planta, lançamento, fundação, nível, fiadas, 3D, pendências, exemplo)');

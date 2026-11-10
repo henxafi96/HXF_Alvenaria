@@ -1,8 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type {ReactNode} from 'react';
 import type {Linha, ResultadoPaginacao, Peca} from '@hxf/core/motor';
-import {pillarRect, stairInfo} from '@hxf/core/motor';
-import {fmt, comprimento, horizontal, type PavimentoL, type ConfigLancamento} from '@hxf/core';
+import {pillarRect, stairInfo, estType} from '@hxf/core/motor';
+import {fmt, comprimento, horizontal, type PavimentoL, type ConfigLancamento, type ElementosFundacao} from '@hxf/core';
 import {Desenho2D, type Interacao} from './Desenho2D';
 import {corPeca, furos, limites, retParede} from './geometria';
 import type {Previa, Sel} from '../estado/lancamento';
@@ -25,6 +25,10 @@ interface Props {
   chave: string;
   /** durante o arrasto os pontos automáticos de graute (da paginação anterior) ficam escondidos */
   arrastando: boolean;
+  /** nível Fundação: elementos lançados, resultado do cálculo (pode faltar) e parâmetros; o pavimento vira referência */
+  fundacao?: {els: ElementosFundacao; K: any | null; Fp: any} | null;
+  /** nível intermediário ativo (destaca o que está nele) */
+  nivel?: string | null;
 }
 
 const TRACO = '#3f4d49';
@@ -38,19 +42,20 @@ function retSeg(w: Seg, t: number) {
 }
 
 /** planta do pavimento: elementos lançados (editáveis) ou, no modo fiada, os blocos da fiada escolhida */
-export function Planta({R, pav, pavBaixo, C, sel, fiada, medidas, previa, interacao, chave, arrastando}: Props) {
+export function Planta({R, pav, pavBaixo, C, sel, fiada, medidas, previa, interacao, chave, arrastando, fundacao, nivel}: Props) {
   const q = limites(R);
   const k = fiada ? fiada - 1 : null;
   const tw = (w: {t: number | null}) => w.t ?? C.t;
   const eSel = (tipo: string, id: string) => sel?.tipo === tipo && sel.id === id;
   return (
-    <Desenho2D quadro={q} chave={chave} rotulo={fiada ? `Planta da fiada ${fiada}` : 'Planta do pavimento'} interacao={interacao} malha={C.grid || 15}>
+    <Desenho2D quadro={q} chave={chave} rotulo={fundacao ? 'Planta da fundação' : fiada ? `Planta da fiada ${fiada}` : 'Planta do pavimento'} interacao={interacao} malha={C.grid || 15}>
+      <g opacity={fundacao ? 0.42 : 1} pointerEvents={fundacao ? 'none' : undefined}>
       {/* pavimento de baixo, como referência */}
       {pavBaixo && k == null && pavBaixo.walls.map(w => { const r = retSeg(w, tw(w)); return <rect key={'b' + w.id} x={r.x} y={r.y} width={r.w} height={r.h} fill="none" stroke="#9aa79f" strokeWidth={0.8} strokeDasharray="5 4" pointerEvents="none" />; })}
 
       {pav.slabs.map(s => (
         <g key={s.id} data-el={`laje:${s.id}`} style={{cursor: 'pointer'}}>
-          <rect x={s.x1} y={s.y1} width={s.x2 - s.x1} height={s.y2 - s.y1} fill={s.nv ? 'rgba(241,102,46,.08)' : 'rgba(103,174,134,.14)'} stroke="#8fb5a8" strokeWidth={0.8} strokeDasharray="6 4" />
+          <rect x={s.x1} y={s.y1} width={s.x2 - s.x1} height={s.y2 - s.y1} fill={s.nv ? (s.nv === nivel ? 'rgba(241,102,46,.22)' : 'rgba(241,102,46,.08)') : nivel ? 'rgba(103,174,134,.06)' : 'rgba(103,174,134,.14)'} stroke={s.nv === nivel && nivel ? 'var(--laranja)' : '#8fb5a8'} strokeWidth={s.nv === nivel && nivel ? 1.6 : 0.8} strokeDasharray="6 4" />
           <text x={s.x1 + 18} y={s.y1 + 30} fontSize={11} fill="var(--verde)" fontFamily="var(--fonte-titulo)" fontWeight={700} pointerEvents="none">{s.name}<tspan fontWeight={400}> · h {fmt(s.esp)} · nível {fmt(s.level)}</tspan></text>
         </g>
       ))}
@@ -122,7 +127,7 @@ export function Planta({R, pav, pavBaixo, C, sel, fiada, medidas, previa, intera
         ? pav.walls.map(w => {
           const t = tw(w), ved = w.kind === 'vedacao', hz = horizontal(w), L = comprimento(w);
           const m = hz ? {x: Math.min(w.x1, w.x2) + L / 2, y: w.y1 - t / 2 - 8} : {x: w.x1 - t / 2 - 8, y: Math.min(w.y1, w.y2) + L / 2};
-          return <text key={'r' + w.id} x={m.x} y={m.y} fontSize={12} textAnchor={hz ? 'middle' : 'end'} fill={ved ? 'var(--vermelho)' : 'var(--verde)'} fontWeight={700} fontFamily="var(--fonte-titulo)" pointerEvents="none" paintOrder="stroke" stroke="#eef0e8" strokeWidth={3}>{w.name}{ved ? ' (ved.)' : ''}</text>;
+          return <text key={'r' + w.id} x={m.x} y={m.y} fontSize={12} textAnchor={hz ? 'middle' : 'end'} fill={ved ? 'var(--vermelho)' : 'var(--verde)'} fontWeight={700} fontFamily="var(--fonte-titulo)" pointerEvents="none" paintOrder="stroke" stroke="#eef0e8" strokeWidth={3}>{w.name}{ved ? ' (ved.)' : ''}{w.nv ? ` ↳ +${fmt(w.h ?? 0)}` : ''}</text>;
         })
         : R.lines.map(l => {
           const ved = l.kind === 'vedacao', m = l.o === 'H' ? {x: l.x1 + l.L / 2, y: l.y1 - l.t / 2 - 8} : {x: l.x1 - l.t / 2 - 8, y: l.y1 + l.L / 2};
@@ -137,7 +142,9 @@ export function Planta({R, pav, pavBaixo, C, sel, fiada, medidas, previa, intera
         </g>
       ))}
 
-      {sel && (k == null || sel.tipo !== 'parede') && <Selecao sel={sel} pav={pav} C={C} />}
+      {!fundacao && sel && (k == null || sel.tipo !== 'parede') && <Selecao sel={sel} pav={pav} C={C} />}
+      </g>
+      {fundacao && <CamadaFundacao {...fundacao} sel={sel} />}
       <PreviaDesenho previa={previa} C={C} />
     </Desenho2D>
   );
@@ -169,6 +176,68 @@ function Selecao({sel, pav, C}: {sel: Sel; pav: PavimentoL; C: ConfigLancamento}
     out = contorno(r.x1 - 3, r.y1 - 3, r.x2 - r.x1 + 6, r.y2 - r.y1 + 6);
   }
   return <g>{out}</g>;
+}
+
+/** elementos de fundação lançados, com as dimensões do cálculo; em vermelho o que não atende */
+function CamadaFundacao({els, K, Fp, sel}: {els: ElementosFundacao; K: any | null; Fp: any; sel: Sel | null}) {
+  const res = (lista: any[] | undefined, id: string, campo = 'el') => lista?.find((r: any) => r[campo]?.id === id);
+  const cor = (r: any, base: string) => (r && !r.ok ? 'var(--vermelho)' : base);
+  const eSel = (t: string, id: string) => sel?.tipo === t && sel.id === id;
+  const rot = (x: number, y: number, txt: string, r: any, anc: 'start' | 'middle' = 'start') => <text x={x} y={y} fontSize={10} fontWeight={700} textAnchor={anc} fill={r && !r.ok ? 'var(--vermelho)' : '#152826'} fontFamily="var(--fonte-titulo)" paintOrder="stroke" stroke="#eef0e8" strokeWidth={3} pointerEvents="none">{txt}{r && !r.ok ? ' ✗' : ''}</text>;
+  const alca = (t: string, id: string, qual: string, x: number, y: number) => (
+    <g key={qual} data-alca={`${t}:${id}:${qual}`} style={{cursor: 'move'}}><circle cx={x} cy={y} r={9} fill="transparent" /><circle cx={x} cy={y} r={5} fill="#fff" stroke="var(--laranja)" strokeWidth={2.5} /></g>
+  );
+  return (
+    <g>
+      {els.radiers.map(o => {
+        const r = res(K?.radiers, o.id), s = eSel('radier', o.id), bb = Fp.radBb ?? 25;
+        return (
+          <g key={o.id} data-el={`radier:${o.id}`} style={{cursor: 'pointer'}} aria-label={`Radier ${o.name}`}>
+            <rect x={o.x1} y={o.y1} width={o.x2 - o.x1} height={o.y2 - o.y1} fill="rgba(6,81,72,.12)" stroke={s ? 'var(--laranja)' : cor(r, 'var(--verde)')} strokeWidth={s ? 3 : 1.6} />
+            <rect x={o.x1 + bb / 2} y={o.y1 + bb / 2} width={Math.max(0, o.x2 - o.x1 - bb)} height={Math.max(0, o.y2 - o.y1 - bb)} fill="none" stroke="var(--verde)" strokeOpacity={0.18} strokeWidth={bb} pointerEvents="none" />
+            {rot(o.x1 + 8, o.y1 + 18, `${o.name} · h ${fmt(r?.h ?? o.h ?? Fp.radH)}`, r)}
+            {s && [[o.x1, o.y1], [o.x2, o.y1], [o.x2, o.y2], [o.x1, o.y2]].map(([x, y], i) => alca('radier', o.id, 'c' + i, x!, y!))}
+          </g>
+        );
+      })}
+      {els.baldrames.map(o => {
+        const r = res(K?.beams, o.id, 'vb'), s = eSel('baldrame', o.id), b = Math.max(10, o.b || Fp.bB), hz = o.y1 === o.y2;
+        const ret = hz ? {x: o.x1 - b / 2, y: o.y1 - b / 2, w: o.x2 - o.x1 + b, h: b} : {x: o.x1 - b / 2, y: o.y1 - b / 2, w: b, h: o.y2 - o.y1 + b};
+        const Bc = o.corrida && r?.Bc ? r.Bc : 0;
+        return (
+          <g key={o.id} data-el={`baldrame:${o.id}`} style={{cursor: 'pointer'}} aria-label={`Baldrame ${o.name}`}>
+            {Bc > 0 && <rect x={hz ? ret.x : o.x1 - Bc / 2} y={hz ? o.y1 - Bc / 2 : ret.y} width={hz ? ret.w : Bc} height={hz ? Bc : ret.h} fill="rgba(241,102,46,.18)" pointerEvents="none" />}
+            <rect x={ret.x} y={ret.y} width={ret.w} height={ret.h} fill="rgba(6,81,72,.42)" stroke={s ? 'var(--laranja)' : cor(r, 'var(--verde)')} strokeWidth={s ? 2.5 : 1} />
+            {rot(hz ? o.x1 + (o.x2 - o.x1) * 0.3 : o.x1 + b / 2 + 4, hz ? o.y1 - b / 2 - 4 : o.y1 + (o.y2 - o.y1) * 0.3, `${o.name} ${fmt(b)}×${fmt(Math.max(20, o.h || Fp.hB))}${o.corrida ? ' + SC' : ''}`, r, hz ? 'middle' : 'start')}
+            {s && <>{alca('baldrame', o.id, 'p1', o.x1, o.y1)}{alca('baldrame', o.id, 'p2', o.x2, o.y2)}</>}
+          </g>
+        );
+      })}
+      {els.sapatas.map(o => {
+        const r = res(K?.sapatas, o.id), s = eSel('sapata', o.id), B = r?.B ?? o.B ?? 60;
+        return (
+          <g key={o.id} data-el={`sapata:${o.id}`} style={{cursor: 'pointer'}} aria-label={`Sapata ${o.name}`}>
+            <rect x={o.x - B / 2} y={o.y - B / 2} width={B} height={B} fill="rgba(241,102,46,.28)" stroke={s ? 'var(--laranja)' : cor(r, '#b8461a')} strokeWidth={s ? 3 : 1.2} />
+            <path d={`M${o.x - B / 2} ${o.y - B / 2}L${o.x + B / 2} ${o.y + B / 2}M${o.x - B / 2} ${o.y + B / 2}L${o.x + B / 2} ${o.y - B / 2}`} stroke="#b8461a" strokeWidth={0.6} pointerEvents="none" />
+            {rot(o.x, o.y - B / 2 - 4, `${o.name} ${fmt(B)}`, r, 'middle')}
+          </g>
+        );
+      })}
+      {els.blocos.map(o => {
+        const r = res(K?.blocks, o.id), s = eSel('bloco', o.id);
+        const [w, h] = r ? (o.dir === 'y' ? [r.b, r.a] : [r.a, r.b]) : [60, 60];
+        const E = estType(Fp, o.est), D = E.D, n = Math.max(1, Math.min(4, +o.n || 1)), e = r?.e ?? Math.max(3 * D, D + 60);
+        const loc = n === 1 ? [[0, 0]] : n === 2 ? [[-e / 2, 0], [e / 2, 0]] : n === 3 ? [[-e / 2, e * Math.sqrt(3) / 6], [e / 2, e * Math.sqrt(3) / 6], [0, -e * Math.sqrt(3) / 3]] : [[-e / 2, -e / 2], [e / 2, -e / 2], [-e / 2, e / 2], [e / 2, e / 2]];
+        return (
+          <g key={o.id} data-el={`bloco:${o.id}`} style={{cursor: 'pointer'}} aria-label={`Bloco ${o.name}`}>
+            <rect x={o.x - w / 2} y={o.y - h / 2} width={w} height={h} fill="rgba(241,102,46,.24)" stroke={s ? 'var(--laranja)' : cor(r, '#b8461a')} strokeWidth={s ? 3 : 1.2} />
+            {loc.map(([u, v], i) => { const cx = o.x + (o.dir === 'y' ? v! : u!), cy = o.y + (o.dir === 'y' ? u! : v!); return <g key={i} pointerEvents="none"><circle cx={cx} cy={cy} r={D / 2} fill="none" stroke="var(--vermelho)" strokeWidth={1.2} /><path d={`M${cx - D / 2} ${cy}H${cx + D / 2}M${cx} ${cy - D / 2}V${cy + D / 2}`} stroke="var(--vermelho)" strokeWidth={0.6} /></g>; })}
+            {rot(o.x + w / 2 + 3, o.y - h / 2 - 3, `${o.name} ${E.nome}${n > 1 ? ' ×' + n : ''}`, r)}
+          </g>
+        );
+      })}
+    </g>
+  );
 }
 
 /** escada: lance com os degraus e a seta no sentido da subida */
@@ -220,6 +289,7 @@ function PreviaDesenho({previa, C}: {previa: Previa; C: ConfigLancamento}) {
       })()}
       {alvo?.parede && alvo.abertura && (() => { const w = alvo.parede, o = alvo.abertura, hz = horizontal(w); return cota(hz ? w.x1 + o.pos + o.w / 2 : w.x1 + (w.t ?? C.t) / 2 + 10, hz ? w.y1 - (w.t ?? C.t) / 2 - 12 : w.y1 + o.pos + o.w / 2, `${fmt(o.w)} × ${fmt(o.h)}${o.sill ? ` · peit. ${fmt(o.sill)}` : ''}`, hz ? 'middle' : 'start'); })()}
       {alvo?.parede && alvo.graute && <g transform={noEixo(alvo.parede)}><circle cx={alvo.graute.pos} cy={0} r={3.6} fill={cor} /></g>}
+      {alvo?.ponto && <rect x={alvo.ponto.x - 30} y={alvo.ponto.y - 30} width={60} height={60} fill="rgba(241,102,46,.3)" stroke={cor} strokeWidth={1.2} />}
       {alvo?.pilar && (() => { const r = pillarRect(alvo.pilar); return <rect x={r.x1} y={r.y1} width={r.x2 - r.x1} height={r.y2 - r.y1} fill="rgba(241,102,46,.45)" stroke={cor} strokeWidth={1.2} />; })()}
       {cursor && (cursor.tipo === 'ponta'
         ? <circle cx={cursor.x} cy={cursor.y} r={5} fill="none" stroke={cor} strokeWidth={1.8} />
