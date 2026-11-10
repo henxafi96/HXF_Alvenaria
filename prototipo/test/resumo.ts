@@ -1,7 +1,6 @@
 // Resumo estável dos resultados do protótipo para um projeto: usado nos testes de caracterização.
 // Arredonda para evitar ruído numérico; ordena chaves para o diff ficar legível.
-// @ts-ignore — motor em JS (packages/core/src/motor), migrando para TypeScript
-import * as motor from '../../packages/core/src/motor/index.js';
+import * as motor from '../../packages/core/src/motor/index';
 export const E: any = motor;
 const r2 = (v: number) => Math.round(v * 100) / 100;
 

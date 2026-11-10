@@ -9,12 +9,12 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {fmt} from '../unidades';
-import {lineAt, onLine} from './paginacao';
+import {lineAt, onLine, type Linha} from './paginacao';
 import {BARR, CONC_DEF, C_DEF, M_NEG, M_POS, dstr, esc0, flexRect, mat, panelize, type ParamConc, type ResFlexao, type Verificacao} from './concreto';
 import {barRow, crackCheck, hook90, l0t, lbBasic, lbNec, psiOf, skin, steelSummary, stirrupLen, withSplices, type LinhaFerro, type MatMotor} from './norma';
 import type {ParamCalc} from './alvenaria';
 
-type LinhaPag = any;
+type LinhaPag = Linha;
 
 // ---------------------------------------------------------------------------------------------------------------
 // parâmetros e cadastros

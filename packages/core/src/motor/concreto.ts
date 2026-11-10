@@ -4,7 +4,7 @@
  * para TypeScript estrito, com as mesmas contas na mesma ordem (resultado idêntico, conferido em teste).
  *
  * Unidades internas do motor herdado: cm, kN, kN/cm² (1 MPa = 0,1 kN/cm²), momentos em kN·cm.
- * As entradas que vêm da paginação e da descida de cargas (ainda em JS) ficam como `any` até esses módulos migrarem.
+ * O arquivo de projeto e os resultados da descida de cargas entram como `any` (tipagem fina numa etapa seguinte).
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {fmt} from '../unidades';
