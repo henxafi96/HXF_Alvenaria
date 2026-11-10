@@ -8,6 +8,7 @@
 import {fmt} from '../unidades';
 import {pillarRect, holeCenters, type Linha, type ResultadoPaginacao, type Peca} from '../motor/paginacao';
 import {estType} from '../motor/fundacoes';
+import {posicoesEstacas} from '../resultados/modelo3d';
 
 export type Cor = [number, number, number];
 export type CamadaId = 'bloco' | 'especial' | 'canaleta' | 'graute' | 'armadura' | 'vao' | 'concreto' | 'fundacao' | 'estaca' | 'referencia' | 'cota' | 'texto';
@@ -151,8 +152,7 @@ export function desenhoFundacao(R0: ResultadoPaginacao, els: {blocos: any[]; sap
     const r = res(K?.blocks, o.id), [w, h] = r ? (o.dir === 'y' ? [r.b, r.a] : [r.a, r.b]) : [60, 60];
     const E = estType(Fp, o.est), D = E.D, n = Math.max(1, Math.min(4, +o.n || 1)), e = r?.e ?? Math.max(3 * D, D + 60);
     prims.push(ret('fundacao', o.x - w / 2, -o.y - h / 2, o.x + w / 2, -o.y + h / 2, CORES.fundacao));
-    const loc = n === 1 ? [[0, 0]] : n === 2 ? [[-e / 2, 0], [e / 2, 0]] : n === 3 ? [[-e / 2, -e * Math.sqrt(3) / 6], [e / 2, -e * Math.sqrt(3) / 6], [0, e * Math.sqrt(3) / 3]] : [[-e / 2, -e / 2], [e / 2, -e / 2], [-e / 2, e / 2], [e / 2, e / 2]];
-    for (const [u, v] of loc) { const cx = o.x + (o.dir === 'y' ? v! : u!), cy = -(o.y + (o.dir === 'y' ? u! : v!)); prims.push({t: 'circulo', c: 'estaca', x: cx, y: cy, r: D / 2}); prims.push({t: 'linha', c: 'estaca', x1: cx - D / 2, y1: cy, x2: cx + D / 2, y2: cy}, {t: 'linha', c: 'estaca', x1: cx, y1: cy - D / 2, x2: cx, y2: cy + D / 2}); }
+    for (const [u, v] of posicoesEstacas(n, e)) { const cx = o.x + (o.dir === 'y' ? v : u), cy = -(o.y + (o.dir === 'y' ? u : v)); prims.push({t: 'circulo', c: 'estaca', x: cx, y: cy, r: D / 2}); prims.push({t: 'linha', c: 'estaca', x1: cx - D / 2, y1: cy, x2: cx + D / 2, y2: cy}, {t: 'linha', c: 'estaca', x1: cx, y1: cy - D / 2, x2: cx, y2: cy + D / 2}); }
     prims.push({t: 'texto', c: 'texto', x: o.x + w / 2 + 3, y: -o.y + h / 2 + 2, h: 8, s: `${o.name} ${E.nome}${n > 1 ? ' ×' + n : ''}`});
   }
   for (const p of R0.pillars ?? []) { const r = pillarRect(p.pl); prims.push(ret('concreto', r.x1, -r.y2, r.x2, -r.y1, CORES.pilar)); }

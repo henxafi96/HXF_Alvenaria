@@ -2,21 +2,41 @@ import {useEffect, useRef} from 'react';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {floorHeight, type Linha, type Peca, type ResultadoPaginacao} from '@hxf/core/motor';
+import {FACES_SOLIDO, solidosFundacao, solidosPavimento, type Forma, type Solido} from '@hxf/core';
 import {furos} from './geometria';
 
-export interface Opcoes3D { transparente: boolean; graute: boolean; armaduras: boolean; canaletas: boolean; lajes: boolean; corteFiada: number | null; }
-interface Pav { id: string; nome: string; repete: number; R: ResultadoPaginacao; }
+export interface Opcoes3D { transparente: boolean; graute: boolean; armaduras: boolean; canaletas: boolean; lajes: boolean; concreto: boolean; fundacao: boolean; corteFiada: number | null; }
+interface Pav { id: string; nome: string; repete: number; R: ResultadoPaginacao; escadas: readonly any[]; }
+/** elementos da fundação com os resultados do motor (null quando não há fundação lançada) */
+export interface Fund3D { els: {blocos: any[]; sapatas: any[]; baldrames: any[]; radiers: any[]}; K: any | null; Fp: any; }
+
+/** cores dos sólidos de concreto e da fundação */
+const COR_SOLIDO: Record<Solido['tipo'], number> = {viga: 0x9aa39c, pilar: 0x55635e, escada: 0xcdb89f, baldrame: 0x8f8574, sapataCorrida: 0xa89c86, bloco: 0x8f8574, estaca: 0x6e6455, sapata: 0x8f8574, radier: 0xa89c86, vigaBorda: 0x8f8574};
+const FUNDACAO = new Set<Solido['tipo']>(['baldrame', 'sapataCorrida', 'bloco', 'estaca', 'sapata', 'radier', 'vigaBorda']);
+/** chave de seleção de um elemento no 3D: "el:tipo:id:pavimento" ("fundacao" para os elementos da fundação) */
+export const chaveElemento3D = (tipo: string, id: string, pav: string) => `el:${tipo}:${id}:${pav}`;
+
+/** geometria three.js de uma forma do core (z da planta → Y, y da planta → Z) */
+function geometria(f: Forma): THREE.BufferGeometry {
+  if (f.t === 'caixa') { const g = new THREE.BoxGeometry(f.x2 - f.x1, f.z2 - f.z1, f.y2 - f.y1); g.translate((f.x1 + f.x2) / 2, (f.z1 + f.z2) / 2, (f.y1 + f.y2) / 2); return g; }
+  if (f.t === 'cilindro') { const g = new THREE.CylinderGeometry(f.r, f.r, f.z2 - f.z1, 16); g.translate(f.x, (f.z1 + f.z2) / 2, f.y); return g; }
+  // sólido de 8 vértices: faces em leque; (x, y, z) → (x, z, y) inverte a orientação, então os triângulos vão ao contrário
+  const pos: number[] = [];
+  for (const face of FACES_SOLIDO) for (let i = 1; i + 1 < face.length; i++) for (const k of [face[0]!, face[i + 1]!, face[i]!]) { const p = f.v[k]!; pos.push(p[0], p[2], p[1]); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals(); return g;
+}
 
 const COR: Record<string, number> = {inteiro: 0xcfd4bf, meio: 0xa8d3ba, especial: 0x6f9c94, compensador: 0xd9b45a, canaleta: 0xf7a37f, j: 0xe98559, comp: 0x7c1614};
 const tipoDe = (p: Peca) => p.grf ? 'comp' : p.lb ? 'j' : p.can ? 'canaleta' : (COR[p.kind] ? p.kind : 'inteiro');
 
 /**
  * Vista 3D dos pavimentos com blocos instanciados (um InstancedMesh por tipo de peça), graute nos furos,
- * armaduras verticais nos pontos de graute e lajes. Eixos: x da planta → X, y da planta → Z, altura → Y (cm).
+ * armaduras verticais nos pontos de graute, lajes, elementos de concreto (vigas, pilares, escadas) e fundação, estes
+ * dois com a geometria de @hxf/core (resultados/modelo3d). Eixos: x da planta → X, y da planta → Z, altura → Y (cm).
  */
-export function Vista3D({pavs, C, op, aoSelecionar}: {pavs: Pav[]; C: {wallH: number; bh: number; joint: number}; op: Opcoes3D; aoSelecionar?: (chave: string) => void}) {
+export function Vista3D({pavs, C, fund, op, selecionado, aoSelecionar}: {pavs: Pav[]; C: {wallH: number; bh: number; joint: number; espelho?: number}; fund?: Fund3D | null; op: Opcoes3D; selecionado?: string | null; aoSelecionar?: (chave: string) => void}) {
   const caixa = useRef<HTMLDivElement>(null);
-  const cena = useRef<{materiais: Record<string, THREE.MeshStandardMaterial>; grupos: Record<string, THREE.Object3D>; render: () => void} | null>(null);
+  const cena = useRef<{materiais: Record<string, THREE.MeshStandardMaterial>; grupos: Record<string, THREE.Object3D>; render: () => void; realcar: (k: string | null) => void} | null>(null);
 
   // monta a cena quando o projeto muda
   useEffect(() => {
@@ -37,7 +57,18 @@ export function Vista3D({pavs, C, op, aoSelecionar}: {pavs: Pav[]; C: {wallH: nu
     materiais.graute = new THREE.MeshStandardMaterial({color: 0x065148, roughness: 0.7});
     materiais.aco = new THREE.MeshStandardMaterial({color: 0x7c1614, roughness: 0.4, metalness: 0.3});
     materiais.laje = new THREE.MeshStandardMaterial({color: 0xeef0e8, roughness: 1, transparent: true, opacity: 0.55});
-    const grupos: Record<string, THREE.Object3D> = {blocos: new THREE.Group(), graute: new THREE.Group(), armaduras: new THREE.Group(), lajes: new THREE.Group()};
+    for (const [k, c] of Object.entries(COR_SOLIDO)) materiais['s-' + k] = new THREE.MeshStandardMaterial({color: c, roughness: 0.85});
+    materiais.realce = new THREE.MeshStandardMaterial({color: 0xf1662e, roughness: 0.6, emissive: 0x7a2f10, emissiveIntensity: 0.4});
+    const grupos: Record<string, THREE.Object3D> = {blocos: new THREE.Group(), graute: new THREE.Group(), armaduras: new THREE.Group(), lajes: new THREE.Group(), concreto: new THREE.Group(), fundacao: new THREE.Group()};
+    /** sólidos de concreto e da fundação: cada um guarda a chave do elemento e a altura de corte */
+    const addSolido = (s: Solido, zb: number, pav: string) => {
+      const m = new THREE.Mesh(geometria(s.forma), materiais['s-' + s.tipo]);
+      m.position.y = zb; m.updateMatrix();
+      const zMin = s.forma.t === 'caixa' || s.forma.t === 'cilindro' ? s.forma.z1 : Math.min(...s.forma.v.map(p => p[2]));
+      m.userData = {chave: chaveElemento3D(s.el.tipo, s.el.id, pav), nome: s.nome, zMin, zb, base: materiais['s-' + s.tipo]};
+      (FUNDACAO.has(s.tipo) ? grupos.fundacao! : grupos.concreto!).add(m);
+      if (s.tipo !== 'estaca') box.union(new THREE.Box3().setFromObject(m)); // as estacas não entram no enquadramento
+    };
     Object.values(grupos).forEach(g => scene.add(g));
 
     // coleta as peças de todos os pavimentos (repetições empilhadas)
@@ -45,11 +76,17 @@ export function Vista3D({pavs, C, op, aoSelecionar}: {pavs: Pav[]; C: {wallH: nu
     const furosG: {m: THREE.Matrix4; fiada: number}[] = [];
     const ch = C.bh + C.joint, box = new THREE.Box3();
     let z0 = 0, fiadaBase = 0;
+    /** base (cm) e primeira fiada de cada pavimento empilhado, para achar a altura do corte */
+    const pisos: {zb: number; fb: number}[] = [];
+    const corte = new THREE.Plane(new THREE.Vector3(0, -1, 0), Infinity);
+    renderer.localClippingEnabled = true;
     const mat = (cx: number, cy: number, cz: number, sx: number, sy: number, sz: number) => new THREE.Matrix4().compose(new THREE.Vector3(cx, cy, cz), new THREE.Quaternion(), new THREE.Vector3(sx, sy, sz));
     for (const pav of pavs) {
       const Hf = floorHeight(pav.R, C);
       for (let r = 0; r < pav.repete; r++) {
+        pisos.push({zb: z0, fb: fiadaBase});
         for (const l of pav.R.lines) addLinha(l, z0, fiadaBase);
+        for (const s of solidosPavimento(pav.R, pav.escadas, C)) addSolido(s, z0, pav.id);
         for (const s of pav.R.slabs) {
           const m = new THREE.Mesh(new THREE.BoxGeometry(s.x2 - s.x1, s.esp, s.y2 - s.y1), materiais.laje);
           m.position.set((s.x1 + s.x2) / 2, z0 + s.level + s.esp / 2, (s.y1 + s.y2) / 2); grupos.lajes!.add(m);
@@ -80,6 +117,7 @@ export function Vista3D({pavs, C, op, aoSelecionar}: {pavs: Pav[]; C: {wallH: nu
         grupos.armaduras!.add(cyl);
       }
     }
+    if (fund) for (const s of solidosFundacao(fund.els, fund.K, fund.Fp)) addSolido(s, 0, 'fundacao');
     const geo = new THREE.BoxGeometry(1, 1, 1);
     const fiadasInst: {mesh: THREE.InstancedMesh; itens: {m: THREE.Matrix4; fiada: number}[]}[] = [];
     const chaves: {mesh: THREE.InstancedMesh; linhas: string[]}[] = [];
@@ -113,6 +151,12 @@ export function Vista3D({pavs, C, op, aoSelecionar}: {pavs: Pav[]; C: {wallH: nu
         const hv = fiada == null ? h : Math.min(h, (fiada - fb) * ch);
         o.visible = hv > 0; if (hv > 0) { o.scale.y = hv / h; o.position.y = zb + hv / 2; }
       }
+      // concreto: plano de corte na altura da fiada (a fundação fica sempre inteira)
+      let zc = Infinity;
+      if (fiada != null) { const p = [...pisos].reverse().find(q => q.fb < fiada) ?? pisos[0]; zc = p ? p.zb + (fiada - p.fb) * ch : Infinity; }
+      corte.constant = zc;
+      for (const k of ['s-viga', 's-pilar', 's-escada', 'realce']) { materiais[k]!.clippingPlanes = fiada == null ? [] : [corte]; materiais[k]!.needsUpdate = true; }
+      for (const o of grupos.concreto!.children) o.visible = (o.userData.zMin as number) + (o.userData.zb as number) < zc - 0.5;
     };
     // clique numa peça seleciona a parede
     const ray = new THREE.Raycaster(), ponto = new THREE.Vector2();
@@ -123,18 +167,29 @@ export function Vista3D({pavs, C, op, aoSelecionar}: {pavs: Pav[]; C: {wallH: nu
       const r = renderer.domElement.getBoundingClientRect();
       ponto.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       ray.setFromCamera(ponto, camera);
-      const hit = ray.intersectObjects(chaves.map(c => c.mesh))[0];
-      if (hit && hit.instanceId != null) { const c = chaves.find(c => c.mesh === hit.object); const k = c?.linhas[hit.instanceId]; if (k) aoSelecionar(k); }
+      const alvos: THREE.Object3D[] = [...chaves.map(c => c.mesh)];
+      if (grupos.concreto!.visible) alvos.push(...grupos.concreto!.children.filter(o => o.visible));
+      if (grupos.fundacao!.visible) alvos.push(...grupos.fundacao!.children);
+      const hit = ray.intersectObjects(alvos, false).find(h => h.object.visible && (h.instanceId == null || !zerada(h.object as THREE.InstancedMesh, h.instanceId)));
+      if (!hit) return;
+      if (hit.instanceId != null && hit.object instanceof THREE.InstancedMesh) { const c = chaves.find(c => c.mesh === hit.object); const k = c?.linhas[hit.instanceId]; if (k) aoSelecionar(k); }
+      else if (hit.object.userData.chave) aoSelecionar(hit.object.userData.chave as string);
+    };
+    const mz = new THREE.Matrix4();
+    const zerada = (m: THREE.InstancedMesh, i: number) => { m.getMatrixAt(i, mz); return mz.elements[0] === 0 && mz.elements[5] === 0; };
+    /** destaca em laranja os sólidos do elemento selecionado */
+    const realcar = (k: string | null) => {
+      for (const g of [grupos.concreto!, grupos.fundacao!]) for (const o of g.children) { const m = o as THREE.Mesh; m.material = k && o.userData.chave === k ? materiais.realce! : o.userData.base; }
     };
     renderer.domElement.addEventListener('pointerdown', desce); renderer.domElement.addEventListener('pointerup', sobe);
-    cena.current = {materiais, grupos, render: () => renderer.render(scene, camera)};
+    cena.current = {materiais, grupos, render: () => renderer.render(scene, camera), realcar};
     return () => {
       cancelAnimationFrame(quadro); ro.disconnect(); controls.dispose();
       renderer.domElement.removeEventListener('pointerdown', desce); renderer.domElement.removeEventListener('pointerup', sobe);
       scene.traverse(o => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); });
       Object.values(materiais).forEach(m => m.dispose()); renderer.dispose(); el.removeChild(renderer.domElement); cena.current = null;
     };
-  }, [pavs, C.bh, C.joint, C.wallH, aoSelecionar]);
+  }, [pavs, fund, C.bh, C.joint, C.wallH, C.espelho, aoSelecionar]);
 
   // aplica as opções sem remontar a cena
   useEffect(() => {
@@ -147,8 +202,12 @@ export function Vista3D({pavs, C, op, aoSelecionar}: {pavs: Pav[]; C: {wallH: nu
     c.grupos.graute!.visible = op.transparente && op.graute;
     c.grupos.armaduras!.visible = op.transparente && op.armaduras;
     c.grupos.lajes!.visible = op.lajes;
+    c.grupos.concreto!.visible = op.concreto;
+    c.grupos.fundacao!.visible = op.fundacao;
     (c.grupos as any).cortar?.(op.corteFiada);
-  }, [op.transparente, op.graute, op.armaduras, op.canaletas, op.lajes, op.corteFiada, pavs]);
+  }, [op.transparente, op.graute, op.armaduras, op.canaletas, op.lajes, op.concreto, op.fundacao, op.corteFiada, pavs, fund]);
 
-  return <div ref={caixa} className="tres" role="img" aria-label="Vista 3D das paredes: arraste para girar, roda para aproximar, clique numa parede para selecioná-la" />;
+  useEffect(() => { cena.current?.realcar(selecionado ?? null); }, [selecionado, pavs, fund]);
+
+  return <div ref={caixa} className="tres" role="img" aria-label="Vista 3D: arraste para girar, roda para aproximar, clique numa parede ou num elemento de concreto para selecioná-lo" />;
 }

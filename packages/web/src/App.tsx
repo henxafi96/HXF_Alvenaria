@@ -15,7 +15,7 @@ import {PaginaFundacoes} from './componentes/PaginaFundacoes';
 import {Elevacao} from './vistas/Elevacao';
 import {Entregaveis} from './componentes/Entregaveis';
 import {Planta} from './vistas/Planta';
-import {Vista3D, type Opcoes3D} from './vistas/Vista3D';
+import {chaveElemento3D, Vista3D, type Fund3D, type Opcoes3D} from './vistas/Vista3D';
 import casa from './exemplos/casa-29.json';
 import sobrado from './exemplos/sobrado-blb39.json';
 
@@ -39,7 +39,7 @@ export function App() {
   const [ferramenta, setFerramentaBruta] = useState<FerramentaId>('selecionar');
   const [etapa, setEtapa] = useState<EtapaId>('lancamento');
   const [pend, setPend] = useState<{aberta: boolean; filtro: EtapaId | null}>({aberta: false, filtro: null});
-  const [op, setOp] = useState<Opcoes3D>({transparente: true, graute: true, armaduras: true, canaletas: true, lajes: false, corteFiada: null});
+  const [op, setOp] = useState<Opcoes3D>({transparente: true, graute: true, armaduras: true, canaletas: true, lajes: false, concreto: true, fundacao: true, corteFiada: null});
   const [erro, setErro] = useState<string | null>(null);
   const [medidas, setMedidas] = useState(false);
   const [aberturas, setAberturas] = useState(0);
@@ -59,7 +59,10 @@ export function App() {
   const nivel = emFundacao ? null : f.niveis.find(n => n.id === nivelId) ?? null;
   const C = S.config as ConfigLancamento;
   const R = A.pag[f.id]!;
-  const pavs3D = useMemo(() => S.floors.map((x: any) => ({id: x.id, nome: x.name, repete: x.repeat || 1, R: A.pag[x.id]!})), [S, A]);
+  const pavs3D = useMemo(() => S.floors.map((x: any) => ({id: x.id, nome: x.name, repete: x.repeat || 1, R: A.pag[x.id]!, escadas: x.stairs ?? []})), [S, A]);
+  const fund3D = useMemo<Fund3D | null>(() => S.fund?.els ? {els: {blocos: [], sapatas: [], baldrames: [], radiers: [], ...S.fund.els}, K: A.fund ?? null, Fp: S.fund} : null, [S, A]);
+  /** elemento selecionado no 3D (realce em laranja) */
+  const sel3D = sel && sel.tipo !== 'parede' ? chaveElemento3D(sel.tipo, sel.id, ehFundacao(sel.tipo) ? 'fundacao' : pav) : null;
 
   const planta = usePlanta({S, pav: f, pavBaixo, C, fundacao: emFundacao, nivel, editar: ed.editar, editarFund: ed.editarFund, ferramenta, setFerramenta: id => setFerramentaBruta(id), sel, setSel});
   const listaFerr = emFundacao ? FERRAMENTAS_FUND : FERRAMENTAS;
@@ -75,6 +78,9 @@ export function App() {
   /** clique numa parede no 3D (chave do alinhamento, de qualquer pavimento) */
   const selecionar3D = useCallback((k: string | null) => {
     if (!k) { setSel(null); return; }
+    // elemento de concreto ou da fundação: "el:tipo:id:pavimento"
+    const m = /^el:([^:]+):([^:]+):(.+)$/.exec(k);
+    if (m) { if (m[3] !== 'fundacao') setPav(m[3]!); setSel({tipo: m[1] as Sel['tipo'], id: m[2]!}); return; }
     for (const x of S.floors) { const l = A.pag[x.id]?.lines.find(m => m.key === k); if (l) { setPav(x.id); setSel({tipo: 'parede', id: l.ids[0]!}); return; } }
   }, [S, A]);
 
@@ -196,7 +202,7 @@ export function App() {
             {vista === 'elevacao'
               ? (linhaE ? <Elevacao l={linhaE} ch={R.ch} bh={S.config.bh} medidas={medidas} /> : <p className="vazio" style={{padding: 20}}>Lance paredes para ver as elevações.</p>)
               : vista === '3d'
-              ? <Vista3D pavs={pavs3D} C={S.config} op={op} aoSelecionar={selecionar3D} />
+              ? <Vista3D pavs={pavs3D} C={S.config} fund={fund3D} op={op} selecionado={sel3D} aoSelecionar={selecionar3D} />
               : <Planta R={R} pav={planta.pavArrasto ?? f} pavBaixo={pavBaixo} C={C} sel={sel} fiada={vista === 'fiadas' ? fiada : undefined} medidas={medidas}
                   previa={planta.previa} interacao={planta.interacao} chave={`${f.id}:${aberturas}`} arrastando={!!planta.pavArrasto}
                   fundacao={emFundacao ? {els: planta.fundArrasto ?? planta.els, K: A.fund, Fp: S.fund} : null} nivel={nivel?.id ?? null} />}
@@ -205,14 +211,14 @@ export function App() {
             {planta.aviso ? <span style={{color: 'var(--vermelho)', fontWeight: 700}} role="status">{planta.aviso}</span>
               : vista === 'fiadas' || vista === 'elevacao' ? <Legenda />
               : vista === 'planta' ? <span>{nivel ? <b style={{color: 'var(--vermelho)'}}>Lançando em {nivel.name} (+{fmt(nivel.z)} cm) · </b> : null}{dica.dica}</span>
-              : <span>Arraste para girar · roda do mouse: zoom · clique numa parede para editar</span>}
+              : <span>Arraste para girar · roda do mouse: zoom · clique numa parede ou elemento para editar</span>}
             {cursor && vista === 'planta' && <span className="num" style={{color: 'var(--texto)'}}>x {fmt(cursor.x)} · y {fmt(cursor.y)} cm</span>}
             <button type="button" className={`bt-pend ${nPend ? '' : 'zero'}`} onClick={() => setPend({aberta: true, filtro: null})}>{nPend ? `${nPend} pendência(s)` : 'Sem pendências'}</button>
           </div>
         </section>
         {vista === 'fiadas' && !sel ? <ListaFiadas R={R} fiada={fiada} aoEscolher={setFiada} />
           : vista === '3d' && !sel ? <PainelOpcoes3D op={op} aoMudar={o => setOp(x => ({...x, ...o}))} nFiadas={Math.max(...Object.values(A.pag).map(r => r.maxC)) * nPav} />
-          : emFundacao ? <PainelFundacao sel={sel} A={A} S={S} setSel={setSel} editarFund={ed.editarFund} trocar={ed.trocar} aoSair={() => irPara(S.floors[0].id)} />
+          : emFundacao || (vista === '3d' && sel && ehFundacao(sel.tipo)) ? <PainelFundacao sel={sel} A={A} S={S} setSel={setSel} editarFund={ed.editarFund} trocar={ed.trocar} aoSair={() => irPara(S.floors[0].id)} rotuloVoltar={vista === '3d' ? 'Opções do 3D' : undefined} />
           : <Propriedades sel={sel} A={A} S={S} pav={f} R={R} C={C} setSel={setSel} editar={ed.editar} trocar={ed.trocar} aoPavimento={id => { setPav(id); setSel(null); setNivelId(null); }}
               nivel={nivel?.id ?? null} aoNivel={id => { setNivelId(id); setSel(null); planta.cancelar(); }}
               aoFechar={vista === '3d' || vista === 'fiadas' ? () => setSel(null) : undefined} rotuloFechar={vista === '3d' ? 'Opções do 3D' : 'Lista de fiadas'} />}

@@ -191,13 +191,15 @@ export function PainelOpcoes3D({op, aoMudar, nFiadas}: {op: Opcoes3D; aoMudar: (
           {ck('armaduras', 'Armaduras verticais', 'var(--vermelho)', !op.transparente)}
           {ck('canaletas', 'Canaletas e cintas', 'var(--b-canaleta)', !op.transparente)}
           {ck('lajes', 'Lajes', '#eef0e8')}
+          {ck('concreto', 'Vigas, pilares e escadas', '#9aa39c')}
+          {ck('fundacao', 'Fundação', '#8f8574')}
         </div>
         <label style={{display: 'flex', flexDirection: 'column', gap: 8}}>
           <span className="rotulo">Cortar acima da fiada</span>
           <input type="range" min={1} max={nFiadas} value={op.corteFiada ?? nFiadas} onChange={e => { const v = +e.target.value; aoMudar({corteFiada: v >= nFiadas ? null : v}); }} style={{accentColor: 'var(--laranja)'}} />
           <span className="vazio">{op.corteFiada ? `Até a fiada ${op.corteFiada} de ${nFiadas}` : `Todas as ${nFiadas} fiadas`}</span>
         </label>
-        <p className="vazio">Arraste para girar, botão direito para mover, roda para aproximar. Clique numa parede para ver os dados dela.</p>
+        <p className="vazio">Arraste para girar, botão direito para mover, roda para aproximar. Clique numa parede, viga, pilar, escada ou elemento da fundação para ver os dados dele.</p>
       </div>
     </aside>
   );

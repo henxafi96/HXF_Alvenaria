@@ -48,7 +48,9 @@ await passo('fundação e nível', async () => {
   await pg.keyboard.press('Escape');
 });
 await passo('fiadas', async () => { await pg.keyboard.press('f'); await pg.getByText('Fiada 1 de 14').waitFor({timeout: 3000}); await pg.keyboard.press('PageUp'); await pg.getByText('Fiada 2 de 14').waitFor({timeout: 3000}); });
-await passo('3d', async () => { await pg.keyboard.press('Escape'); await pg.keyboard.press('3'); await pg.locator('.tres canvas').waitFor({timeout: 5000}); await pg.getByRole('radio', {name: 'Opacos'}).click(); });
+await passo('3d', async () => { await pg.keyboard.press('Escape'); await pg.keyboard.press('3'); await pg.locator('.tres canvas').waitFor({timeout: 5000}); await pg.getByRole('radio', {name: 'Opacos'}).click();
+  for (const n of ['Vigas, pilares e escadas', 'Fundação']) { await pg.getByLabel(n).uncheck(); await pg.getByLabel(n).check(); }
+  await pg.locator('.opcoes3d input[type=range]').fill('5'); await pg.waitForTimeout(200); await pg.locator('.opcoes3d input[type=range]').fill('99'); });
 await passo('assistente com planta base', async () => {
   // DXF mínimo em mm: retângulo de 6 000 × 4 500 e um texto
   const dxf = ['0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '4', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES',

@@ -17,6 +17,8 @@ interface Props {
   trocar: (N: any) => void;
   /** volta ao primeiro pavimento */
   aoSair: () => void;
+  /** rótulo do botão que fecha o elemento (no 3D volta às opções da vista) */
+  rotuloVoltar?: string;
 }
 const LISTA: Record<TipoFundacao, keyof ElementosFundacao> = {bloco: 'blocos', sapata: 'sapatas', baldrame: 'baldrames', radier: 'radiers'};
 
@@ -38,7 +40,7 @@ const Verificacoes = ({r}: {r: any}) => r?.checks?.length ? (
 function Elemento(p: Props & {tipo: TipoFundacao; o: any}) {
   const {tipo, o, A, S} = p, K = A.fund, Fp = S.fund;
   const set = (k: string, v: any) => p.editarFund(els => { const x = (els[LISTA[tipo]] as any[]).find(y => y.id === o.id); if (x) x[k] = v; });
-  const voltar = <button type="button" className="bt-secundario" onClick={() => p.setSel(null)}>← Fundação</button>;
+  const voltar = <button type="button" className="bt-secundario" onClick={() => p.setSel(null)}>← {p.rotuloVoltar ?? 'Fundação'}</button>;
   const excluir = <button type="button" className="bt-perigo" onClick={() => { p.editarFund(els => { excluirFundacao(els, tipo, o.id); }); p.setSel(null); }}>Excluir</button>;
   const ortogonal = (k: string) => (v: number) => { const n = {...o, [k]: v}; return n.x1 !== n.x2 && n.y1 !== n.y2 ? 'Precisa ficar horizontal ou vertical' : null; };
   if (tipo === 'bloco') {
