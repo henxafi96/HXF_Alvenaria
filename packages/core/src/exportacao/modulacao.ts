@@ -13,6 +13,17 @@
  * Armadura vertical (detalhamento, não cálculo): uma barra por ponto de graute, com a especificação do ponto
  * ("1Ø10"); comprimento = altura da parede + espessura da laje apoiada + espera para o pavimento de cima
  * (traspasse em múltiplos de φ, premissa config.esperaPhi, padrão 55φ do escritório, a confirmar pelo revisor).
+ * Armadura horizontal (detalhamento): em cada fiada, os trechos contínuos de canaleta viram
+ *  - cinta (respaldo, cinta a cada X fiadas, apoio de laje ou escada, cinta lançada): barra da premissa
+ *    config.barraCinta (padrão 1Ø10), corrida no trecho e ancorada esperaPhi·φ nas paredes que chegam às pontas
+ *    (as duas paredes de uma quina ancoram uma na outra: é traspasse, não barra repetida); ponta livre com
+ *    cobrimento;
+ *  - verga ou contraverga de alvenaria armada: as barras dimensionadas pelo motor (alv.vergas / alv.contra), com o
+ *    comprimento do motor (vão + 2·apoio).
+ * Vigas de concreto na parede (VR/VI) e vergas de concreto têm detalhe próprio: aparecem no desenho com o nome, mas
+ * não entram na relação do aço da parede (o quadro de ferros as conta uma vez, no detalhe delas).
+ * Pontos de graute de quina ou encontro ficam com a primeira parede (marcação do motor); na outra aparecem
+ * tracejados com o nome da parede dona, sem entrar na relação.
  * Argamassa: estimativa de quantitativo com junta cheia (leito e junta vertical em toda a espessura).
  */
 import {fmt} from '../unidades';
@@ -35,6 +46,79 @@ const camadaPeca = (p: Peca): CamadaId => p.grf ? 'graute' : p.can || p.lb ? 'ca
 export function lerBarra(s: string | undefined): {n: number; phi: number} | null {
   const m = /^\s*(\d*)\s*[ØøΦφ]\s*([\d.,]+)/.exec(s ?? '');
   return m ? {n: m[1] ? +m[1] : 1, phi: +m[2]!.replace(',', '.')} : null;
+}
+
+/** barra padrão das cintas de canaleta (projeto de referência do escritório: 1Ø10 no respaldo) */
+export const BARRA_CINTA_PADRAO = '1Ø10';
+
+/** barra horizontal desenhada: trecho reto [a, b] na fiada k, com as ancoragens nas pontas */
+export interface BarraHorizontal { pos: string; tipo: 'cinta' | 'verga' | 'contraverga'; k: number; a: number; b: number; extA: number; extB: number; n: number; phi: number; comp: number; }
+
+/** trechos contínuos de canaleta (ou bloco J) da fiada k: [início, fim] em u */
+export function trechosDeCanaleta(l: Linha, k: number): [number, number][] {
+  const out: [number, number][] = [];
+  for (const p of l.courses[k]?.pieces ?? []) {
+    if (p.grf || !(p.can || p.lb)) continue;
+    const u = out[out.length - 1];
+    if (u && p.x0 - u[1] <= 1.5) u[1] = p.x1; else out.push([p.x0, p.x1]);
+  }
+  // fora das vigas de concreto da parede (têm detalhe próprio)
+  return out.flatMap(([a, b]) => {
+    let segs: [number, number][] = [[a, b]];
+    for (const cb of l.cbeams) if (k >= cb.k0 && k <= cb.k1) for (const [x, y] of cb.segs) segs = segs.flatMap(([c, d]) => (y <= c || x >= d ? [[c, d]] : [...(x > c ? [[c, x]] : []), ...(y < d ? [[y, d]] : [])]) as [number, number][]);
+    return segs.filter(([c, d]) => d - c > 5);
+  });
+}
+
+/**
+ * Armadura horizontal da parede (ver o cabeçalho): cintas, vergas e contravergas, numeradas a partir de "inicio".
+ * vergas/contras: itens de calcStructure (alv.vergas, alv.contra) desta parede e pavimento.
+ */
+export function barrasHorizontais(l: Linha, el: string, opc: {inicio: number; esperaPhi?: number; barraCinta?: string; cob?: number; apoio: number; rep?: number; vergas: any[]; contras: any[]}): {linhas: LinhaFerro[]; barras: BarraHorizontal[]; notas: string[]} {
+  const rep = opc.rep ?? 1, cob = opc.cob ?? 4, bc = lerBarra(opc.barraCinta ?? BARRA_CINTA_PADRAO) ?? {n: 1, phi: 10};
+  const ancora = (phi: number) => Math.ceil((opc.esperaPhi ?? ESPERA_PADRAO_PHI) * phi / 10);
+  const brutas: Omit<BarraHorizontal, 'pos'>[] = [], notas: string[] = [];
+  const vergaDe = (k: number, a: number, b: number) => l.ops.find(o => o.kVerga != null && k >= o.kVerga && k < o.kVerga + Math.max(1, o.vN ?? 1) && a >= o.pos - opc.apoio - 16 && b <= o.pos + o.w + opc.apoio + 16);
+  const contraDe = (k: number, a: number, b: number) => l.ops.find(o => o.kContra === k && a >= o.pos - opc.apoio - 16 && b <= o.pos + o.w + opc.apoio + 16);
+  // uma verga ou contraverga por abertura, mesmo que a canaleta seja cortada por um encontro de paredes
+  const feitas = new Set<string>();
+  const abertura = (o: Linha['ops'][number], tipo: 'verga' | 'contraverga', k: number) => {
+    const id = tipo[0] + o.id; if (feitas.has(id)) return; feitas.add(id);
+    const item = (tipo === 'verga' ? opc.vergas : opc.contras).find((v: any) => v.o?.id === o.id); if (!item) return;
+    const nome = tipo === 'verga' ? 'Verga' : 'Contraverga';
+    if (item.concreto) { notas.push(`${nome} de concreto sobre ${o.type === 'porta' ? 'a porta' : 'a janela'} em ${fmt(o.pos)}: ver o detalhe da viga.`); return; }
+    const txt: string = item.rec?.r?.sol?.txt ?? '', bb = lerBarra(txt);
+    if (!bb) { if (txt) notas.push(`${nome} em ${fmt(o.pos)}: ${txt}, comprimento ${fmt(o.w + 2 * opc.apoio)} cm.`); return; }
+    brutas.push({tipo, k, a: o.pos - opc.apoio, b: o.pos + o.w + opc.apoio, extA: 0, extB: 0, n: bb.n, phi: bb.phi, comp: o.w + 2 * opc.apoio});
+  };
+  for (let k = 0; k < l.courses.length; k++) for (const [a, b] of trechosDeCanaleta(l, k)) {
+    const ov = vergaDe(k, a, b), oc = ov ? null : contraDe(k, a, b);
+    if (ov || oc) { if (!ov || k === ov.kVerga) abertura((ov ?? oc)!, ov ? 'verga' : 'contraverga', k); continue; }
+    // cinta: ancora nas paredes que chegam às pontas (encontro ou quina); ponta livre com cobrimento
+    const chegaEm = (u: number) => (u <= -l.t / 2 + 1.5 && l.startO.length > 0) || (u >= l.L + l.t / 2 - 1.5 && l.endO.length > 0) || l.nodes.some(nd => Math.abs(nd.d - u) <= l.t / 2 + 1.5);
+    const extA = chegaEm(a) ? ancora(bc.phi) : 0, extB = chegaEm(b) ? ancora(bc.phi) : 0;
+    const reto = b - a - (extA ? 0 : cob) - (extB ? 0 : cob);
+    brutas.push({tipo: 'cinta', k, a: a + (extA ? 0 : cob), b: b - (extB ? 0 : cob), extA, extB, n: bc.n, phi: bc.phi, comp: reto + extA + extB});
+    // verga ou contraverga dentro de uma cinta corrida: a barra dimensionada vai junto da barra da cinta
+    for (const o of l.ops) {
+      if (o.kVerga === k && o.pos >= a - 1 && o.pos + o.w <= b + 1) abertura(o, 'verga', k);
+      if (o.kContra === k && o.pos >= a - 1 && o.pos + o.w <= b + 1) abertura(o, 'contraverga', k);
+    }
+  }
+  // posições: barras iguais (tipo, Ø, comprimento) na mesma posição
+  // a mesma barra com a ancoragem na outra ponta é a mesma posição (ela só é virada na obra)
+  const chave = (x: Omit<BarraHorizontal, 'pos'>) => `${x.tipo}|${x.n}|${x.phi}|${Math.ceil(x.comp)}|${Math.min(x.extA, x.extB)}|${Math.max(x.extA, x.extB)}`;
+  const grupos = new Map<string, Omit<BarraHorizontal, 'pos'>[]>();
+  for (const x of brutas) grupos.set(chave(x), [...(grupos.get(chave(x)) ?? []), x]);
+  const linhas: LinhaFerro[] = [], barras: BarraHorizontal[] = [];
+  let i = opc.inicio;
+  for (const lista of grupos.values()) {
+    const x = lista[0]!, pos = 'N' + i++, n = lista.reduce((s2, y) => s2 + y.n, 0);
+    const obs = x.tipo === 'cinta' ? `horizontal na cinta${x.extA || x.extB ? `, ancorada ${fmt(Math.max(x.extA, x.extB))} cm nas paredes que chegam` : ''}` : `${x.tipo} de alvenaria armada`;
+    linhas.push(barRow(el, pos, x.phi, n * rep, x.comp, obs));
+    for (const y of lista) barras.push({...y, pos});
+  }
+  return {linhas, barras, notas};
 }
 
 /** espessura da laje que se apoia no topo da parede (0 se não há) */
@@ -60,6 +144,9 @@ export function barrasDaParede(l: Linha, el: string, opc: {esperaPhi?: number; t
   });
   return {linhas, posDoPonto};
 }
+
+/** armadura de uma parede: relação (verticais e horizontais), posição de cada ponto, dono dos pontos de encontro */
+export interface AcoDaParede { linhas: LinhaFerro[]; posDoPonto: Map<number, string>; horizontais?: BarraHorizontal[]; notas?: string[]; donoDoPonto?: Map<number, string>; }
 
 /** materiais de uma parede (um pavimento, sem repetições): peças por tipo, graute (m³) e argamassa estimada (m³) */
 export function materiaisDaParede(l: Linha, sistema: string, junta: number): {pecas: [string, number][]; grauteM3: number; argamassaM3: number} {
@@ -106,7 +193,7 @@ function fiadaEmPlanta(l: Linha, k: number, y0: number, prims: Primitiva[]): voi
  * Modulação da parede: elevação, chamadas da armadura vertical, 1ª e 2ª fiadas em planta e tabelas (materiais e
  * aço). Desenho em cm, y para cima, origem na base do eixo da parede.
  */
-export function desenhoModulacao(l: Linha, R: Pick<ResultadoPaginacao, 'ch'>, opc: {bh: number; sistema: string; junta: number; titulo: string; el: string; aco: {linhas: LinhaFerro[]; posDoPonto: Map<number, string>}; medidas?: boolean}): Desenho {
+export function desenhoModulacao(l: Linha, R: Pick<ResultadoPaginacao, 'ch'>, opc: {bh: number; sistema: string; junta: number; titulo: string; el: string; aco: AcoDaParede; medidas?: boolean}): Desenho {
   const prims: Primitiva[] = [], u0 = -l.t / 2, u1 = l.L + l.t / 2, topo = l.top, esp = lajeNoTopo(l), ch = R.ch, bh = opc.bh;
   // laje apoiada, em corte
   for (const {s, r} of l.sup) {
@@ -135,12 +222,34 @@ export function desenhoModulacao(l: Linha, R: Pick<ResultadoPaginacao, 'ch'>, op
   for (const p of l.pils) prims.push(ret('concreto', p.a, p.bot, p.b, p.top, CORES.pilar));
   // armadura vertical: linha por ponto e chamada embaixo ("1 (N1)")
   l.pts.forEach((p, i) => {
-    const pos = opc.aco.posDoPonto.get(i), b = lerBarra(p.bar);
+    const pos = opc.aco.posDoPonto.get(i), b = lerBarra(p.bar), dono = opc.aco.donoDoPonto?.get(i);
     prims.push({t: 'linha', c: 'armadura', x1: p.d, y1: 0, x2: p.d, y2: topo + esp, tracejado: !!p.dup, cor: VERMELHO, espessura: 0.7});
     if (pos && b) prims.push(T(p.d + 2, -4, 5.5, `${b.n} (${pos})`, 'dir', false, 90, 'armadura'));
+    else if (p.dup && dono) prims.push(T(p.d + 2, -4, 5, `ver ${dono}`, 'dir', false, 90, 'armadura'));
   });
-  // chamadas das posições ao lado da elevação
-  opc.aco.linhas.forEach((r, i) => {
+  // armadura horizontal: no meio da canaleta, e a barra desenhada acima da parede com as ancoragens e a chamada
+  const yH0 = topo + esp + 34;
+  const hs = opc.aco.horizontais ?? [], posH = [...new Set(hs.map(h => h.pos))];
+  hs.forEach(h => {
+    const zc = h.k * ch + bh / 2;
+    prims.push({t: 'linha', c: 'armadura', x1: h.a - (h.extA ? 0 : 0), y1: zc, x2: h.b, y2: zc, cor: VERMELHO, espessura: 0.7});
+  });
+  posH.forEach((pos, j) => {
+    const h = hs.find(x => x.pos === pos)!, y = yH0 + j * 30, r = opc.aco.linhas.find(x => x.pos === pos)!, s2 = Math.SQRT1_2;
+    const pts = [h.a - h.extA * s2, y + h.extA * s2, h.a, y, h.b, y, h.b + h.extB * s2, y + h.extB * s2];
+    prims.push({t: 'poli', c: 'armadura', pts: h.extA ? (h.extB ? pts : pts.slice(0, 6)) : (h.extB ? pts.slice(2) : pts.slice(2, 6)), fechada: false});
+    prims.push(T((h.a + h.b) / 2, y + 3, 6, `${r.n} Ø${fmt(r.phi, 1)} C=${fmt(r.comp, 0)} (${pos}) · ${h.tipo}${h.tipo === 'cinta' ? ` fiada ${h.k + 1}` : ''}`, 'centro', false, undefined, 'armadura'));
+    prims.push(T((h.a + h.b) / 2, y - 8, 5.5, fmt(h.b - h.a, 0), 'centro', false, undefined, 'cota'));
+    if (h.extA) prims.push(T(h.a - h.extA * s2 / 2 - 3, y + h.extA * s2 / 2, 5, fmt(h.extA, 0), 'dir', false, undefined, 'cota'));
+    if (h.extB) prims.push(T(h.b + h.extB * s2 / 2 + 3, y + h.extB * s2 / 2, 5, fmt(h.extB, 0), 'esq', false, undefined, 'cota'));
+  });
+  if (posH.length) {
+    const yb = yH0 - 14, yt = Math.max(yb + 80, yH0 + posH.length * 30), soRespaldo = hs.every(h => h.tipo === 'cinta' && h.k === l.courses.length - 1);
+    prims.push(T(u0 - 32, (yb + yt) / 2, 7, soRespaldo ? 'Respaldo' : 'Horizontais', 'centro', false, 90), {t: 'linha', c: 'texto', x1: u0 - 40, y1: yb, x2: u0 - 18, y2: yb, tracejado: true});
+  }
+  (opc.aco.notas ?? []).forEach((n, j) => prims.push(T(u0, yH0 + posH.length * 30 + 8 + j * 9, 6, n)));
+  // chamadas das posições verticais ao lado da elevação
+  opc.aco.linhas.filter(r => [...opc.aco.posDoPonto.values()].includes(String(r.pos))).forEach((r, i) => {
     const x = u1 + 34 + i * 14;
     prims.push({t: 'linha', c: 'armadura', x1: x, y1: 0, x2: x, y2: topo + esp, cor: VERMELHO, espessura: 0.7});
     prims.push(T(x - 2, (topo + esp) / 2, 6, `${r.n} Ø${fmt(r.phi, 1)} C=${fmt(r.comp, 0)} (${r.pos})`, 'centro', false, 90, 'armadura'));
@@ -171,7 +280,7 @@ export function desenhoModulacao(l: Linha, R: Pick<ResultadoPaginacao, 'ch'>, op
   faixa(-20, topo + esp, 'Elevação'); faixa(yF1 - 12, -20, 'Fiada 1'); faixa(yF2 - 12, yF1 - 12, 'Fiada 2');
   prims.push(T(u0 + (u1 - u0) / 2, yF2 - 26, 7, `${fmt(l.L)} (eixo) · ${fmt(u1 - u0)} (faces)`, 'centro', false, undefined, 'cota'));
   // tabelas à direita: lista de materiais e relação do aço
-  const xt = u1 + 46 + opc.aco.linhas.length * 14, Mt = materiaisDaParede(l, opc.sistema, opc.junta), h = 5;
+  const nV = new Set(opc.aco.posDoPonto.values()).size, xt = u1 + 46 + nV * 14, Mt = materiaisDaParede(l, opc.sistema, opc.junta), h = 5;
   const linhasM = [['Item', 'Quant.'], ['Argamassa de assentamento (m³)', fmt(Mt.argamassaM3, 2)], ['Graute (m³)', fmt(Mt.grauteM3, 2)], ...Mt.pecas.map(([n, q]) => [n, `${q} pç`])];
   const tm = tabela(linhasM, [118, 34], xt, topo + esp, h, `Lista de materiais - ${opc.el}`);
   prims.push(...tm.prims);

@@ -5,16 +5,16 @@
  */
 import {fmt} from '../unidades';
 import {steelSummary, type LinhaFerro} from '../motor/norma';
-import {barrasDaParede, desenhoModulacao, fiadaDeCanaleta, leituraDaPlanta} from './modulacao';
+import {barrasDaParede, barrasHorizontais, desenhoModulacao, type AcoDaParede, fiadaDeCanaleta, leituraDaPlanta} from './modulacao';
 import {decimais, desenhoArmacaoLajes, desenhoFormas, desenhoViga, linhasQuadroFerros, vigasParaDetalhe} from './estrutura';
-import type {ResultadoPaginacao} from '../motor/paginacao';
+import type {Linha, ResultadoPaginacao} from '../motor/paginacao';
 import {quantitativoAlvenaria} from '../resultados/quantitativo';
 import {desenhoFiada, desenhoFundacao, limitesDe, type Desenho, type Primitiva} from './desenho';
 import {distribuir, distribuirItens, papelDaPrancha, tabelaPapel, tabelasEmFolhas, areaUtil, tituloDaVista, type ModeloExportacao, type DadosProjeto, type Prancha} from './prancha';
 import {legendaBlocos, notasDeProjeto, tabelaPinos} from './notas';
 
 export interface EntradaEntregaveis {
-  S: {config: {system?: string; bh: number; cola?: number; t: number; apoio: number; espelho?: number; joint?: number; esperaPhi?: number}; floors: {id: string; name: string; repeat?: number; stairs?: any[]}[]; fund?: {els?: any; [k: string]: unknown}};
+  S: {config: {system?: string; bh: number; cola?: number; t: number; apoio: number; espelho?: number; joint?: number; esperaPhi?: number; barraCinta?: string}; calc?: {cob?: number}; floors: {id: string; name: string; repeat?: number; stairs?: any[]}[]; fund?: {els?: any; [k: string]: unknown}};
   /** resultado de concAll (pode faltar) */ conc?: any;
   /** resultado de calcStructure (para as notas: f_bk, f_a e f_gk adotados) */ alv?: any;
   pag: Record<string, ResultadoPaginacao>;
@@ -65,21 +65,35 @@ export function desenhosDoProjeto(E: EntradaEntregaveis, M: ModeloExportacao): {
 }
 
 /**
- * Armadura vertical de cada parede (chave "pavimento|linha"), com a espera para o pavimento de cima quando há.
- * O mesmo cálculo alimenta o desenho da modulação e o quadro de ferros.
+ * Armadura de cada parede (chave "pavimento|linha"): verticais (com a espera para o pavimento de cima quando há) e
+ * horizontais (cintas, vergas e contravergas de alvenaria armada). O mesmo cálculo alimenta o desenho da modulação
+ * e o quadro de ferros. Pontos de graute de quina ou encontro contam só na parede dona (a primeira, como marca o
+ * motor); nas outras, o desenho indica a dona.
  */
-export function acoDasParedes(E: Pick<EntradaEntregaveis, 'S' | 'pag'>): Map<string, ReturnType<typeof barrasDaParede>> {
-  const out = new Map<string, ReturnType<typeof barrasDaParede>>(), n = E.S.floors.length, multi = n > 1;
+export function acoDasParedes(E: Pick<EntradaEntregaveis, 'S' | 'pag'> & {alv?: any}): Map<string, AcoDaParede> {
+  const out = new Map<string, AcoDaParede>(), n = E.S.floors.length, multi = n > 1, C = E.S.config;
   E.S.floors.forEach((f, i) => {
     const R = E.pag[f.id]; if (!R) return;
-    for (const l of R.lines) out.set(f.id + '|' + l.key, barrasDaParede(l, (multi ? f.name + ' · ' : '') + l.label, {esperaPhi: E.S.config.esperaPhi, temAcima: i < n - 1 || (f.repeat ?? 1) > 1, rep: f.repeat ?? 1}));
+    const fisico = (l: Linha, d: number) => (l.o === 'H' ? `${l.x1 + d},${l.y1}` : `${l.x1},${l.y1 + d}`);
+    const donos = new Map<string, string>();
+    for (const l of R.lines) for (const p of l.pts) if (!p.dup) donos.set(fisico(l, p.d), l.label);
+    const daParede = (lista: any[] | undefined, l: Linha) => (lista ?? []).filter((v: any) => v.l?.key === l.key && v.floor?.id === f.id);
+    for (const l of R.lines) {
+      const el = (multi ? f.name + ' · ' : '') + l.label, rep = f.repeat ?? 1;
+      const V = barrasDaParede(l, el, {esperaPhi: C.esperaPhi, temAcima: i < n - 1 || rep > 1, rep});
+      const H = barrasHorizontais(l, el, {inicio: V.linhas.length + 1, esperaPhi: C.esperaPhi, barraCinta: C.barraCinta, cob: E.S.calc?.cob, apoio: C.apoio, rep,
+        vergas: daParede(E.alv?.vergas, l), contras: daParede(E.alv?.contra, l)});
+      const donoDoPonto = new Map<number, string>();
+      l.pts.forEach((p, j) => { if (p.dup) { const d = donos.get(fisico(l, p.d)); if (d && d !== l.label) donoDoPonto.set(j, d); } });
+      out.set(f.id + '|' + l.key, {linhas: [...V.linhas, ...H.linhas], posDoPonto: V.posDoPonto, horizontais: H.barras, notas: H.notas, donoDoPonto});
+    }
   });
   return out;
 }
 
 /** linhas do quadro de ferros: armadura vertical das paredes, concreto e fundação */
-export const barrasDoProjeto = (E: Pick<EntradaEntregaveis, 'conc' | 'fund'> & Partial<Pick<EntradaEntregaveis, 'S' | 'pag'>>): LinhaFerro[] =>
-  [...(E.S && E.pag ? [...acoDasParedes(E as Pick<EntradaEntregaveis, 'S' | 'pag'>).values()].flatMap(a => a.linhas) : []), ...(E.conc?.bars ?? []), ...(E.fund?.bars ?? [])];
+export const barrasDoProjeto = (E: Pick<EntradaEntregaveis, 'conc' | 'fund'> & Partial<Pick<EntradaEntregaveis, 'S' | 'pag' | 'alv'>>): LinhaFerro[] =>
+  [...(E.S && E.pag ? [...acoDasParedes(E as Pick<EntradaEntregaveis, 'S' | 'pag' | 'alv'>).values()].flatMap(a => a.linhas) : []), ...(E.conc?.bars ?? []), ...(E.fund?.bars ?? [])];
 
 /** pranchas numeradas (folha n de N), com carimbo, títulos das vistas e tabelas */
 export function gerarPranchas(E: EntradaEntregaveis, M: ModeloExportacao, D: DadosProjeto): Prancha[] {
