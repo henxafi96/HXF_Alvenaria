@@ -14,6 +14,8 @@ import type {Analise} from '../estado/analise';
 import {novoId, type Sel} from '../estado/lancamento';
 import {ResultadoParede} from './Partes';
 import {Campo, Escolha, Dois, Titulo, Aviso} from './Campos';
+import {DialogoBase} from './ImportarBase';
+import {useState} from 'react';
 
 interface Props {
   sel: Sel | null; A: Analise; S: any; pav: PavimentoL; R: ResultadoPaginacao; C: ConfigLancamento;
@@ -392,6 +394,7 @@ function SemSelecao(p: Props) {
         {n > 1 && <button type="button" className="bt-perigo" onClick={excluirPav}>Excluir pavimento</button>}
       </div>
     </div>
+    <BaseDoPavimento {...p} />
     <Niveis {...p} />
     <section className="cartao">
       <div className="rotulo">Paredes ({nEst} estruturais, {pav.walls.length - nEst} vedação)</div>
@@ -436,6 +439,31 @@ function Niveis(p: Props) {
         {at && <button type="button" className="bt-secundario" onClick={() => aoNivel(null)}>Voltar ao pavimento</button>}
         {at && <button type="button" className="bt-perigo" onClick={() => { editar(pav.id, f => excluirNivel(f, at.id)); aoNivel(null); }}>Excluir nível</button>}
       </div>
+    </section>
+  );
+}
+
+/** planta base (DXF) do pavimento: importar, ajustar escala e origem, ocultar ou remover */
+function BaseDoPavimento(p: Props) {
+  const {pav, editar} = p;
+  const [aberto, setAberto] = useState(false);
+  const base = (pav as any).base ?? null;
+  const gravar = (b: any) => editar(pav.id, f => { if (b) (f as any).base = b; else delete (f as any).base; });
+  return (
+    <section className="cartao">
+      <div className="rotulo">Planta base</div>
+      {base ? <>
+        <span className="vazio">{base.nome} · {fmt(base.escala, 4)} cm por unidade</span>
+        <label className="check"><input type="checkbox" checked={base.visivel} onChange={e => gravar({...base, visivel: e.target.checked})} />Mostrar sob o desenho</label>
+        <div className="acoes">
+          <button type="button" className="bt-secundario" onClick={() => setAberto(true)}>Escala, origem e camadas</button>
+          <button type="button" className="bt-perigo" onClick={() => gravar(null)}>Remover</button>
+        </div>
+      </> : <>
+        <span className="vazio">Importe a planta de arquitetura em DXF para lançar as paredes por cima dela.</span>
+        <div className="acoes"><button type="button" className="bt-secundario" onClick={() => setAberto(true)}>Importar DXF…</button></div>
+      </>}
+      {aberto && <DialogoBase inicial={base} nomePav={pav.name} aoAplicar={gravar} aoFechar={() => setAberto(false)} />}
     </section>
   );
 }

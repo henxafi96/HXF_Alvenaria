@@ -3,29 +3,29 @@
 import {useEffect, useState, type ReactNode} from 'react';
 import {fmt, dentroDaFaixa, FAIXAS} from '@hxf/core';
 
-const num = (txt: string): number | null | undefined => {
+const num = (txt: string, casas = 2): number | null | undefined => {
   const t = txt.trim().replace(',', '.');
   if (t === '') return null;
   const v = Number(t);
-  return Number.isFinite(v) ? Math.round(v * 100) / 100 : undefined;
+  return Number.isFinite(v) ? Math.round(v * 10 ** casas) / 10 ** casas : undefined;
 };
 
 /**
  * Campo que só grava ao sair dele ou com Enter (Esc desfaz). Número com vírgula decimal; vazio = padrão
  * (quando `vazio` é permitido). `faixa` usa as faixas válidas do core.
  */
-export function Campo({rotulo, valor, aoMudar, texto, ph, faixa, vazio, validar, sufixo}: {
+export function Campo({rotulo, valor, aoMudar, texto, ph, faixa, vazio, validar, sufixo, casas = 2}: {
   rotulo: string; valor: string | number | null | undefined; aoMudar: (v: any) => void; texto?: boolean; ph?: string;
-  faixa?: string; vazio?: boolean; validar?: (v: any) => string | null; sufixo?: string;
+  faixa?: string; vazio?: boolean; validar?: (v: any) => string | null; sufixo?: string; casas?: number;
 }) {
-  const mostra = valor == null ? '' : texto ? String(valor) : fmt(Number(valor));
+  const mostra = valor == null ? '' : texto ? String(valor) : fmt(Number(valor), casas);
   const [txt, setTxt] = useState(mostra);
   const [erro, setErro] = useState<string | null>(null);
   useEffect(() => { setTxt(mostra); setErro(null); }, [mostra]);
   const gravar = () => {
     if (txt === mostra) { setErro(null); return; }
     if (texto) { const v = txt.trim(); if (!v && !vazio) { setTxt(mostra); return; } const e = validar?.(v) ?? null; if (e) { setErro(e); return; } setErro(null); aoMudar(v); return; }
-    const v = num(txt);
+    const v = num(txt, casas);
     if (v === undefined) { setErro('Número inválido'); return; }
     if (v === null && !vazio) { setErro('Informe um valor'); return; }
     const r = faixa ? FAIXAS[faixa] : undefined;

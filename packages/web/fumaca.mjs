@@ -49,6 +49,30 @@ await passo('fundação e nível', async () => {
 });
 await passo('fiadas', async () => { await pg.keyboard.press('f'); await pg.getByText('Fiada 1 de 14').waitFor({timeout: 3000}); await pg.keyboard.press('PageUp'); await pg.getByText('Fiada 2 de 14').waitFor({timeout: 3000}); });
 await passo('3d', async () => { await pg.keyboard.press('Escape'); await pg.keyboard.press('3'); await pg.locator('.tres canvas').waitFor({timeout: 5000}); await pg.getByRole('radio', {name: 'Opacos'}).click(); });
+await passo('assistente com planta base', async () => {
+  // DXF mínimo em mm: retângulo de 6 000 × 4 500 e um texto
+  const dxf = ['0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '4', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES',
+    '0', 'LWPOLYLINE', '8', 'PAREDE', '90', '4', '70', '1', '10', '0', '20', '0', '10', '6000', '20', '0', '10', '6000', '20', '4500', '10', '0', '20', '4500',
+    '0', 'TEXT', '8', 'TEXTO', '10', '1000', '20', '2000', '40', '150', '1', 'SALA', '0', 'ENDSEC', '0', 'EOF'].join('\n');
+  await pg.selectOption('select[aria-label="Abrir um exemplo"]', 'assistente');
+  await pg.getByRole('dialog', {name: 'Novo projeto'}).waitFor({timeout: 3000});
+  await pg.getByRole('button', {name: 'Avançar →'}).click();
+  await pg.getByRole('button', {name: 'Sobrado'}).click();
+  await pg.getByRole('button', {name: 'Avançar →'}).click();
+  await pg.setInputFiles('input[aria-label="Arquivo DXF da planta base"]', {name: 'teste.dxf', mimeType: 'application/dxf', buffer: Buffer.from(dxf)});
+  await pg.getByText('teste.dxf').waitFor({timeout: 3000});
+  if (await pg.getByLabel('Fator (cm por unidade do desenho)').inputValue() !== '0,1') throw new Error('escala do DXF em mm não detectada');
+  await pg.getByRole('button', {name: 'Canto inferior esquerdo'}).click();
+  await pg.getByRole('button', {name: 'Avançar →'}).click(); await pg.getByRole('button', {name: 'Avançar →'}).click();
+  await pg.getByRole('button', {name: 'Criar projeto'}).click();
+  await pg.getByRole('button', {name: '1º pavimento'}).waitFor({timeout: 5000});
+  await pg.locator('[aria-label="Planta base teste.dxf"]').waitFor({timeout: 3000});
+  // parede desenhada pelos vértices da base: de (0, 0) a (600, 0) na planta
+  await pg.keyboard.press('w'); await clique(0, 0); await clique(600, 0); await pg.keyboard.press('Escape');
+  if (await pg.getByLabel('X final (cm)').inputValue() !== '600') throw new Error('parede não se prendeu ao vértice da planta base');
+  await pg.keyboard.press('Escape');
+  await pg.selectOption('select[aria-label="Abrir um exemplo"]', 'casa-29'); await pg.waitForTimeout(500);
+});
 await passo('premissas', async () => {
   await pg.getByRole('button', {name: 'Premissas'}).click(); await pg.getByRole('heading', {name: 'Premissas do projeto'}).waitFor({timeout: 3000});
   const linha = pg.locator('.premissa', {hasText: 'Cobrimento das lajes'}), campo = linha.locator('input');
@@ -63,4 +87,4 @@ await passo('exemplo', async () => { await pg.selectOption('select[aria-label="A
 await b.close(); srv.close();
 const reais = erros.filter(e => !/fonts\.googleapis|ERR_FAILED/.test(e));
 if (reais.length) { console.error('falhou:\n' + reais.join('\n')); process.exit(1); }
-console.log('fumaça do frontend: ok (planta, lançamento, fundação, nível, fiadas, 3D, premissas, pendências, exemplo)');
+console.log('fumaça do frontend: ok (planta, lançamento, fundação, nível, fiadas, 3D, assistente, premissas, pendências, exemplo)');

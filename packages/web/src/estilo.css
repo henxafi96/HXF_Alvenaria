@@ -179,3 +179,38 @@ button { cursor: pointer; }
 .bt-cab[aria-pressed='true'] { background: #fff; color: var(--verde); }
 .pecas { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 @media (max-width: 900px) { .premissas-nav { display: none; } .premissa { grid-template-columns: 1fr; } }
+
+/* diálogos centrais (assistente, planta base) */
+.fundo-modal.centro { justify-content: center; align-items: center; padding: 20px; }
+.dialogo { background: #fff; border-radius: 14px; width: min(1180px, 100%); max-height: 100%; overflow: auto; padding: 22px 24px; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 20px 60px rgba(21,40,38,.3); }
+.dialogo h2 { margin: 0; font-family: var(--fonte-titulo); font-size: 24px; color: var(--verde); }
+.assistente { height: min(860px, 100%); }
+.assistente-topo { display: flex; justify-content: space-between; align-items: center; }
+.passos { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; flex-wrap: wrap; }
+.passos button { min-height: 40px; display: inline-flex; align-items: center; gap: 8px; padding: 0 12px; border-radius: 20px; border: 1px solid var(--linha); background: var(--painel); font-size: 14px; }
+.passos button[aria-current='step'] { border: 2px solid var(--laranja); background: #fff; font-weight: 700; }
+.passos button.feito { background: var(--ok-fundo); color: var(--verde); }
+.passos .n { font-family: var(--fonte-titulo); font-weight: 700; }
+.assistente-corpo { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 18px; padding: 4px 2px; }
+.assistente-rodape { border-top: 1px solid var(--linha); padding-top: 14px; }
+.cartoes { border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.cartoes legend { font-family: var(--fonte-titulo); font-size: 13px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--texto-2); margin-bottom: 8px; }
+.cartoes > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.cartao-opcao { min-height: 64px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--linha); background: #fff; text-align: left; }
+.cartao-opcao span { font-size: 13px; color: var(--texto-2); }
+.cartao-opcao[aria-pressed='true'] { border: 2px solid var(--laranja); background: #fff7f2; }
+.dois.estreito { max-width: 720px; }
+.resumo { grid-template-columns: 180px 1fr; max-width: 900px; font-size: 15px; }
+.resumo dd { text-align: left; }
+.dialogo.largo { height: min(820px, 100%); }
+/* planta base */
+.importar-base { display: flex; flex-direction: column; gap: 12px; flex: 1; min-height: 0; }
+.soltar { border: 2px dashed var(--linha-2); border-radius: 12px; padding: 36px; display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; background: var(--painel); }
+.base-cab { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.base-corpo { display: flex; gap: 14px; flex: 1; min-height: 420px; }
+.base-desenho { flex: 1; min-width: 0; position: relative; border: 1px solid var(--linha); border-radius: 10px; overflow: hidden; background: var(--fundo-planta); }
+.base-desenho svg { width: 100%; height: 100%; display: block; user-select: none; }
+.base-instrucao { position: absolute; left: 10px; right: 10px; bottom: 10px; background: #fff; border: 2px solid var(--laranja); border-radius: 8px; padding: 8px 12px; font-size: 14px; }
+.base-lado { flex: 0 0 320px; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+.camadas { display: flex; flex-direction: column; max-height: 220px; overflow-y: auto; }
+.camadas .check { min-height: 32px; font-size: 14px; }
