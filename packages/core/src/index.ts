@@ -17,3 +17,7 @@ export * from './premissas';
 export * from './importacao/dxf';
 export * from './assistente';
 export * from './resultados/quantitativo';
+export * from './exportacao/desenho';
+export * from './exportacao/prancha';
+export * from './exportacao/entregaveis';
+export * from './exportacao/escrita';

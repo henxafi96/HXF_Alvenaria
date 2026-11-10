@@ -1,0 +1,93 @@
+/* Entregáveis: desenhos, pranchas (NBR 10068), DXF lido de volta pelo próprio leitor e estrutura do PDF. */
+import {describe, expect, it} from 'vitest';
+import {
+  desenhoFiada, desenhoElevacao, escalaQueCabe, areaUtil, modeloPadrao, gerarPranchas, escreverDxf, escreverPdf, textoPdf, larguraTexto,
+  lerDxf, bytesCp1252, limitesDe, novaParede, novaLaje, novaAbertura, pavimentoVazio, type DadosProjeto
+} from '../src';
+import {defaultConfig, migrate, paginate, floorView} from '../src/motor';
+
+const C = defaultConfig('29');
+function casa() {
+  const f = pavimentoVazio('F1', 'Térreo');
+  const p = (id: string, x1: number, y1: number, x2: number, y2: number) => f.walls.push(novaParede(f, {x: x1, y: y1}, {x: x2, y: y2}, 'estrutural', id)!);
+  p('a', 0, 0, 600, 0); p('b', 0, 0, 0, 450); p('c', 600, 0, 600, 450); p('d', 0, 450, 600, 450);
+  f.openings.push(novaAbertura(C, f.walls[0]!, 'porta', null, 'o'));
+  f.slabs.push(novaLaje(f, {x: 0, y: 0}, {x: 600, y: 450}, C, 'l')!);
+  const S = migrate({config: C, floors: [f]});
+  return {S, pag: {F1: paginate(floorView(S, S.floors[0]))}};
+}
+const D: DadosProjeto = {obra: 'Casa A', cliente: 'João', endereco: '', revisao: '0', data: '10/11/2026', preliminar: false};
+
+describe('desenhos', () => {
+  it('planta da 1ª fiada: um polígono por peça; y para cima (a parede em y = 450 da planta fica em y = −450)', () => {
+    const {pag} = casa(), R = pag.F1, d = desenhoFiada(R, 0, '1ª fiada');
+    const nPecas = R.lines.reduce((a, l) => a + (l.courses[0]?.pieces.length ?? 0), 0);
+    expect(d.prims.filter(p => p.t === 'poli' && p.c !== 'graute').length).toBe(nPecas);
+    expect(d.limites.y0).toBeLessThan(-450);
+    expect(d.prims.some(p => p.t === 'texto' && p.s === 'P1')).toBe(true);
+  });
+  it('elevação: altura do desenho cobre o topo da parede (280) e o vão aparece', () => {
+    const {pag} = casa(), l = pag.F1.lines[0]!, d = desenhoElevacao(l, pag.F1.ch, C.bh);
+    expect(d.limites.y1).toBeGreaterThanOrEqual(l.top);
+    expect(d.prims.some(p => p.t === 'poli' && p.c === 'vao')).toBe(true);
+  });
+});
+
+describe('pranchas', () => {
+  it('A3: área útil de 380 mm de largura (420 − 25 − 10 − 5 − 5)', () => { const A = areaUtil('A3'); expect(A.x1 - A.x0).toBe(375); });
+  it('escala: 6 m a 1:50 cabem (120 mm); 30 m vão para 1:100 (300 mm ≤ 375 mm)', () => {
+    expect(escalaQueCabe({x0: 0, y0: 0, x1: 600, y1: 450}, 50, 'A3', true)).toEqual({escala: 50, cabe: true});
+    expect(escalaQueCabe({x0: 0, y0: 0, x1: 3000, y1: 450}, 50, 'A3', true)).toEqual({escala: 100, cabe: true});
+    expect(escalaQueCabe({x0: 0, y0: 0, x1: 3000, y1: 450}, 50, 'A3', false)).toEqual({escala: 50, cabe: false});
+  });
+  it('conjunto da casa: 1ª e 2ª fiadas, elevações e quantitativo, numerados 01/N … N/N', () => {
+    const {S, pag} = casa(), P = gerarPranchas({S, pag}, modeloPadrao(), D);
+    expect(P.map(p => p.titulo)).toEqual(['Planta da 1ª fiada (marcação)', 'Planta da 2ª fiada', 'Elevações das paredes', 'Quantitativo de materiais']);
+    const folha = (i: number) => P[i]!.papel.find(p => p.t === 'texto' && /^\d\d\/\d\d$/.test(p.s));
+    expect(folha(0)).toMatchObject({s: '01/04'}); expect(folha(3)).toMatchObject({s: '04/04'});
+    expect(P[2]!.vistas).toHaveLength(4);
+    expect(P[0]!.papel.some(p => p.t === 'texto' && p.s === 'ESCALA')).toBe(true);
+  });
+  it('com pendências, a prancha leva a marca de preliminar', () => {
+    const {S, pag} = casa(), P = gerarPranchas({S, pag}, modeloPadrao(), {...D, preliminar: true});
+    expect(P[0]!.papel.some(p => p.t === 'texto' && p.s.startsWith('PRELIMINAR'))).toBe(true);
+  });
+});
+
+describe('DXF', () => {
+  it('lido de volta pelo leitor: unidade mm, camadas do modelo, coordenadas ×10 e textos', () => {
+    const {pag} = casa(), d = desenhoFiada(pag.F1, 0, '1ª fiada'), M = {...modeloPadrao(), unidadeDxf: 'mm' as const};
+    const txt = escreverDxf([d], M), b = lerDxf(txt, 'saida.dxf');
+    expect(b.unidade).toBe(4); expect(b.escala).toBe(0.1);
+    expect(Object.keys(b.camadas)).toContain('HXF-BLOCO');
+    expect(b.textos.some(t => t.t === 'P1' && t.camada === 'HXF-TEXTO')).toBe(true);
+    // largura do desenho: em cm no modelo, ×10 no arquivo em mm
+    const G = limitesDe(d.prims.filter(p => p.t !== 'texto'));
+    expect((b.limites!.x1 - b.limites!.x0) / 10).toBeCloseTo(G.x1 - G.x0, 1);
+  });
+  it('nome de camada sem caracteres proibidos; Ø vira %%c; bytes em Windows-1252', () => {
+    const M = {...modeloPadrao()}; M.camadas.texto = {nome: 'TEXTO/COTA', cor: 7};
+    const t = escreverDxf([{titulo: 'Ø10 ação', prims: [{t: 'texto', c: 'texto', x: 0, y: 0, h: 5, s: 'Ø10'}], limites: {x0: 0, y0: 0, x1: 10, y1: 10}}], M);
+    expect(t).toContain('TEXTO_COTA'); expect(t).toContain('%%c10');
+    expect([...bytesCp1252('ação—')]).toEqual([0x61, 0xe7, 0xe3, 0x6f, 0x97]);
+  });
+});
+
+describe('PDF', () => {
+  it('textos em WinAnsi: ç → \\347, parênteses escapados, λ e ≤ por extenso', () => {
+    expect(textoPdf('ação (1)')).toBe('a\\347\\343o \\(1\\)');
+    expect(textoPdf('λ ≤ 24')).toBe('lambda <= 24');
+    expect(textoPdf('—')).toBe('\\227');
+  });
+  it('largura da Helvetica: "HXF" a 10 pt = (722 + 667 + 611)/1000·10 = 20 pt', () => { expect(larguraTexto('HXF', 10)).toBeCloseTo(20, 9); });
+  it('uma página por prancha, A3 na horizontal (1190,551 × 841,89 pt) e xref apontando para cada objeto', () => {
+    const {S, pag} = casa(), P = gerarPranchas({S, pag}, modeloPadrao(), D), pdf = escreverPdf(P);
+    expect(pdf.startsWith('%PDF-1.4')).toBe(true); expect(pdf.trimEnd().endsWith('%%EOF')).toBe(true);
+    expect(pdf.match(/\/Type \/Page /g)).toHaveLength(P.length);
+    expect(pdf).toContain('/MediaBox [0 0 1190.551 841.89]');
+    expect(/^[\x00-\x7f]*$/.test(pdf)).toBe(true);
+    const xref = +pdf.slice(pdf.lastIndexOf('startxref') + 10).trim().split('\n')[0]!;
+    const linhas = pdf.slice(xref).split('\n'), n = +linhas[1]!.split(' ')[1]!;
+    for (let i = 1; i < n; i++) { const ofs = +linhas[2 + i]!.slice(0, 10); expect(pdf.slice(ofs, ofs + 12).startsWith(`${i} 0 obj`)).toBe(true); }
+  });
+});

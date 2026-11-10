@@ -13,6 +13,7 @@ import {PaginaAlvenaria} from './componentes/PaginaAlvenaria';
 import {PaginaConcreto} from './componentes/PaginaConcreto';
 import {PaginaFundacoes} from './componentes/PaginaFundacoes';
 import {Elevacao} from './vistas/Elevacao';
+import {Entregaveis} from './componentes/Entregaveis';
 import {Planta} from './vistas/Planta';
 import {Vista3D, type Opcoes3D} from './vistas/Vista3D';
 import casa from './exemplos/casa-29.json';
@@ -46,7 +47,7 @@ export function App() {
   const [fundacao, setFundacao] = useState(false);
   /** nível intermediário ativo do pavimento */
   const [nivelId, setNivelId] = useState<string | null>(null);
-  const [pagina, setPagina] = useState<'trabalho' | 'premissas' | 'alvenaria' | 'concreto' | 'fundacoes'>('trabalho');
+  const [pagina, setPagina] = useState<'trabalho' | 'premissas' | 'alvenaria' | 'concreto' | 'fundacoes' | 'entregaveis'>('trabalho');
   const [linhaElev, setLinhaElev] = useState<string | null>(null);
   const [assistente, setAssistente] = useState(false);
 
@@ -134,7 +135,7 @@ export function App() {
   const propsPagina = {A, S, trocar: ed.trocar, aoParede: irParede, irPara: (d: string) => {
     if (d === 'premissas') setPagina('premissas');
     else if (d === 'nivel-fundacao') { setPagina('trabalho'); irPara('fundacao'); }
-    else if (d === 'alvenaria' || d === 'concreto' || d === 'fundacoes') { setPagina(d); setEtapa(d); }
+    else if (d === 'alvenaria' || d === 'concreto' || d === 'fundacoes' || d === 'entregaveis') { setPagina(d); setEtapa(d); }
   }};
   const linhaE = vista === 'elevacao' ? (R.lines.find(l => sel?.tipo === 'parede' && l.ids.includes(sel.id)) ?? R.lines.find(l => l.key === linhaElev) ?? R.lines[0] ?? null) : null;
   const nPend = A.pendencias.length, nPav = S.floors.reduce((a: number, x: any) => a + (x.repeat || 1), 0);
@@ -148,7 +149,7 @@ export function App() {
         aoExemplo={k => k === 'assistente' ? setAssistente(true) : carregar(k === 'vazio' ? {config: S.config, floors: [{id: 'F1', name: 'Térreo', repeat: 1}], meta: {descricao: 'Projeto novo'}} : EXEMPLOS[k])} aoSalvar={salvar} />
       <BarraEtapas etapas={A.etapas} atual={etapa} aoEscolher={e => {
         setEtapa(e);
-        if (e === 'alvenaria' || e === 'concreto' || e === 'fundacoes') { setPagina(e); return; }
+        if (e === 'alvenaria' || e === 'concreto' || e === 'fundacoes' || e === 'entregaveis') { setPagina(e); return; }
         setPagina('trabalho');
         if (e === 'paginacao') { setFundacao(false); setVista('fiadas'); }
         else if (e === 'lancamento') { if (fundacao) irPara(S.floors[0].id); setVista('planta'); }
@@ -157,7 +158,8 @@ export function App() {
       {pagina === 'premissas' ? <Premissas S={S} trocar={ed.trocar} aoFechar={() => setPagina('trabalho')} />
       : pagina !== 'trabalho' ? (
         <main className="pagina-resultado" aria-label={`Resultado: ${pagina}`}>
-          {pagina === 'alvenaria' ? <PaginaAlvenaria {...propsPagina} /> : pagina === 'concreto' ? <PaginaConcreto {...propsPagina} /> : <PaginaFundacoes {...propsPagina} />}
+          {pagina === 'alvenaria' ? <PaginaAlvenaria {...propsPagina} /> : pagina === 'concreto' ? <PaginaConcreto {...propsPagina} />
+            : pagina === 'fundacoes' ? <PaginaFundacoes {...propsPagina} /> : <Entregaveis A={A} S={S} trocar={ed.trocar} aoPendencias={() => setPend({aberta: true, filtro: null})} />}
         </main>
       ) :
       <div className="corpo">
