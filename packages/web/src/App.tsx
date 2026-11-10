@@ -7,6 +7,7 @@ import {FERRAMENTAS, FERRAMENTAS_FUND, usePlanta, ehFundacao, type FerramentaId,
 import {BarraEtapas, Cabecalho, Ferramentas, Legenda, ListaFiadas, PainelOpcoes3D, Pendencias, SeletorNivel, SeletorVista, type Vista} from './componentes/Partes';
 import {Propriedades} from './componentes/Propriedades';
 import {PainelFundacao} from './componentes/PainelFundacao';
+import {Premissas} from './componentes/Premissas';
 import {Planta} from './vistas/Planta';
 import {Vista3D, type Opcoes3D} from './vistas/Vista3D';
 import casa from './exemplos/casa-29.json';
@@ -40,6 +41,7 @@ export function App() {
   const [fundacao, setFundacao] = useState(false);
   /** nível intermediário ativo do pavimento */
   const [nivelId, setNivelId] = useState<string | null>(null);
+  const [pagina, setPagina] = useState<'trabalho' | 'premissas'>('trabalho');
 
   const A = useMemo(() => analisar(S), [S]);
   const emFundacao = fundacao && vista === 'planta';
@@ -90,7 +92,7 @@ export function App() {
         else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); ed.refazer(); }
         return;
       }
-      if (e.altKey || pend.aberta) return;
+      if (e.altKey || pend.aberta || pagina !== 'trabalho') return;
       if (e.key === 'Escape') {
         if (planta.inicio) planta.cancelar();
         else if (ferramenta !== 'selecionar') setFerramenta('selecionar');
@@ -105,7 +107,7 @@ export function App() {
     };
     window.addEventListener('keydown', tecla);
     return () => window.removeEventListener('keydown', tecla);
-  }, [vista, R.maxC, ed, planta, ferramenta, setFerramenta, sel, excluirSel, pend.aberta, emFundacao]);
+  }, [vista, R.maxC, ed, planta, ferramenta, setFerramenta, sel, excluirSel, pend.aberta, emFundacao, pagina]);
 
   const carregar = (bruto: unknown) => {
     try { const N = prepararProjeto(bruto); ed.trocar(N); setPav(N.floors[0].id); setSel(null); setErro(null); setAberturas(n => n + 1); }
@@ -124,14 +126,16 @@ export function App() {
     <div className="app">
       <Cabecalho nome={S.meta?.descricao || 'Projeto sem nome'} detalhe={`família ${S.config.family} · ${nPav} pavimento(s) · cálculo ${CALC_VERSION}`}
         aoAbrir={txt => { try { carregar(JSON.parse(txt)); } catch { setErro('O arquivo não é um projeto válido (JSON).'); } }}
+        aoPremissas={() => setPagina(x => x === 'premissas' ? 'trabalho' : 'premissas')} premissas={pagina === 'premissas'}
         aoExemplo={k => carregar(k === 'vazio' ? {config: S.config, floors: [{id: 'F1', name: 'Térreo', repeat: 1}], meta: {descricao: 'Projeto novo'}} : EXEMPLOS[k])} aoSalvar={salvar} />
       <BarraEtapas etapas={A.etapas} atual={etapa} aoEscolher={e => {
-        setEtapa(e);
+        setEtapa(e); setPagina('trabalho');
         if (e === 'fundacoes') irPara('fundacao');
         else if (e === 'paginacao') { setFundacao(false); setVista('fiadas'); }
         else if (e === 'lancamento') { if (fundacao) irPara(S.floors[0].id); setVista('planta'); }
         else setPend({aberta: true, filtro: e === 'entregaveis' ? null : e});
       }} />
+      {pagina === 'premissas' ? <Premissas S={S} trocar={ed.trocar} aoFechar={() => setPagina('trabalho')} /> :
       <div className="corpo">
         <Ferramentas lista={listaFerr} ativa={ferramenta} aoEscolher={setFerramenta} podeDesfazer={ed.podeDesfazer} podeRefazer={ed.podeRefazer}
           aoDesfazer={ed.desfazer} aoRefazer={ed.refazer} />
@@ -172,7 +176,7 @@ export function App() {
           : <Propriedades sel={sel} A={A} S={S} pav={f} R={R} C={C} setSel={setSel} editar={ed.editar} trocar={ed.trocar} aoPavimento={id => { setPav(id); setSel(null); setNivelId(null); }}
               nivel={nivel?.id ?? null} aoNivel={id => { setNivelId(id); setSel(null); planta.cancelar(); }}
               aoFechar={vista !== 'planta' ? () => setSel(null) : undefined} rotuloFechar={vista === '3d' ? 'Opções do 3D' : 'Lista de fiadas'} />}
-      </div>
+      </div>}
       {pend.aberta && <Pendencias lista={A.pendencias} filtro={pend.filtro} aoFechar={() => setPend({aberta: false, filtro: null})}
         aoIrPara={p => { const l = R.lines.find(x => x.label === p); if (l) { setSel({tipo: 'parede', id: l.ids[0]!}); setVista('planta'); setFerramenta('selecionar'); } setPend({aberta: false, filtro: null}); }} />}
     </div>

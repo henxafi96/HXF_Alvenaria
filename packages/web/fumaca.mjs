@@ -49,9 +49,18 @@ await passo('fundação e nível', async () => {
 });
 await passo('fiadas', async () => { await pg.keyboard.press('f'); await pg.getByText('Fiada 1 de 14').waitFor({timeout: 3000}); await pg.keyboard.press('PageUp'); await pg.getByText('Fiada 2 de 14').waitFor({timeout: 3000}); });
 await passo('3d', async () => { await pg.keyboard.press('Escape'); await pg.keyboard.press('3'); await pg.locator('.tres canvas').waitFor({timeout: 5000}); await pg.getByRole('radio', {name: 'Opacos'}).click(); });
+await passo('premissas', async () => {
+  await pg.getByRole('button', {name: 'Premissas'}).click(); await pg.getByRole('heading', {name: 'Premissas do projeto'}).waitFor({timeout: 3000});
+  const linha = pg.locator('.premissa', {hasText: 'Cobrimento das lajes'}), campo = linha.locator('input');
+  await campo.fill('2'); await campo.press('Enter');
+  await linha.getByText(/Abaixo do mínimo da classe II/).waitFor({timeout: 3000});
+  await linha.getByRole('button', {name: 'Restaurar'}).click();
+  if (await campo.inputValue() !== '2,5') throw new Error('restaurar não voltou o cobrimento para 2,5');
+  await pg.getByRole('button', {name: '← Voltar ao desenho'}).click();
+});
 await passo('pendências', async () => { await pg.locator('.bt-pend').click(); await pg.getByRole('dialog').waitFor({timeout: 3000}); await pg.getByRole('button', {name: 'Fechar'}).click(); });
 await passo('exemplo', async () => { await pg.selectOption('select[aria-label="Abrir um exemplo"]', 'sobrado-blb39'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 5000}).catch(async () => { await pg.keyboard.press('1'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 3000}); }); });
 await b.close(); srv.close();
 const reais = erros.filter(e => !/fonts\.googleapis|ERR_FAILED/.test(e));
 if (reais.length) { console.error('falhou:\n' + reais.join('\n')); process.exit(1); }
-console.log('fumaça do frontend: ok (planta, lançamento, fundação, nível, fiadas, 3D, pendências, exemplo)');
+console.log('fumaça do frontend: ok (planta, lançamento, fundação, nível, fiadas, 3D, premissas, pendências, exemplo)');

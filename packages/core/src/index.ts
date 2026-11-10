@@ -13,3 +13,4 @@ export * from './alvenaria/materiais';
 export * from './alvenaria/compressao';
 export * from './lancamento/edicao';
 export * from './lancamento/fundacao';
+export * from './premissas';
