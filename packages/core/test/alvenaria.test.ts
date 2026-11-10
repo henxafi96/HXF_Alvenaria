@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {especificacao, prismaEfetivo, conferirEspecificacao, faixaArgamassa, redutorEsbeltez, cargaMaximaPorMetro, FBK_COMERCIAIS, TABELA_3_2, dentroDaFaixa} from '../src';
-import {loadLegacy} from '../../../prototipo/legacy.mjs';
-const L = loadLegacy();
+import {legado} from './legado/carregar';
+const L: any = legado();
 
 describe('Tabela 3.2 (Parsekian & Medeiros)', () => {
   it('linhas tabeladas', () => {
