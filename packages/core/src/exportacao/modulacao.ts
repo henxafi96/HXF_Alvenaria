@@ -160,7 +160,7 @@ export function materiaisDaParede(l: Linha, sistema: string, junta: number): {pe
 }
 
 /** tabela desenhada em cm do desenho (para ficar junto da vista); devolve as primitivas e a altura */
-function tabela(linhas: string[][], larguras: number[], x: number, yTopo: number, h: number, titulo?: string): {prims: Primitiva[]; altura: number} {
+export function tabelaDesenho(linhas: string[][], larguras: number[], x: number, yTopo: number, h: number, titulo?: string): {prims: Primitiva[]; altura: number} {
   const out: Primitiva[] = [], alt = h * 2.1, W = larguras.reduce((a, b) => a + b, 0);
   let y = yTopo;
   if (titulo) { out.push(T(x + W / 2, y - h * 1.3, h * 1.25, titulo, 'centro', true)); y -= h * 2; }
@@ -282,11 +282,11 @@ export function desenhoModulacao(l: Linha, R: Pick<ResultadoPaginacao, 'ch'>, op
   // tabelas à direita: lista de materiais e relação do aço
   const nV = new Set(opc.aco.posDoPonto.values()).size, xt = u1 + 46 + nV * 14, Mt = materiaisDaParede(l, opc.sistema, opc.junta), h = 5;
   const linhasM = [['Item', 'Quant.'], ['Argamassa de assentamento (m³)', fmt(Mt.argamassaM3, 2)], ['Graute (m³)', fmt(Mt.grauteM3, 2)], ...Mt.pecas.map(([n, q]) => [n, `${q} pç`])];
-  const tm = tabela(linhasM, [118, 34], xt, topo + esp, h, `Lista de materiais - ${opc.el}`);
+  const tm = tabelaDesenho(linhasM, [118, 34], xt, topo + esp, h, `Lista de materiais - ${opc.el}`);
   prims.push(...tm.prims);
   if (opc.aco.linhas.length) {
     const linhasA = [['Aço', 'N', 'Ø (mm)', 'Quant.', 'C.unit (cm)', 'C.total (cm)'], ...opc.aco.linhas.map(r => [r.aco, String(r.pos).replace('N', ''), fmt(r.phi, 1), String(r.n), fmt(r.comp, 0), fmt(r.n * r.comp, 0)])];
-    prims.push(...tabela(linhasA, [22, 14, 22, 22, 32, 36], xt, topo + esp + tm.altura - 16, h, 'Relação do aço').prims);
+    prims.push(...tabelaDesenho(linhasA, [22, 14, 22, 22, 32, 36], xt, topo + esp + tm.altura - 16, h, 'Relação do aço').prims);
   }
   return {titulo: opc.titulo, prims, limites: limitesDe(prims)};
 }

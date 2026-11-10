@@ -11,8 +11,9 @@
  */
 import {fmt} from '../unidades';
 import {pillarRect, stairInfo, type ResultadoPaginacao} from '../motor/paginacao';
-import {hook90, type LinhaFerro} from '../motor/norma';
+import {hook90, steelSummary, type LinhaFerro} from '../motor/norma';
 import {CORES, limitesDe, type CamadaId, type Desenho, type Primitiva} from './desenho';
+import {tabelaDesenho} from './modulacao';
 
 const ret = (c: CamadaId, x0: number, y0: number, x1: number, y1: number, extra: {fundo?: [number, number, number]; tracejado?: boolean} = {}): Primitiva[] =>
   extra.tracejado
@@ -42,31 +43,63 @@ function cotas(prims: Primitiva[]): void {
 
 const NOME_LAJE: Record<string, string> = {macica: 'maciça', tre1: 'treliçada unidirecional', tre2: 'treliçada bidirecional', prelaje: 'pré-laje', alveolar: 'alveolar'};
 
+/** seta reta com ponta nas duas extremidades (direção das nervuras / armação da laje) */
+function setaDupla(prims: Primitiva[], x0: number, y0: number, x1: number, y1: number): void {
+  const L = Math.hypot(x1 - x0, y1 - y0) || 1, ux = (x1 - x0) / L, uy = (y1 - y0) / L, s = 7;
+  prims.push({t: 'linha', c: 'texto', x1: x0, y1: y0, x2: x1, y2: y1});
+  for (const [x, y, d] of [[x1, y1, 1], [x0, y0, -1]] as const) prims.push({t: 'poli', c: 'texto', pts: [x, y, x - d * ux * s * 1.6 - uy * s * 0.6, y - d * uy * s * 1.6 + ux * s * 0.6, x - d * ux * s * 1.6 + uy * s * 0.6, y - d * uy * s * 1.6 - ux * s * 0.6], fechada: true, fundo: [1, 1, 1]});
+}
+/** símbolo de nível em planta (círculo com dois quadrantes cheios) e o valor em metros */
+function nivelPlanta(prims: Primitiva[], x: number, y: number, cm: number): void {
+  const r = 10, arco = (a0: number) => { const pts = [x, y]; for (let i = 0; i <= 6; i++) { const a = a0 + i * Math.PI / 12; pts.push(x + r * Math.cos(a), y + r * Math.sin(a)); } return pts; };
+  prims.push({t: 'circulo', c: 'texto', x, y, r}, {t: 'poli', c: 'texto', pts: arco(0), fechada: true, fundo: [0, 0, 0]}, {t: 'poli', c: 'texto', pts: arco(Math.PI), fechada: true, fundo: [0, 0, 0]});
+  prims.push(txt(x + r + 4, y + 2, 12, nivelTxt(cm), 'esq', true), {t: 'linha', c: 'texto', x1: x + r, y1: y, x2: x + r + 60, y2: y});
+}
+/** cotas encadeadas entre os eixos das paredes, acima (x) e à esquerda (y), e as totais por fora */
+function cotasEncadeadas(R: Pick<ResultadoPaginacao, 'lines'>, prims: Primitiva[]): void {
+  const L = limitesDe(prims.filter(p => p.t !== 'texto'));
+  const xs = [...new Set(R.lines.filter(l => l.o === 'V').map(l => l.x1))].sort((a, b) => a - b), ys = [...new Set(R.lines.filter(l => l.o === 'H').map(l => -l.y1))].sort((a, b) => a - b);
+  const yc = L.y1 + 30, xc = L.x0 - 30, tique = (x1: number, y1: number, x2: number, y2: number) => prims.push({t: 'linha', c: 'cota', x1, y1, x2, y2});
+  xs.slice(1).forEach((x, i) => { const a = xs[i]!; tique(a, yc, x, yc); tique(a, yc - 4, a, yc + 4); tique(x, yc - 4, x, yc + 4); prims.push(txt((a + x) / 2, yc + 3, 9, fmt(x - a), 'centro', false, 'cota')); });
+  ys.slice(1).forEach((y, i) => { const a = ys[i]!; tique(xc, a, xc, y); tique(xc - 4, a, xc + 4, a); tique(xc - 4, y, xc + 4, y); prims.push({...txt(xc - 4, (a + y) / 2, 9, fmt(y - a), 'centro', false, 'cota'), rot: 90} as Primitiva); });
+}
+
 /**
- * Planta de formas do pavimento (vista de cima): paredes estruturais como apoio, contorno das lajes com nome,
- * espessura, tipo e nível; vigas tracejadas (sob a laje) com a seção; pilares cheios; escadas com o sentido da
- * subida.
+ * Planta de formas do pavimento (padrão do escritório, vista de cima): paredes como apoio; vigas cheias com nome,
+ * seção e rebaixo (e = topo da viga − topo das paredes, em m); lajes com o círculo (nome e H) e a seta da direção
+ * das nervuras ou da armação principal; nível de cada laje; pilares; escadas; cotas encadeadas entre eixos e
+ * totais; legenda e as tabelas de vigas e de lajes ao lado.
+ * base: cota da base do pavimento (cm, a partir da base do térreo); lajes: resultados de concAll do pavimento.
  */
-export function desenhoFormas(R: ResultadoPaginacao, pav: {name: string; stairs?: any[]}, titulo: string, C: {espelho?: number} = {}): Desenho {
-  const prims: Primitiva[] = [...paredes(R)];
-  for (const s of R.slabs) {
-    prims.push(...ret('concreto', s.x1, -s.y2, s.x2, -s.y1));
-    // nome no canto superior esquerdo da laje, longe das vigas e escadas que costumam passar pelo meio
-    prims.push(txt(s.x1 + 12, -s.y1 - 24, 11, `${s.name} · h = ${fmt(s.esp)}`, 'esq', true));
-    prims.push(txt(s.x1 + 12, -s.y1 - 38, 9, `${NOME_LAJE[String(s.tipo)] ?? String(s.tipo)} · fundo a +${fmt(s.level)}`, 'esq'));
-  }
+export function desenhoFormas(R: ResultadoPaginacao, pav: {name: string; stairs?: any[]}, titulo: string, C: {espelho?: number} = {}, extra: {base?: number; lajes?: readonly any[]} = {}): Desenho {
+  const prims: Primitiva[] = [...paredes(R)], base = extra.base ?? 0, topoPar = R.lines.length ? Math.max(...R.lines.map(l => l.top)) : 0;
+  for (const s of R.slabs) prims.push(...ret('concreto', s.x1, -s.y2, s.x2, -s.y1));
+  const linhasV: string[][] = [['Nome', 'Seção (cm)', 'Elevação (m)', 'Nível (m)']];
   for (const v of R.beams) {
-    const bm = v.bm, b2 = (+bm.b || 14) / 2;
-    if (v.bo === 'H') prims.push(...ret('concreto', Math.min(bm.x1, bm.x2), -(bm.y1 + b2), Math.max(bm.x1, bm.x2), -(bm.y1 - b2), {tracejado: true}), txt((bm.x1 + bm.x2) / 2, -bm.y1 + b2 + 3, 9, `${bm.name} ${fmt(bm.b)}×${fmt(bm.h)}`, 'centro', false, 'concreto'));
-    else prims.push(...ret('concreto', bm.x1 - b2, -Math.max(bm.y1, bm.y2), bm.x1 + b2, -Math.min(bm.y1, bm.y2), {tracejado: true}), txt(bm.x1 + b2 + 3, -(bm.y1 + bm.y2) / 2, 9, `${bm.name} ${fmt(bm.b)}×${fmt(bm.h)}`, 'esq', false, 'concreto'));
+    const bm = v.bm, b2 = (+bm.b || 14) / 2, e = (v.top - topoPar) / 100, rot = `${bm.name} ${fmt(bm.b)}x${fmt(bm.h)}${Math.abs(e) > 0.004 ? ` e=${fmt(e, 2)}` : ''}`;
+    if (v.bo === 'H') prims.push(...ret('concreto', Math.min(bm.x1, bm.x2), -(bm.y1 + b2), Math.max(bm.x1, bm.x2), -(bm.y1 - b2), {fundo: [0.72, 0.74, 0.72]}), txt((bm.x1 + bm.x2) / 2, -bm.y1 + b2 + 4, 10, rot, 'centro', false, 'concreto'));
+    else prims.push(...ret('concreto', bm.x1 - b2, -Math.max(bm.y1, bm.y2), bm.x1 + b2, -Math.min(bm.y1, bm.y2), {fundo: [0.72, 0.74, 0.72]}), {...txt(bm.x1 - b2 - 4, -(bm.y1 + bm.y2) / 2, 10, rot, 'centro', false, 'concreto'), rot: 90} as Primitiva);
+    linhasV.push([bm.name, `${fmt(bm.b)}x${fmt(bm.h)}`, decimais(e, 2), decimais((base + v.top) / 100, 2)]);
+  }
+  const linhasL: string[][] = [['Nome', 'Tipo', 'Altura (cm)', 'Nível (m)', 'Peso próprio', 'Adicional', 'Acidental']];
+  for (const s of R.slabs) {
+    const cx = (s.x1 + s.x2) / 2, cy = -(s.y1 + s.y2) / 2, r = 30, dir = String(s.dir ?? 'bi');
+    prims.push({t: 'circulo', c: 'texto', x: cx, y: cy, r, fundo: [1, 1, 1]}, txt(cx, cy + 2, 13, s.name, 'centro', true), txt(cx, cy - 14, 10, `H=${fmt(s.esp)}`, 'centro', true));
+    const w = Math.min(90, (s.x2 - s.x1) / 2 - 10), hh = Math.min(90, (s.y2 - s.y1) / 2 - 10);
+    if (dir !== 'y' && w > r + 10) { setaDupla(prims, cx + r, cy, cx + w, cy); setaDupla(prims, cx - r, cy, cx - w, cy); }
+    if (dir !== 'x' && hh > r + 10) { setaDupla(prims, cx, cy + r, cx, cy + hh); setaDupla(prims, cx, cy - r, cx, cy - hh); }
+    const nv = base + s.level + s.esp;
+    nivelPlanta(prims, s.x1 + 30, -s.y2 + 30, nv);
+    const res = extra.lajes?.find((x: any) => x.p?.sl?.name === s.name || x.p?.slabName === s.name), ld = res?.ld;
+    linhasL.push([s.name, NOME_LAJE[String(s.tipo)] ?? String(s.tipo), fmt(s.esp), decimais(nv / 100, 2), ld ? decimais(ld.pp, 2) : '-', ld ? decimais(ld.g, 2) : (s.g != null ? decimais(+s.g, 2) : '-'), ld ? decimais(ld.Q, 2) : (s.q != null ? decimais(+s.q, 2) : '-')]);
   }
   for (const p of R.pillars) {
     const r = pillarRect(p.pl);
-    prims.push(...ret('concreto', r.x1, -r.y2, r.x2, -r.y1, {fundo: CORES.pilar}), txt(r.x2 + 3, -r.y2 - 1, 9, `${p.pl.name} ${fmt(r.x2 - r.x1)}×${fmt(r.y2 - r.y1)}`, 'esq', false, 'concreto'));
+    prims.push(...ret('concreto', r.x1, -r.y2, r.x2, -r.y1, {fundo: CORES.pilar}), txt(r.x2 + 3, -r.y2 - 1, 9, `${p.pl.name} ${fmt(r.x2 - r.x1)}x${fmt(r.y2 - r.y1)}`, 'esq', false, 'concreto'));
   }
   for (const e of pav.stairs ?? []) {
     const si = stairInfo(e, C), r = si.r, emX = e.dir === '+x' || e.dir === '-x';
-    prims.push(...ret('concreto', r.x1, -r.y2, r.x2, -r.y1));
+    prims.push(...ret('concreto', r.x1, -r.y2, r.x2, -r.y1, {fundo: [1, 1, 1]}));
     for (let i = 1; i < si.n; i++) {
       const d = i * si.piso;
       prims.push(emX ? {t: 'linha', c: 'concreto', x1: r.x1 + d, y1: -r.y1, x2: r.x1 + d, y2: -r.y2} : {t: 'linha', c: 'concreto', x1: r.x1, y1: -(r.y1 + d), x2: r.x2, y2: -(r.y1 + d)});
@@ -74,9 +107,19 @@ export function desenhoFormas(R: ResultadoPaginacao, pav: {name: string; stairs?
     const [a, b] = e.dir === '+x' ? [[r.x1 + 8, -(r.y1 + r.y2) / 2], [r.x2 - 8, -(r.y1 + r.y2) / 2]] : e.dir === '-x' ? [[r.x2 - 8, -(r.y1 + r.y2) / 2], [r.x1 + 8, -(r.y1 + r.y2) / 2]]
       : e.dir === '+y' ? [[(r.x1 + r.x2) / 2, -(r.y1 + 8)], [(r.x1 + r.x2) / 2, -(r.y2 - 8)]] : [[(r.x1 + r.x2) / 2, -(r.y2 - 8)], [(r.x1 + r.x2) / 2, -(r.y1 + 8)]];
     prims.push({t: 'linha', c: 'texto', x1: a![0]!, y1: a![1]!, x2: b![0]!, y2: b![1]!}, {t: 'circulo', c: 'texto', x: b![0]!, y: b![1]!, r: 2.5, fundo: [0, 0, 0]});
-    prims.push(txt(r.x1, -r.y1 + 4, 9, `${e.name} sobe · ${si.n} × ${fmt(si.espelho, 1)}/${fmt(si.piso, 1)} · laje ${fmt(e.esp)}`, 'esq', true));
+    prims.push(txt(r.x1, -r.y1 + 4, 9, `${e.name} sobe · ${si.n} x ${fmt(si.espelho, 1)}/${fmt(si.piso, 1)} · laje ${fmt(e.esp)}`, 'esq', true));
   }
+  cotasEncadeadas(R, prims);
   cotas(prims);
+  // legenda e tabelas à direita
+  const L0 = limitesDe(prims), xt = L0.x1 + 40;
+  let yt = L0.y1;
+  prims.push(txt(xt, yt - 10, 11, 'Legenda das vigas e paredes', 'esq', true));
+  prims.push(...ret('concreto', xt, yt - 34, xt + 40, yt - 22, {fundo: [0.72, 0.74, 0.72]}), txt(xt + 48, yt - 32, 9, 'Viga'));
+  prims.push(...ret('referencia', xt, yt - 54, xt + 40, yt - 42), txt(xt + 48, yt - 52, 9, 'Parede de alvenaria sem viga de concreto'));
+  yt -= 80;
+  if (linhasV.length > 1) { const tv = tabelaDesenho(linhasV, [70, 70, 70, 60], xt, yt, 8, 'Vigas'); prims.push(...tv.prims); yt += tv.altura - 30; }
+  if (linhasL.length > 1) { const tl = tabelaDesenho(linhasL, [60, 110, 60, 60, 70, 60, 60], xt, yt, 8, 'Lajes (cargas em kN/m²)'); prims.push(...tl.prims); }
   return {titulo, prims, limites: limitesDe(prims)};
 }
 
@@ -151,76 +194,150 @@ export interface VigaDetalhe {
   pele?: {n: number; d: number} | null; ganchos: boolean;
   /** posições no quadro (padrão N1 inferior, N2 superior, N3 estribo, N4 pele) */
   pos?: {inf?: string; sup?: string; est?: string; pele?: string};
+  /** nome das paredes de apoio nas pontas e largura do apoio (cm) */ apoios?: [string | null, string | null]; larguraApoio?: number;
+  /** nível do topo (cm, a partir da base do térreo) */ topo?: number;
 }
-/** fator de ampliação da seção transversal desenhada ao lado da elevação */
-export const AMPLIA_SECAO = 2.5;
+/** escala da seção transversal (padrão do escritório: elevação 1:50, seção 1:25) */
+export const ESCALA_SECAO = 25;
+
+const nivelTxt = (cm: number) => `${cm >= 0 ? '+' : ''}${decimais(cm / 100, 2)}`;
+/** símbolo de nível em elevação: triângulo apontando para a linha, com o valor em metros */
+function simboloNivel(prims: Primitiva[], x: number, y: number, cm: number, k = 1): void {
+  const s = 5 * k;
+  prims.push({t: 'poli', c: 'cota', pts: [x - s, y + s * 1.4, x + s, y + s * 1.4, x, y], fechada: true}, {t: 'linha', c: 'cota', x1: x - s * 1.6, y1: y + s * 1.4, x2: x + 22 * k, y2: y + s * 1.4});
+  prims.push(txt(x - s * 1.6, y + s * 1.4 + 2 * k, 8 * k, nivelTxt(cm), 'esq', false, 'cota'));
+}
+/** barra desenhada à parte: trecho reto com as dobras (para cima ou para baixo), cotas parciais e a chamada */
+function barraDesenhada(prims: Primitiva[], x0: number, x1: number, y: number, dobra: number, para: 1 | -1, chamadaTxt: string): void {
+  prims.push({t: 'poli', c: 'armadura', pts: dobra ? [x0, y + para * dobra, x0, y, x1, y, x1, y + para * dobra] : [x0, y, x1, y], fechada: false});
+  prims.push(txt((x0 + x1) / 2, y + (para > 0 ? -12 : 4), 9, chamadaTxt, 'centro', true, 'armadura'));
+  prims.push(txt((x0 + x1) / 2, y + (para > 0 ? 3 : -11), 8, fmt(x1 - x0, 0), 'centro', false, 'cota'));
+  if (dobra) { prims.push(txt(x0 - 3, y + para * dobra / 2 - 3, 7, fmt(dobra, 0), 'dir', false, 'cota'), txt(x1 + 3, y + para * dobra / 2 - 3, 7, fmt(dobra, 0), 'esq', false, 'cota')); }
+}
 
 /**
- * Elevação da viga com a armadura longitudinal (ganchos de 90° quando há), os estribos no espaçamento e as chamadas
- * do quadro; ao lado, a seção transversal ampliada 2,5× com estribo e barras.
+ * Elevação da viga (padrão do escritório): concreto com os estribos e as barras longitudinais, nível do topo,
+ * marca do corte A-A, cotas dos apoios e do vão com a seção e a quantidade de estribos, nome das paredes de apoio;
+ * barras desenhadas à parte, com as dobras cotadas e a chamada (inferior embaixo, superior em cima).
  */
 export function desenhoViga(V: VigaDetalhe, rows: readonly LinhaFerro[]): Desenho {
   const prims: Primitiva[] = [], {L, b, h, c} = V, P = {inf: 'N1', sup: 'N2', est: 'N3', pele: 'N4', ...V.pos};
   const r = (pos: string) => linhasDe(rows, V.el, pos)[0];
-  prims.push(...ret('concreto', 0, 0, L, h));
-  // estribos em vista
+  const cham = (row: LinhaFerro | undefined, alt: {n: number; d: number}) => row ? chamada(row) : `${alt.n}Ø${bitola(alt.d)}`;
+  prims.push(...ret('concreto', 0, 0, L, h, {fundo: [0.82, 0.83, 0.82]}));
   if (V.est) {
     const n = Math.max(2, Math.floor((L - 2 * c) / V.est.s) + 1), passo = (L - 2 * c) / (n - 1);
     for (let i = 0; i < n; i++) prims.push({t: 'linha', c: 'armadura', x1: c + i * passo, y1: c, x2: c + i * passo, y2: h - c});
-    const re = r(P.est);
-    prims.push(txt(L / 2, -26, 9, `${re ? `${re.pos} ${re.n}Ø${bitola(re.phi)}` : `Ø${bitola(V.est.d)}`} c/${fmt(V.est.s, 0)}${re ? ` C=${fmt(re.comp, 0)}` : ''} (estribos)`, 'centro', false, 'armadura'));
   }
-  const barra = (y: number, para: 1 | -1, d: number) => {
-    const g = V.ganchos ? Math.min(h - 2 * c, hook90(d)) : 0;
-    prims.push({t: 'poli', c: 'armadura', pts: g ? [c, y + para * g, c, y, L - c, y, L - c, y + para * g] : [c, y, L - c, y], fechada: false});
-  };
-  if (V.inf) { barra(c + 1, 1, V.inf.d); const ri = r(P.inf); prims.push(txt(L / 2, -13, 9, ri ? chamada(ri) + ' (inferior)' : `${V.inf.n}Ø${bitola(V.inf.d)} (inferior)`, 'centro', false, 'armadura')); }
-  if (V.sup) { barra(h - c - 1, -1, V.sup.d); const rs = r(P.sup); prims.push(txt(L / 2, h + 4, 9, rs ? chamada(rs) + ' (superior)' : `${V.sup.n}Ø${bitola(V.sup.d)} (superior)`, 'centro', false, 'armadura')); }
-  if (V.pele) { prims.push({t: 'linha', c: 'armadura', x1: c, y1: h / 2, x2: L - c, y2: h / 2, tracejado: true}); const rp = r(P.pele); if (rp) prims.push(txt(c + 4, h / 2 + 2, 6, chamada(rp) + ' (pele, 2 faces)', 'esq', false, 'armadura')); }
-  // cotas
-  prims.push({t: 'linha', c: 'cota', x1: 0, y1: -36, x2: L, y2: -36}, {t: 'linha', c: 'cota', x1: 0, y1: -40, x2: 0, y2: -32}, {t: 'linha', c: 'cota', x1: L, y1: -40, x2: L, y2: -32});
-  prims.push(txt(L / 2, -50, 9, fmt(L), 'centro', false, 'cota'));
-  // seção transversal ampliada
-  const k = AMPLIA_SECAO, x0 = L + 40, B = b * k, H = h * k;
-  prims.push(...ret('concreto', x0, 0, x0 + B, H));
-  if (V.est) prims.push(...ret('armadura', x0 + c * k, c * k, x0 + B - c * k, H - c * k));
-  const fileira = (n: number, d: number, y: number) => {
-    const rr = d / 20 * k, xa = x0 + (c + d / 20) * k + (V.est ? V.est.d / 10 * k : 0), xb = x0 + B - (xa - x0);
-    for (let i = 0; i < n; i++) prims.push({t: 'circulo', c: 'armadura', x: n === 1 ? (xa + xb) / 2 : xa + (xb - xa) * i / (n - 1), y, r: Math.max(rr, 0.8), fundo: CORES.grf});
-  };
-  const off = (V.est ? V.est.d / 10 : 0);
-  if (V.inf) fileira(V.inf.n, V.inf.d, (c + off + V.inf.d / 20) * k);
-  if (V.sup) fileira(V.sup.n, V.sup.d, H - (c + off + V.sup.d / 20) * k);
-  if (V.pele) { fileira(2, V.pele.d, H / 2); }
-  prims.push(txt(x0 + B / 2, -13, 9, `${fmt(b)}×${fmt(h)}`, 'centro', false, 'cota'));
-  prims.push(txt(x0, H + 4, 9, `Seção (ampliada ${fmt(k, 1)}×)`, 'esq', true));
+  const g = (d: number) => (V.ganchos ? Math.min(h - 2 * c, hook90(d)) : 0);
+  if (V.inf) prims.push({t: 'poli', c: 'armadura', pts: g(V.inf.d) ? [c, c + 1 + g(V.inf.d), c, c + 1, L - c, c + 1, L - c, c + 1 + g(V.inf.d)] : [c, c + 1, L - c, c + 1], fechada: false});
+  if (V.sup) prims.push({t: 'poli', c: 'armadura', pts: g(V.sup.d) ? [c, h - c - 1 - g(V.sup.d), c, h - c - 1, L - c, h - c - 1, L - c, h - c - 1 - g(V.sup.d)] : [c, h - c - 1, L - c, h - c - 1], fechada: false});
+  if (V.pele) prims.push({t: 'linha', c: 'armadura', x1: c, y1: h / 2, x2: L - c, y2: h / 2, tracejado: true});
+  // nível do topo e corte A-A
+  if (V.topo != null) simboloNivel(prims, Math.min(L * 0.15, 40), h, V.topo);
+  const xa = L * 0.62;
+  prims.push({t: 'linha', c: 'cota', x1: xa, y1: h + 4, x2: xa, y2: h + 14}, {t: 'linha', c: 'cota', x1: xa, y1: h + 14, x2: xa + 8, y2: h + 14}, txt(xa + 10, h + 11, 8, 'A'));
+  prims.push({t: 'linha', c: 'cota', x1: xa, y1: -4, x2: xa, y2: -14}, {t: 'linha', c: 'cota', x1: xa, y1: -14, x2: xa + 8, y2: -14}, txt(xa + 10, -17, 8, 'A'));
+  // apoios e vão: cotas, seção e estribos
+  const ap = V.larguraApoio ?? 0, y1 = -26, y2 = -56;
+  const marcas = ap ? [0, ap, L - ap, L] : [0, L];
+  for (const x of marcas) prims.push({t: 'linha', c: 'cota', x1: x, y1: y1 - 4, x2: x, y2: y1 + 4});
+  prims.push({t: 'linha', c: 'cota', x1: 0, y1, x2: L, y2: y1});
+  if (ap) prims.push(txt(ap / 2, y1 + 3, 7, fmt(ap), 'centro', false, 'cota'), txt(L - ap / 2, y1 + 3, 7, fmt(ap), 'centro', false, 'cota'));
+  prims.push(txt(L / 2, y1 + 3, 8, fmt(L - 2 * ap), 'centro', false, 'cota'), txt(L / 2, y1 - 10, 8, `${fmt(b)} x ${fmt(h)}`, 'centro', false, 'cota'));
+  prims.push({t: 'linha', c: 'cota', x1: 0, y1: y2, x2: L, y2: y2}, {t: 'linha', c: 'cota', x1: 0, y1: y2 - 4, x2: 0, y2: y2 + 4}, {t: 'linha', c: 'cota', x1: L, y1: y2 - 4, x2: L, y2: y2 + 4});
+  prims.push(txt(L / 2, y2 + 3, 8, fmt(L), 'centro', false, 'cota'));
+  if (V.est) { const re = r(P.est); prims.push(txt(L / 2, y2 - 11, 9, `${re ? `${re.n} ${re.pos}` : ''} c/${fmt(V.est.s, 0)}`.trim(), 'centro', true, 'armadura')); }
+  if (V.apoios?.[0]) prims.push(txt(2, -6, 7, V.apoios[0]));
+  if (V.apoios?.[1]) prims.push(txt(L - 2, -6, 7, V.apoios[1], 'dir'));
+  // barras à parte: inferior embaixo (dobras para cima), superior em cima (dobras para baixo)
+  if (V.inf) barraDesenhada(prims, c, L - c, -100, g(V.inf.d), 1, cham(r(P.inf), V.inf));
+  if (V.sup) barraDesenhada(prims, c, L - c, h + 42, g(V.sup.d), -1, cham(r(P.sup), V.sup));
+  if (V.pele) { const rp = r(P.pele); prims.push(txt(L / 2, -126, 8, `${rp ? chamada(rp) : `${V.pele.n}Ø${bitola(V.pele.d)}`} (pele, 2 faces)`, 'centro', false, 'armadura')); }
   return {titulo: V.titulo, prims, limites: limitesDe(prims)};
 }
 
+/**
+ * Seção A-A da viga (desenhada na própria escala, 1:25): concreto, estribo, barras e cotas; ao lado, o estribo
+ * aberto com as medidas internas e a chamada.
+ */
+export function desenhoSecaoViga(V: VigaDetalhe, rows: readonly LinhaFerro[]): Desenho {
+  const prims: Primitiva[] = [], {b, h, c} = V, P = {est: 'N3', ...V.pos}, re = linhasDe(rows, V.el, P.est)[0];
+  prims.push(...ret('concreto', 0, 0, b, h, {fundo: [0.82, 0.83, 0.82]}));
+  const de = V.est ? V.est.d / 10 : 0;
+  if (V.est) prims.push(...ret('armadura', c, c, b - c, h - c));
+  const fileira = (n: number, d: number, y: number) => {
+    const rr = d / 20, xa = c + de + rr, xb = b - c - de - rr;
+    for (let i = 0; i < n; i++) prims.push({t: 'circulo', c: 'armadura', x: n === 1 ? (xa + xb) / 2 : xa + (xb - xa) * i / (n - 1), y, r: Math.max(rr, 0.4), fundo: CORES.grf});
+  };
+  if (V.inf) fileira(V.inf.n, V.inf.d, c + de + V.inf.d / 20);
+  if (V.sup) fileira(V.sup.n, V.sup.d, h - c - de - V.sup.d / 20);
+  if (V.pele) fileira(2, V.pele.d, h / 2);
+  prims.push({t: 'linha', c: 'cota', x1: 0, y1: -6, x2: b, y2: -6}, txt(b / 2, -14, 5, fmt(b), 'centro', false, 'cota'));
+  prims.push({t: 'linha', c: 'cota', x1: -6, y1: 0, x2: -6, y2: h}, txt(-9, h / 2, 5, fmt(h), 'dir', false, 'cota'));
+  // estribo aberto ao lado
+  if (V.est) {
+    const x0 = b + 22, wi = b - 2 * c, hi = h - 2 * c;
+    prims.push(...ret('armadura', x0, c, x0 + wi, c + hi));
+    prims.push(txt(x0 + wi / 2, c - 6, 4.5, fmt(wi), 'centro', false, 'cota'), txt(x0 + wi + 2, c + hi / 2, 4.5, fmt(hi), 'esq', false, 'cota'));
+    prims.push(txt(x0 + wi / 2, c - 13, 4.5, re ? `${re.n} ${re.pos} Ø${bitola(re.phi)} C=${fmt(re.comp, 0)}` : `Ø${bitola(V.est.d)} c/${fmt(V.est.s, 0)}`, 'centro', true, 'armadura'));
+  }
+  return {titulo: `Seção A-A - ${V.titulo}`, prims, limites: limitesDe(prims)};
+}
+
 /** vigas a detalhar do projeto: aéreas, de respaldo/intermediárias (por trecho), vergas de concreto e baldrames */
-export function vigasParaDetalhe(S: {floors: {id: string; name: string}[]; config: {t: number; apoio: number}}, conc: any | null, fund: any | null): VigaDetalhe[] {
+export function vigasParaDetalhe(S: {floors: {id: string; name: string}[]; config: {t: number; apoio: number}}, conc: any | null, fund: any | null, bases: Record<string, number> = {}): VigaDetalhe[] {
   const out: VigaDetalhe[] = [], multi = S.floors.length > 1, pre = (f: {name: string}) => (multi ? f.name + ' · ' : '');
-  const cV = conc?.Pc?.cViga ?? 3, t = S.config.t;
+  const cV = conc?.Pc?.cViga ?? 3, t = S.config.t, z = (f: {id: string}) => bases[f.id] ?? 0;
   for (const v of conc?.beams ?? []) {
-    out.push({titulo: `${pre(v.floor)}${v.name}`, el: pre(v.floor) + v.name, L: v.spec.L + t, b: v.spec.b, h: v.spec.h, c: cV, inf: v.bars ? {n: v.bars.n, d: v.bars.d} : null, sup: v.top ?? {n: 2, d: 6.3}, est: v.est ? {d: v.est.d, s: v.est.s} : null, pele: v.pele ? {n: v.pele.n, d: v.pele.d} : null, ganchos: true});
+    const ends = v.br?.sb?.ends as {l: {label: string}}[][] | undefined, ap = (i: number) => ends?.[i]?.[0]?.l?.label ?? null;
+    out.push({titulo: `${pre(v.floor)}${v.name}`, el: pre(v.floor) + v.name, L: v.spec.L + t, b: v.spec.b, h: v.spec.h, c: cV, inf: v.bars ? {n: v.bars.n, d: v.bars.d} : null, sup: v.top ?? {n: 2, d: 6.3}, est: v.est ? {d: v.est.d, s: v.est.s} : null, pele: v.pele ? {n: v.pele.n, d: v.pele.d} : null, ganchos: true,
+      apoios: [ap(0), ap(1)], larguraApoio: t, topo: (() => { const tp = v.br?.sb?.b?.top ?? v.br?.bm?.top; return tp != null ? z(v.floor) + tp : undefined; })()});
   }
   for (const v of (conc?.vergas ?? []).filter((v: any) => !v.viaViga)) {
     const el = pre(v.floor) + 'Verga ' + v.name.split(' · ')[0] + ' ' + v.v.l.label;
-    out.push({titulo: el, el, L: v.v.o.w + 2 * S.config.apoio, b: v.spec.b, h: v.spec.h, c: cV, inf: v.bars ? {n: v.bars.n, d: v.bars.d} : null, sup: v.top ?? {n: 2, d: 6.3}, est: v.est ? {d: v.est.d, s: v.est.s} : null, pele: v.pele ? {n: v.pele.n, d: v.pele.d} : null, ganchos: true});
+    out.push({titulo: el, el, L: v.v.o.w + 2 * S.config.apoio, b: v.spec.b, h: v.spec.h, c: cV, inf: v.bars ? {n: v.bars.n, d: v.bars.d} : null, sup: v.top ?? {n: 2, d: 6.3}, est: v.est ? {d: v.est.d, s: v.est.s} : null, pele: v.pele ? {n: v.pele.n, d: v.pele.d} : null, ganchos: true,
+      larguraApoio: S.config.apoio, topo: z(v.floor) + v.v.o.sill + v.v.o.h + v.spec.h});
   }
   for (const cb of conc?.cintas ?? []) {
     const segs: [number, number][] = cb.cb.segs;
     segs.forEach(([a, b]: [number, number], i: number) => out.push({
       titulo: `${pre(cb.floor)}${cb.name}${segs.length > 1 ? ` (trecho ${i + 1})` : ''}`, el: pre(cb.floor) + cb.name, L: b - a, b: cb.b, h: cb.h, c: cV,
-      inf: {n: cb.inf.n, d: cb.inf.d}, sup: {n: cb.sup.n, d: cb.sup.d}, est: {d: 5, s: cb.est.s}, ganchos: false}));
+      inf: {n: cb.inf.n, d: cb.inf.d}, sup: {n: cb.sup.n, d: cb.sup.d}, est: {d: 5, s: cb.est.s}, ganchos: false, topo: z(cb.floor) + cb.cb.y1}));
   }
   const cF = fund?.Fp?.cob ?? 4.5;
   for (const r of fund?.beams ?? []) {
     if (!r.vb) continue;
     out.push({titulo: r.vb.name, el: r.vb.name, L: (r.L ?? 0) + r.b, b: r.b, h: r.h, c: cF, inf: r.inf?.d ? {n: r.inf.n, d: r.inf.d} : null, sup: r.sup?.d ? {n: r.sup.n, d: r.sup.d} : null,
-      est: r.est?.s ? {d: r.est.d, s: r.est.s} : r.corr ? {d: 5, s: 20} : null, pele: r.pele ? {n: r.pele.n, d: r.pele.d} : null, ganchos: true});
+      est: r.est?.s ? {d: r.est.d, s: r.est.s} : r.corr ? {d: 5, s: 20} : null, pele: r.pele ? {n: r.pele.n, d: r.pele.d} : null, ganchos: true, topo: 0});
   }
   return out.filter(v => v.L > 0 && v.h > 0);
+}
+
+/**
+ * Resumo do aço com perdas (padrão do escritório): por aço e bitola, comprimento, comprimento com +10%, barras de
+ * 12 m (arredondadas para cima) e peso das barras compradas (barras × 12 m × massa linear da NBR 7480).
+ */
+export function resumoComPerdas(rows: readonly LinhaFerro[], perda = 0.1, barra = 12): {aco: string; phi: number; m: number; mPerda: number; barras: number; kg: number}[] {
+  return steelSummary([...rows]).map(r => {
+    const kgm = r.m > 0 ? r.kg / r.m : 0, mPerda = r.m * (1 + perda), barras = Math.ceil(mPerda / barra - 1e-9);
+    return {aco: r.aco, phi: r.phi, m: r.m, mPerda, barras, kg: barras * barra * kgm};
+  });
+}
+
+/**
+ * Volume de concreto (m³) e área de forma (m²) das vigas e lajes maciças de concreto: vigas aéreas com fundo e duas
+ * laterais; cintas e vigas dentro das canaletas sem forma (a canaleta é a forma); lajes maciças com o fundo.
+ */
+export function concretoEForma(conc: any | null, t: number): {item: string; concreto: number; forma: number}[] {
+  const out: {item: string; concreto: number; forma: number}[] = [];
+  const vigas = (conc?.beams ?? []).reduce((a: {v: number; f: number}, v: any) => { const L = v.spec.L + t; return {v: a.v + v.spec.b * v.spec.h * L / 1e6, f: a.f + (2 * v.spec.h + v.spec.b) * L / 1e4}; }, {v: 0, f: 0});
+  if (vigas.v) out.push({item: 'Vigas', concreto: vigas.v, forma: vigas.f});
+  const cintas = (conc?.cintas ?? []).reduce((a: number, c: any) => a + (c.vol ?? 0), 0);
+  if (cintas) out.push({item: 'Vigas e cintas nas canaletas', concreto: cintas, forma: 0});
+  const lajes = (conc?.slabs ?? []).filter((r: any) => r.tipo === 'macica').reduce((a: {v: number; f: number}, r: any) => { const A = r.p.Lx * r.p.Ly / 1e4; return {v: a.v + A * r.h / 100, f: a.f + A}; }, {v: 0, f: 0});
+  if (lajes.v) out.push({item: 'Lajes maciças', concreto: lajes.v, forma: lajes.f});
+  return out;
 }
 
 /** linhas do quadro de ferros para a prancha: cabeçalho e uma linha por posição */
