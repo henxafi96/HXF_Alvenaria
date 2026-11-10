@@ -1,7 +1,7 @@
 // @ts-check
 // Gerado a partir de prototipo/src/fund.js (scripts/modulariza-legado.mjs). A partir daqui este é o código-fonte.
-import {fmt, lineAt, onLine} from './paginacao.js';
-import {BARR, CONC_DEF, C_DEF, M_NEG, M_POS, dstr, esc0, flexRect, mat, panelize} from './concreto.js';
+import {fmt, lineAt, onLine} from './paginacao';
+import {BARR, CONC_DEF, C_DEF, M_NEG, M_POS, dstr, esc0, flexRect, mat, panelize} from './concreto';
 import {barRow, crackCheck, hook90, l0t, lbBasic, lbNec, psiOf, skin, steelSummary, stirrupLen, withSplices} from './norma';
 // ============================================================================
 // HXF Alvenaria — fundações: bloco sobre estaca, sapata (isolada/corrida) com

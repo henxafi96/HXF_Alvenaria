@@ -1,8 +1,8 @@
 // @ts-check
 // Gerado a partir de prototipo/src/engine.js (scripts/modulariza-legado.mjs). A partir daqui este é o código-fonte.
-import {defaultCalc} from './alvenaria.js';
-import {CONC_DEF} from './concreto.js';
-import {FUND_DEF, normFund} from './fundacoes.js';
+import {defaultCalc} from './alvenaria';
+import {CONC_DEF} from './concreto';
+import {FUND_DEF, normFund} from './fundacoes';
 // ============================================================================
 // HXF Alvenaria — motor de paginação
 // ============================================================================

@@ -1,6 +1,6 @@
 // @ts-check
 // Gerado a partir de prototipo/src/calc.js (scripts/modulariza-legado.mjs). A partir daqui este é o código-fonte.
-import {floorHeight, fmt, inRect, lineAt, onLine, stairInfo} from './paginacao.js';
+import {floorHeight, fmt, inRect, lineAt, onLine, stairInfo} from './paginacao';
 // ============================================================================
 // HXF Alvenaria — dimensionamento (NBR 16868-1:2020, NBR 6120, NBR 6123)
 // Unidades internas: comprimentos em cm na geometria, m nos esforços; forças em kN; tensões em MPa.
