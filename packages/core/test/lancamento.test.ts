@@ -1,6 +1,6 @@
 /* Lançamento e edição em planta: valores de referência calculados à mão (família 29: M = 14 + 1 = 15 cm, fiada 20 cm). */
 import {describe, expect, it} from 'vitest';
-import {
+import {nomePorPavimento, numerarPavimentos, renomearPorPavimento, 
   proximoNome, encaixar, referenciasDeEncaixe, ortogonal, novaParede, novaViga, novaLaje, novaEscada, novaAbertura, novoPontoGraute,
   novoPilar, inicioModulado, ajustarAbertura, ajustarPilar, moverParede, moverPonta, moverPontaViga, moverCanto, excluirElemento, copiarPavimento,
   pavimentoVazio, editarPavimento, paredeEm, modulo, alturaFiada, type PavimentoL, type ParedeL, type ProjetoL
@@ -44,62 +44,62 @@ describe('encaixe do cursor', () => {
 describe('criação', () => {
   it('parede normalizada (da esquerda para a direita) e recusa inclinada ou de comprimento zero', () => {
     const f = pavimentoVazio('F', 'T');
-    expect(novaParede(f, {x: 600, y: 0}, {x: 0, y: 0}, 'vedacao', 'a')).toMatchObject({x1: 0, x2: 600, name: 'P1', kind: 'vedacao', t: null, h: null});
+    expect(novaParede(f, {x: 600, y: 0}, {x: 0, y: 0}, 'vedacao', 'a')).toMatchObject({x1: 0, x2: 600, name: 'PAR001', kind: 'vedacao', t: null, h: null});
     expect(novaParede(f, {x: 0, y: 0}, {x: 10, y: 10}, 'estrutural', 'b')).toBeNull();
     expect(novaParede(f, {x: 5, y: 5}, {x: 5, y: 5}, 'estrutural', 'c')).toBeNull();
   });
   it('viga 14 × 40 (2 fiadas de 20), laje de 10 cm no pé-direito 280, escada sobe no lado maior até 290', () => {
     const f = casa();
-    expect(novaViga(f, {x: 0, y: 200}, {x: 300, y: 200}, C, 'v')).toMatchObject({name: 'V1', b: 14, h: 40, top: null});
-    expect(novaLaje(f, {x: 600, y: 450}, {x: 300, y: 0}, C, 'l')).toMatchObject({name: 'L2', x1: 300, y1: 0, x2: 600, y2: 450, esp: 10, level: 280});
+    expect(novaViga(f, {x: 0, y: 200}, {x: 300, y: 200}, C, 'v')).toMatchObject({name: 'V001', b: 14, h: 40, top: null});
+    expect(novaLaje(f, {x: 600, y: 450}, {x: 300, y: 0}, C, 'l')).toMatchObject({name: 'L002', x1: 300, y1: 0, x2: 600, y2: 450, esp: 10, level: 280});
     expect(novaEscada(f, {x: 0, y: 0}, {x: 90, y: 300}, C, 'e')).toMatchObject({dir: '+y', base: 0, top: 290, esp: 12});
   });
   it('porta: 90 → 91 (6 M + junta), início 157 = 7 + 10·15, topo 220 (11 fiadas)', () => {
-    const w = parede(casa(), 'P1');
+    const w = parede(casa(), 'PAR001');
     // pos = snap(200 − 45,5 − 7 = 147,5; 15) + 7 = 150 + 7
     expect(novaAbertura(C, w, 'porta', 200, 'o')).toEqual({id: 'o', wallId: w.id, type: 'porta', pos: 157, w: 91, sill: 0, h: 220});
   });
   it('janela: 120 → 121, início 247 (snap(232,5) = 240), peitoril 100 e vão de 120', () => {
-    const w = parede(casa(), 'P1');
+    const w = parede(casa(), 'PAR001');
     expect(novaAbertura(C, w, 'janela', 300, 'o')).toMatchObject({pos: 247, w: 121, sill: 100, h: 120});
   });
   it('sem bloco especial (T), a largura vai a múltiplo de 2M = 30: 90 → 90 + 1; 120 → 120 + 1', () => {
     const C2 = {...C, blocks: C.blocks.map(b => b.kind === 'especial' ? {...b, active: false} : b)};
-    const w = parede(casa(), 'P1');
+    const w = parede(casa(), 'PAR001');
     expect(novaAbertura(C2, w, 'porta', 200, 'o').w).toBe(91);
     expect(novaAbertura(C2, w, 'janela', 200, 'o').w).toBe(121);
   });
   it('a abertura padrão fica modulada: a paginação não aponta problema nela', () => {
-    const f = casa(), w = parede(f, 'P1');
+    const f = casa(), w = parede(f, 'PAR001');
     f.openings.push(novaAbertura(C, w, 'porta', 150, 'pt'), novaAbertura(C, w, 'janela', 450, 'jn'));
     const S = migrate({config: C, floors: [f]}), R = paginate(floorView(S, S.floors[0]));
     const l = R.lines.find(x => x.ids.includes(w.id))!;
     for (const o of l.ops) expect(openingIssues(o, l, C, 15)).toEqual([]);
   });
   it('arrastar um vão de 121: centro em 400 → início 337 (snap(332,5) = 330 + 7); perto da ponta fica a 7 da face', () => {
-    const w = parede(casa(), 'P1');
+    const w = parede(casa(), 'PAR001');
     expect(inicioModulado(C, w, 121, 400)).toBe(337);
     expect(inicioModulado(C, w, 121, 30)).toBe(7);
     expect(inicioModulado(C, w, 121, 590)).toBe(472);
   });
   it('ponto de graute no múltiplo de M (103 → 105) com a barra padrão, limitado ao comprimento', () => {
-    const w = parede(casa(), 'P1');
+    const w = parede(casa(), 'PAR001');
     expect(novoPontoGraute(C, w, 103, 'g')).toEqual({id: 'g', wallId: w.id, type: 'ponto', pos: 105, bar: '1Ø10'});
     expect(novoPontoGraute(C, w, 640, 'g').pos).toBe(600);
   });
   it('pilar no meio da parede: 29 × 14 com centro em 202,5 (faces em 188 e 217); na ponta: 14 × 14', () => {
-    const f = casa(), w = parede(f, 'P1');
+    const f = casa(), w = parede(f, 'PAR001');
     // centro = snap(200 − 7,5; 15) + 7,5 = 195 + 7,5
-    expect(novoPilar(f, C, {x: 200, y: 0}, w, 'p')).toMatchObject({x: 202.5, y: 0, bx: 29, by: 14, name: 'PL1', mat: 'concreto'});
+    expect(novoPilar(f, C, {x: 200, y: 0}, w, 'p')).toMatchObject({x: 202.5, y: 0, bx: 29, by: 14, name: 'P001', mat: 'concreto'});
     expect(novoPilar(f, C, {x: 600, y: 0}, w, 'p')).toMatchObject({x: 600, y: 0, bx: 14, by: 14});
-    const v = parede(f, 'P2');
+    const v = parede(f, 'PAR002');
     expect(novoPilar(f, C, {x: 0, y: 100}, v, 'p')).toMatchObject({x: 0, y: 97.5, bx: 14, by: 29});
   });
   it('parede sob o cursor pela faixa de espessura', () => {
     const f = casa();
-    expect(paredeEm(f.walls, C, {x: 150, y: 6}, 0)?.name).toBe('P1');
+    expect(paredeEm(f.walls, C, {x: 150, y: 6}, 0)?.name).toBe('PAR001');
     expect(paredeEm(f.walls, C, {x: 150, y: 12}, 0)).toBeNull();
-    expect(paredeEm(f.walls, C, {x: 150, y: 12}, 6)?.name).toBe('P1');
+    expect(paredeEm(f.walls, C, {x: 150, y: 12}, 6)?.name).toBe('PAR001');
   });
 });
 
@@ -116,24 +116,24 @@ describe('ajustes à modulação', () => {
 
 describe('edição', () => {
   it('mover a parede de baixo 30 cm para cima leva as pontas das verticais e a borda da laje', () => {
-    const f = casa(), p4 = parede(f, 'P4');
+    const f = casa(), p4 = parede(f, 'PAR004');
     expect(moverParede(f, p4.id, -30)).toBe(true);
     expect(p4).toMatchObject({y1: 420, y2: 420});
-    for (const nome of ['P2', 'P3', 'P5']) expect(parede(f, nome).y2).toBe(420);
-    expect(parede(f, 'P1').y1).toBe(0);
+    for (const nome of ['PAR002', 'PAR003', 'PAR005']) expect(parede(f, nome).y2).toBe(420);
+    expect(parede(f, 'PAR001').y1).toBe(0);
     expect(f.slabs[0]).toMatchObject({y1: 0, y2: 420});
   });
   it('mover a parede interna leva só o que encosta nela (a laje inteira não tem borda em x = 300)', () => {
-    const f = casa(), p5 = parede(f, 'P5');
+    const f = casa(), p5 = parede(f, 'PAR005');
     f.pillars.push(novoPilar(f, C, {x: 300, y: 450}, p5, 'pl'));
     moverParede(f, p5.id, 45);
     expect(p5).toMatchObject({x1: 345, x2: 345});
-    expect(parede(f, 'P1')).toMatchObject({x1: 0, x2: 600});
+    expect(parede(f, 'PAR001')).toMatchObject({x1: 0, x2: 600});
     expect(f.slabs[0]).toMatchObject({x1: 0, x2: 600});
     expect(f.pillars[0]).toMatchObject({x: 345, y: 450});
   });
   it('mover a ponta inicial mantém aberturas e graute no mesmo lugar da planta', () => {
-    const f = casa(), w = parede(f, 'P1');
+    const f = casa(), w = parede(f, 'PAR001');
     f.openings.push(novaAbertura(C, w, 'porta', 200, 'o')); f.grout.push(novoPontoGraute(C, w, 300, 'g'));
     expect(moverPonta(f, w.id, 1, -30)).toBe(true);
     expect(w.x1).toBe(-30); expect(f.openings[0]!.pos).toBe(187); expect(f.grout[0]!.pos).toBe(330);
@@ -147,7 +147,7 @@ describe('edição', () => {
     expect(l).toMatchObject({x1: -60, y1: 0, x2: 0, y2: 300});
   });
   it('excluir parede remove as aberturas e o graute dela', () => {
-    const f = casa(), w = parede(f, 'P1');
+    const f = casa(), w = parede(f, 'PAR001');
     f.openings.push(novaAbertura(C, w, 'porta', 200, 'o')); f.grout.push(novoPontoGraute(C, w, 300, 'g'));
     expect(excluirElemento(f, 'parede', w.id)).toBe(true);
     expect(f.walls).toHaveLength(4); expect(f.openings).toHaveLength(0); expect(f.grout).toHaveLength(0);
@@ -157,7 +157,7 @@ describe('edição', () => {
 
 describe('pavimentos e projeto', () => {
   it('cópia de pavimento troca os ids e remapeia aberturas', () => {
-    const f = casa(), w = parede(f, 'P1'); f.openings.push(novaAbertura(C, w, 'porta', 200, 'o'));
+    const f = casa(), w = parede(f, 'PAR001'); f.openings.push(novaAbertura(C, w, 'porta', 200, 'o'));
     let k = 0; const g = copiarPavimento(f, '1º pavimento', () => 'c' + ++k);
     expect(g.walls.map(x => x.name)).toEqual(f.walls.map(x => x.name));
     expect(new Set(g.walls.map(x => x.id)).has(w.id)).toBe(false);
@@ -173,5 +173,34 @@ describe('pavimentos e projeto', () => {
     expect(N.floors[1]!.walls).toHaveLength(1);
     // depois da edição, o projeto continua válido para a paginação
     expect(paginate(floorView(migrate(N), N.floors[1])).lines).toHaveLength(1);
+  });
+});
+
+describe('nomenclatura por pavimento (padrão do escritório)', () => {
+  it('térreo 00X, superior 10X: a sequência continua dentro da centena do pavimento', () => {
+    expect(nomePorPavimento([], 'PAR', 0)).toBe('PAR001');
+    expect(nomePorPavimento([{name: 'PAR001'}, {name: 'PAR007'}, {name: 'PAR103'}, {name: 'P1'}], 'PAR', 0)).toBe('PAR008');
+    expect(nomePorPavimento([{name: 'PAR001'}, {name: 'PAR103'}], 'PAR', 1)).toBe('PAR104');
+    expect(nomePorPavimento([{name: 'PAR001'}], 'P', 0)).toBe('P001');
+    expect(nomePorPavimento([{name: 'LE001'}], 'L', 2)).toBe('L201');
+  });
+  it('pavimento novo nasce com a centena dele; cópia do térreo vira 10X com a mesma sequência', () => {
+    const f = casa(); f.num = 0;
+    const g = copiarPavimento(f, 'Superior', (() => { let i = 0; return () => 'id' + i++; })());
+    const S = {floors: [f, g]}; numerarPavimentos(S);
+    expect(g.walls.map(w => w.name)).toEqual(['PAR101', 'PAR102', 'PAR103', 'PAR104', 'PAR105']);
+    expect(f.walls[0]!.name).toBe('PAR001');
+    expect(novaParede(g, {x: 0, y: 200}, {x: 300, y: 200}, 'estrutural', 'z')!.name).toBe('PAR106');
+  });
+  it('renomear pelo padrão: horizontais de cima para baixo, depois verticais da esquerda para a direita', () => {
+    const f = casa();
+    for (const w of f.walls) w.name = 'X';
+    renomearPorPavimento(f, 1);
+    const nome = (x1: number, y1: number, x2: number, y2: number) => f.walls.find(w => w.x1 === x1 && w.y1 === y1 && w.x2 === x2 && w.y2 === y2)!.name;
+    expect(nome(0, 0, 600, 0)).toBe('PAR101');
+    expect(nome(0, 450, 600, 450)).toBe('PAR102');
+    expect(nome(0, 0, 0, 450)).toBe('PAR103');
+    expect(nome(300, 0, 300, 450)).toBe('PAR104');
+    expect(nome(600, 0, 600, 450)).toBe('PAR105');
   });
 });

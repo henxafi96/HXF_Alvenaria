@@ -31,6 +31,8 @@ export interface PilarL { id: string; name: string; x: Cm; y: Cm; bx: Cm; by: Cm
 export interface NivelL { id: string; name: string; /** cm acima da base do pavimento (face inferior das lajes do nível) */ z: Cm; }
 export interface PavimentoL {
   id: string; name: string; repeat: number;
+  /** número do pavimento na nomenclatura (0 = térreo, 1 = superior…): dá a centena dos nomes (PAR001, PAR101) */
+  num?: number;
   walls: ParedeL[]; openings: AberturaL[]; slabs: LajeL[]; beams: VigaL[]; stairs: EscadaL[]; grout: GrauteL[]; pillars: PilarL[];
   niveis: NivelL[];
 }
@@ -59,6 +61,48 @@ export function proximoNome(lista: {name?: string}[], prefixo: string): string {
   let n = 0;
   for (const o of lista) { const m = re.exec(o.name ?? ''); if (m) n = Math.max(n, +m[1]!); }
   return prefixo + (n + 1);
+}
+
+/**
+ * Nomenclatura por pavimento (padrão do escritório): prefixo + centena do pavimento + sequência de dois dígitos.
+ * Térreo (num 0): PAR001, V001, L001; superior (num 1): PAR101, V101, L101; 2º superior: PAR201…
+ */
+export const PREFIXOS = {parede: 'PAR', viga: 'V', laje: 'L', escada: 'LE', pilar: 'P'} as const;
+const LISTAS_NOMEADAS: [keyof PavimentoL, string][] = [['walls', PREFIXOS.parede], ['beams', PREFIXOS.viga], ['slabs', PREFIXOS.laje], ['stairs', PREFIXOS.escada], ['pillars', PREFIXOS.pilar]];
+const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** próximo nome do pavimento num com o prefixo (continua da maior sequência já usada naquela centena) */
+export function nomePorPavimento(lista: {name?: string}[], prefixo: string, num = 0): string {
+  const re = new RegExp('^' + escapar(prefixo) + '(\\d{3})$');
+  let n = 0;
+  for (const o of lista) { const m = re.exec(o.name ?? ''); if (m && Math.floor(+m[1]! / 100) === num) n = Math.max(n, +m[1]! % 100); }
+  return prefixo + String(num * 100 + n + 1).padStart(3, '0');
+}
+/** troca a centena dos nomes no padrão (PAR003 → PAR103) ao copiar ou reordenar pavimentos; os outros nomes ficam */
+export function trocarCentena(pav: PavimentoL, num: number): void {
+  for (const [k, pre] of LISTAS_NOMEADAS) for (const o of pav[k] as {name: string}[]) {
+    const m = new RegExp('^' + escapar(pre) + '\\d(\\d\\d)$').exec(o.name);
+    if (m) o.name = pre + num + m[1];
+  }
+}
+/** número de cada pavimento pela ordem da lista (0 = o de baixo) e centena dos nomes acertada */
+export function numerarPavimentos(S: {floors: PavimentoL[]}): void {
+  S.floors.forEach((f, i) => { f.num = i; trocarCentena(f, i); });
+}
+/**
+ * Renomeia todos os elementos do pavimento no padrão, pela posição: horizontais de cima para baixo e da esquerda
+ * para a direita, depois as verticais da esquerda para a direita e de cima para baixo.
+ */
+export function renomearPorPavimento(pav: PavimentoL, num = pav.num ?? 0): void {
+  const chave = (o: {x1?: number; y1?: number; x2?: number; y2?: number; x?: number; y?: number}): [number, number, number] => {
+    if (o.x1 == null) return [0, o.y!, o.x!];
+    const hz = o.y1 === o.y2;
+    return hz ? [0, Math.min(o.y1!, o.y2!), Math.min(o.x1!, o.x2!)] : [1, Math.min(o.x1!, o.x2!), Math.min(o.y1!, o.y2!)];
+  };
+  const cmp = (a: [number, number, number], b: [number, number, number]) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+  for (const [k, pre] of LISTAS_NOMEADAS) {
+    const lista = [...(pav[k] as any[])].sort((a, b) => cmp(chave(a), chave(b)));
+    lista.forEach((o, i) => { o.name = pre + String(num * 100 + i + 1).padStart(3, '0'); });
+  }
 }
 
 /** posição de um ponto ao longo da parede, medida do nó inicial (esquerda ou topo) */
@@ -118,7 +162,7 @@ export const ortogonal = (a: Ponto, p: Ponto): Ponto => Math.abs(p.x - a.x) >= M
  */
 export function novaParede(pav: PavimentoL, a: Ponto, b: Ponto, kind: 'estrutural' | 'vedacao', id: string, nivel?: NivelL | null): ParedeL | null {
   if ((a.x !== b.x && a.y !== b.y) || (a.x === b.x && a.y === b.y)) return null;
-  const w: ParedeL = normWall({id, name: proximoNome(pav.walls, 'P'), x1: a.x, y1: a.y, x2: b.x, y2: b.y, kind, t: null, h: null});
+  const w: ParedeL = normWall({id, name: nomePorPavimento(pav.walls, PREFIXOS.parede, pav.num ?? 0), x1: a.x, y1: a.y, x2: b.x, y2: b.y, kind, t: null, h: null});
   if (nivel) { w.h = nivel.z; w.nv = nivel.id; }
   return w;
 }
@@ -128,7 +172,7 @@ export function novaParede(pav: PavimentoL, a: Ponto, b: Ponto, kind: 'estrutura
  */
 export function novaViga(pav: PavimentoL, a: Ponto, b: Ponto, C: ConfigLancamento, id: string, nivel?: NivelL | null): VigaL | null {
   if ((a.x !== b.x && a.y !== b.y) || (a.x === b.x && a.y === b.y)) return null;
-  const v: VigaL = normWall({id, name: proximoNome(pav.beams, 'V'), x1: a.x, y1: a.y, x2: b.x, y2: b.y, b: C.t, h: snapMod(40, alturaFiada(C)), top: null, cargas: []});
+  const v: VigaL = normWall({id, name: nomePorPavimento(pav.beams, PREFIXOS.viga, pav.num ?? 0), x1: a.x, y1: a.y, x2: b.x, y2: b.y, b: C.t, h: snapMod(40, alturaFiada(C)), top: null, cargas: []});
   if (nivel) { v.top = nivel.z; v.nv = nivel.id; }
   return v;
 }
@@ -140,8 +184,8 @@ export function novaLaje(pav: PavimentoL, a: Ponto, b: Ponto, C: ConfigLancament
   if (a.x === b.x || a.y === b.y) return null;
   const base = {id, x1: a.x, y1: a.y, x2: b.x, y2: b.y, esp: 10, tipo: 'macica', g: null, q: null, dir: 'bi', pp: null};
   return normRect(nivel
-    ? {...base, name: proximoNome(pav.slabs, 'LP'), level: nivel.z, nv: nivel.id, uso: 'corr'}
-    : {...base, name: proximoNome(pav.slabs, 'L'), level: C.wallH, uso: ''});
+    ? {...base, name: nomePorPavimento(pav.slabs, PREFIXOS.laje, pav.num ?? 0), level: nivel.z, nv: nivel.id, uso: 'corr'}
+    : {...base, name: nomePorPavimento(pav.slabs, PREFIXOS.laje, pav.num ?? 0), level: C.wallH, uso: ''});
 }
 /**
  * Escada pelos cantos opostos: sobe no sentido do lado maior, do piso até o piso de cima (pé-direito + 10).
@@ -150,7 +194,7 @@ export function novaLaje(pav: PavimentoL, a: Ponto, b: Ponto, C: ConfigLancament
 export function novaEscada(pav: PavimentoL, a: Ponto, b: Ponto, C: ConfigLancamento, id: string, nivel?: NivelL | null): EscadaL | null {
   if (a.x === b.x || a.y === b.y) return null;
   const r = normRect({x1: a.x, y1: a.y, x2: b.x, y2: b.y});
-  const e: EscadaL = {id, name: proximoNome(pav.stairs, 'E'), ...r, dir: r.x2 - r.x1 >= r.y2 - r.y1 ? '+x' : '+y', base: 0, top: C.wallH + 10, esp: 12};
+  const e: EscadaL = {id, name: nomePorPavimento(pav.stairs, PREFIXOS.escada, pav.num ?? 0), ...r, dir: r.x2 - r.x1 >= r.y2 - r.y1 ? '+x' : '+y', base: 0, top: C.wallH + 10, esp: 12};
   if (nivel) { e.top = nivel.z + 10; e.nv = nivel.id; }
   return e;
 }
@@ -194,7 +238,7 @@ export function novoPilar(pav: PavimentoL, C: ConfigLancamento, p: Ponto, w: Par
     c = pontoDaParede(w, meio);
     if (horizontal(w)) bx = t + M; else by = t + M;
   }
-  return {id, name: proximoNome(pav.pillars, 'PL'), x: c.x, y: c.y, bx, by, mat: 'concreto', base: 0, top: null};
+  return {id, name: nomePorPavimento(pav.pillars, PREFIXOS.pilar, pav.num ?? 0), x: c.x, y: c.y, bx, by, mat: 'concreto', base: 0, top: null};
 }
 
 // ---------------------------------------------------------------------------------------------------------------

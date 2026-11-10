@@ -1,7 +1,7 @@
 /* Entregáveis: desenhos, pranchas (NBR 10068), DXF lido de volta pelo próprio leitor e estrutura do PDF. */
 import {describe, expect, it} from 'vitest';
 import {
-  desenhoFiada, desenhoElevacao, escalaQueCabe, areaUtil, modeloPadrao, gerarPranchas, escreverDxf, escreverPdf, textoPdf, larguraTexto,
+  desenhoFiada, desenhoElevacao, escalaQueCabe, areaUtil, larguraColuna, modeloPadrao, gerarPranchas, escreverDxf, escreverPdf, textoPdf, larguraTexto,
   lerDxf, bytesCp1252, limitesDe, novaParede, novaLaje, novaAbertura, pavimentoVazio, type DadosProjeto
 } from '../src';
 import {defaultConfig, migrate, paginate, floorView} from '../src/motor';
@@ -24,7 +24,7 @@ describe('desenhos', () => {
     const nPecas = R.lines.reduce((a, l) => a + (l.courses[0]?.pieces.length ?? 0), 0);
     expect(d.prims.filter(p => p.t === 'poli' && p.c !== 'graute').length).toBe(nPecas);
     expect(d.limites.y0).toBeLessThan(-450);
-    expect(d.prims.some(p => p.t === 'texto' && p.s === 'P1')).toBe(true);
+    expect(d.prims.some(p => p.t === 'texto' && p.s === 'PAR001')).toBe(true);
   });
   it('elevação: altura do desenho cobre o topo da parede (280) e o vão aparece', () => {
     const {pag} = casa(), l = pag.F1.lines[0]!, d = desenhoElevacao(l, pag.F1.ch, C.bh);
@@ -40,9 +40,9 @@ describe('pranchas', () => {
     expect(escalaQueCabe({x0: 0, y0: 0, x1: 3000, y1: 450}, 50, 'A3', true)).toEqual({escala: 100, cabe: true});
     expect(escalaQueCabe({x0: 0, y0: 0, x1: 3000, y1: 450}, 50, 'A3', false)).toEqual({escala: 50, cabe: false});
   });
-  it('conjunto da casa: 1ª e 2ª fiadas, elevações, formas e quantitativo, numerados 01/N … N/N', () => {
+  it('leiaute NBR em A3: uma folha por grupo (1ª e 2ª fiadas, elevações, formas e quantitativo), numeradas 01/N … N/N', () => {
     // sem o resultado do concreto (conc) não há armação nem quadro de ferros; a laje lançada dá a planta de formas
-    const {S, pag} = casa(), P = gerarPranchas({S, pag}, modeloPadrao(), D);
+    const {S, pag} = casa(), P = gerarPranchas({S, pag}, {...modeloPadrao(), formato: 'A3', leiaute: 'nbr'}, D);
     expect(P.map(p => p.titulo)).toEqual(['Planta da 1ª fiada (marcação)', 'Planta da 2ª fiada', 'Elevações das paredes', 'Planta de formas', 'Quantitativo de materiais']);
     const folha = (i: number) => P[i]!.papel.find(p => p.t === 'texto' && /^\d\d\/\d\d$/.test(p.s));
     expect(folha(0)).toMatchObject({s: '01/05'}); expect(folha(4)).toMatchObject({s: '05/05'});
@@ -50,7 +50,7 @@ describe('pranchas', () => {
     expect(P[0]!.papel.some(p => p.t === 'texto' && p.s === 'ESCALA')).toBe(true);
   });
   it('com pendências, a prancha leva a marca de preliminar', () => {
-    const {S, pag} = casa(), P = gerarPranchas({S, pag}, modeloPadrao(), {...D, preliminar: true});
+    const {S, pag} = casa(), P = gerarPranchas({S, pag}, {...modeloPadrao(), formato: 'A3', leiaute: 'nbr'}, {...D, preliminar: true});
     expect(P[0]!.papel.some(p => p.t === 'texto' && p.s.startsWith('PRELIMINAR'))).toBe(true);
   });
 });
@@ -61,7 +61,7 @@ describe('DXF', () => {
     const txt = escreverDxf([d], M), b = lerDxf(txt, 'saida.dxf');
     expect(b.unidade).toBe(4); expect(b.escala).toBe(0.1);
     expect(Object.keys(b.camadas)).toContain('HXF-BLOCO');
-    expect(b.textos.some(t => t.t === 'P1' && t.camada === 'HXF-TEXTO')).toBe(true);
+    expect(b.textos.some(t => t.t === 'PAR001' && t.camada === 'HXF-TEXTO')).toBe(true);
     // largura do desenho: em cm no modelo, ×10 no arquivo em mm
     const G = limitesDe(d.prims.filter(p => p.t !== 'texto'));
     expect((b.limites!.x1 - b.limites!.x0) / 10).toBeCloseTo(G.x1 - G.x0, 1);
@@ -82,7 +82,7 @@ describe('PDF', () => {
   });
   it('largura da Helvetica: "HXF" a 10 pt = (722 + 667 + 611)/1000·10 = 20 pt', () => { expect(larguraTexto('HXF', 10)).toBeCloseTo(20, 9); });
   it('uma página por prancha, A3 na horizontal (1190,551 × 841,89 pt) e xref apontando para cada objeto', () => {
-    const {S, pag} = casa(), P = gerarPranchas({S, pag}, modeloPadrao(), D), pdf = escreverPdf(P);
+    const {S, pag} = casa(), P = gerarPranchas({S, pag}, {...modeloPadrao(), formato: 'A3', leiaute: 'nbr'}, D), pdf = escreverPdf(P);
     expect(pdf.startsWith('%PDF-1.4')).toBe(true); expect(pdf.trimEnd().endsWith('%%EOF')).toBe(true);
     expect(pdf.match(/\/Type \/Page /g)).toHaveLength(P.length);
     expect(pdf).toContain('/MediaBox [0 0 1190.551 841.89]');
@@ -90,5 +90,35 @@ describe('PDF', () => {
     const xref = +pdf.slice(pdf.lastIndexOf('startxref') + 10).trim().split('\n')[0]!;
     const linhas = pdf.slice(xref).split('\n'), n = +linhas[1]!.split(' ')[1]!;
     for (let i = 1; i < n; i++) { const ofs = +linhas[2 + i]!.slice(0, 10); expect(pdf.slice(ofs, ofs + 12).startsWith(`${i} 0 obj`)).toBe(true); }
+  });
+});
+
+describe('leiaute com coluna lateral (padrão do escritório)', () => {
+  it('modelo padrão: A1, coluna de 190 mm; a área de desenho termina antes dela', () => {
+    const M = modeloPadrao(), A = areaUtil('A1', 'coluna');
+    expect(M.formato).toBe('A1'); expect(M.leiaute).toBe('coluna');
+    expect(larguraColuna('A1')).toBe(190);
+    expect(A.x1).toBe(841 - 10 - 190 - 6);
+  });
+  it('prancha: notas, pinos, carimbo vertical e título da vista com escala embaixo', () => {
+    const {S, pag} = casa(), P = gerarPranchas({S, pag}, modeloPadrao(), D), t = P[0]!.papel.filter(p => p.t === 'texto') as Extract<(typeof P)[0]['papel'][0], {t: 'texto'}>[];
+    const s = t.map(x => x.s);
+    expect(s).toContain('NOTAS DE PROJETO'); expect(s).toContain('DIÂMETRO DOS PINOS DE DOBRAMENTO');
+    expect(t.find(x => x.s === 'PROJETO ESTRUTURAL')?.rot).toBe(90);
+    expect(s).toContain('ESCALA: 1/50');
+    expect(s.some(x => x.startsWith('1. O concreto deve ter'))).toBe(true);
+    expect(s).toContain(`01/${String(P.length).padStart(2, '0')}`);
+  });
+  it('os grupos dividem a folha: a casa inteira cabe numa A1, com as vistas numeradas e o conteúdo listando os grupos', () => {
+    const {S, pag} = casa(), P = gerarPranchas({S, pag}, modeloPadrao(), D);
+    expect(P[0]!.vistas.length).toBeGreaterThan(4);
+    expect(P[0]!.titulo.startsWith('Planta da 1ª fiada (marcação), planta da 2ª fiada, elevações das paredes')).toBe(true);
+    const n = P[0]!.papel.filter(p => p.t === 'texto' && p.al === 'centro' && p.negrito && /^\d+$/.test(p.s)).map(p => (p as {s: string}).s);
+    expect(n.slice(0, 3)).toEqual(['1', '2', '3']);
+  });
+  it('PDF: texto girado com matriz Tm e sublinhado laranja (RG)', () => {
+    const {S, pag} = casa(), pdf = escreverPdf(gerarPranchas({S, pag}, modeloPadrao(), D));
+    expect(pdf).toMatch(/0 1 -1 0 [\d.]+ [\d.]+ Tm \(PROJETO ESTRUTURAL\) Tj/);
+    expect(pdf).toContain('0.945 0.4 0.18 RG');
   });
 });

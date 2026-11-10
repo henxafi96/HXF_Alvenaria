@@ -49,3 +49,27 @@ export function materiaisConcreto(fck: MPa, fyk: MPa = 500): MateriaisConcreto {
   const Eci = 5600 * Math.sqrt(fck), alphaI = Math.min(1, 0.8 + 0.2 * fck / 80), Ecs = alphaI * Eci, Es = 210000;
   return {fck, fcd: fck / 1.4, fyk, fyd: fyk / 1.15, fctm, fctd, Ecs, Es, alphaE: Es / Ecs, rhoMin: rhoMin(fck)};
 }
+
+/**
+ * Diâmetro interno de curvatura (pino de dobramento), em mm.
+ * - Ganchos das armaduras de tração (Tabela 9.1): CA-25 → 4φ (φ < 20) e 5φ (φ ≥ 20); CA-50 → 5φ e 8φ; CA-60 → 6φ.
+ * - Estribos (Tabela 9.2): φ ≤ 10 → 3φ; 10 < φ < 20 → 4φ (CA-25) ou 5φ (CA-50); φ ≥ 20 → 5φ (CA-25) ou 8φ (CA-50).
+ * Arredondado para cima ao milímetro, como se mede o pino na dobradeira.
+ */
+export function pinoDobramento(phi: Mm, aco: 'CA-25' | 'CA-50' | 'CA-60', uso: 'gancho' | 'estribo'): Mm {
+  let k: number;
+  if (uso === 'estribo') k = phi <= 10 ? 3 : phi < 20 ? (aco === 'CA-25' ? 4 : 5) : (aco === 'CA-25' ? 5 : 8);
+  else k = aco === 'CA-60' ? 6 : phi < 20 ? (aco === 'CA-25' ? 4 : 5) : (aco === 'CA-25' ? 5 : 8);
+  return Math.ceil(k * phi - 1e-9);
+}
+
+/**
+ * Durabilidade do concreto armado por classe de agressividade: relação a/c máxima e classe mínima (NBR 6118,
+ * Tabela 7.1) e consumo mínimo de cimento (NBR 12655, Tabela 2).
+ */
+export const DURABILIDADE: Record<ClasseAgressividade, {ac: number; classe: string; consumo: number}> = {
+  I: {ac: 0.65, classe: 'C20', consumo: 260},
+  II: {ac: 0.60, classe: 'C25', consumo: 280},
+  III: {ac: 0.55, classe: 'C30', consumo: 320},
+  IV: {ac: 0.45, classe: 'C40', consumo: 360}
+};

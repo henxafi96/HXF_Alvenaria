@@ -8,6 +8,7 @@
  * Unidades: cm, kN/m², m/s, kPa (σ_adm, como o motor guarda).
  */
 import type {Cm} from './unidades';
+import {numerarPavimentos} from './lancamento/edicao';
 import {defaultConfig, migrate, FAMILIES} from './motor/paginacao';
 import {defaultCalc} from './motor/alvenaria';
 import {CONC_DEF} from './motor/concreto';
@@ -90,6 +91,7 @@ export function criarProjeto(r: RespostasAssistente, novoId: () => string, agora
   const S = migrate({config, floors, calc, conc, fund, meta: {descricao: r.nome.trim() || 'Projeto novo', criado: agora.toISOString(), assistente: true}});
   if (r.Padm != null && Array.isArray(S.fund.estacas) && S.fund.estacas[0]) S.fund.estacas[0].Padm = r.Padm;
   if (r.base) S.floors[0].base = r.base;
+  numerarPavimentos(S); // térreo 00X, superior 10X
   return S;
 }
 

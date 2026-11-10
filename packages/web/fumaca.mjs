@@ -26,7 +26,7 @@ const clique = async (x, y) => { const [a, b] = await tela(x, y); await pg.mouse
 await passo('lançamento', async () => {
   await pg.keyboard.press('Escape'); await pg.mouse.move(700, 500); await pg.mouse.wheel(0, 250); await pg.waitForTimeout(150);
   await pg.keyboard.press('w'); await clique(600, 0); await clique(750, 0); await clique(750, 450); await pg.keyboard.press('Escape');
-  await pg.getByRole('heading', {name: 'Parede P9'}).waitFor({timeout: 3000});
+  await pg.getByRole('heading', {name: 'Parede PAR002'}).waitFor({timeout: 3000});
   await pg.keyboard.press('d'); await clique(750, 225); await pg.getByRole('heading', {name: 'Porta 91 × 220'}).waitFor({timeout: 3000});
   await pg.keyboard.press('Escape');
   const [a, b] = await tela(750, 100), [c] = await tela(780, 100);
@@ -43,9 +43,16 @@ await passo('fundação e nível', async () => {
   await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape');
   await pg.getByRole('button', {name: 'Térreo', exact: true}).click(); await pg.getByRole('heading', {name: 'Térreo'}).waitFor({timeout: 3000});
   await pg.getByRole('button', {name: '+ Nível intermediário'}).click();
-  await pg.keyboard.press('l'); await clique(300, 240); await clique(600, 450); await pg.getByRole('heading', {name: 'Laje LP1'}).waitFor({timeout: 3000});
+  await pg.keyboard.press('l'); await clique(300, 240); await clique(600, 450); await pg.getByRole('heading', {name: 'Laje L001'}).waitFor({timeout: 3000});
   if (await pg.getByLabel('Nível (face inferior) (cm)').inputValue() !== '140') throw new Error('laje do patamar fora de +140');
   await pg.keyboard.press('Escape');
+});
+await passo('nomenclatura', async () => {
+  await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape');
+  await pg.getByRole('button', {name: /^Renomear pelo padrão \(PAR001/}).click(); await pg.waitForTimeout(300);
+  if (await pg.locator('[aria-label="Parede PAR003"]').count() === 0) throw new Error('paredes não renomeadas pelo padrão');
+  await pg.keyboard.press('Control+z'); await pg.waitForTimeout(300);
+  if (await pg.locator('[aria-label="Parede P5"]').count() === 0) throw new Error('desfazer não voltou os nomes');
 });
 await passo('fiadas', async () => { await pg.keyboard.press('f'); await pg.getByText('Fiada 1 de 14').waitFor({timeout: 3000}); await pg.keyboard.press('PageUp'); await pg.getByText('Fiada 2 de 14').waitFor({timeout: 3000}); });
 await passo('3d', async () => { await pg.keyboard.press('Escape'); await pg.keyboard.press('3'); await pg.locator('.tres canvas').waitFor({timeout: 5000}); await pg.getByRole('radio', {name: 'Opacos'}).click();
@@ -116,4 +123,4 @@ await passo('exemplo', async () => { await pg.selectOption('select[aria-label="A
 await b.close(); srv.close();
 const reais = erros.filter(e => !/fonts\.googleapis|ERR_FAILED/.test(e));
 if (reais.length) { console.error('falhou:\n' + reais.join('\n')); process.exit(1); }
-console.log('fumaça do frontend: ok (planta, lançamento, fundação, nível, fiadas, 3D, assistente, premissas, resultados, elevação, entregáveis, pendências, exemplo)');
+console.log('fumaça do frontend: ok (planta, lançamento, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, elevação, entregáveis, pendências, exemplo)');

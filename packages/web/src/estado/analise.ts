@@ -5,7 +5,7 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {migrate, floorView, paginate, calcStructure, concAll, fundAll, nPavs, LIMITE_PAV, type ResultadoPaginacao} from '@hxf/core/motor';
-import {fmt} from '@hxf/core';
+import {fmt, numerarPavimentos} from '@hxf/core';
 
 export type Gravidade = 'bloqueia' | 'decisao' | 'conferir';
 export type EtapaId = 'lancamento' | 'paginacao' | 'alvenaria' | 'concreto' | 'fundacoes' | 'entregaveis';
@@ -25,7 +25,9 @@ const ORDEM: Record<Gravidade, number> = {bloqueia: 0, decisao: 1, conferir: 2};
 
 /** projeto lido (arquivo do protótipo ou exemplo) → projeto normalizado */
 export function prepararProjeto(bruto: unknown): any {
-  return migrate(JSON.parse(JSON.stringify(bruto)));
+  const S = migrate(JSON.parse(JSON.stringify(bruto)));
+  numerarPavimentos(S); // centena dos nomes por pavimento (térreo 00X, superior 10X)
+  return S;
 }
 
 export function analisar(S: any): Analise {
