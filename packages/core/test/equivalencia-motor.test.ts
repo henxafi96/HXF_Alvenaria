@@ -25,11 +25,13 @@ it('motor/norma.ts ≡ norma.js 0.11.0', () => {
 });
 
 /** projeção estável de um resultado: sem as referências de volta aos dados de entrada (pavimento, parede, laje…) */
-const REFS = new Set(['f', 'floor', 'br', 'v', 'l', 'cb', 'rec', 'st', 'sl', 'nb', 'spec']);
+const REFS = new Set(['f', 'floor', 'br', 'v', 'l', 'cb', 'rec', 'st', 'sl', 'nb', 'spec', 'b', 'p', 'group', 'sb', 'bm', 'beam', 's', 'F', 'o']);
 function plano(x: unknown): unknown {
   const vistos = new WeakSet<object>();
   const ir = (o: any, chave = ''): any => {
+    if (typeof o === 'function') return '[função]';
     if (o === null || typeof o !== 'object') return typeof o === 'number' && !Number.isFinite(o) ? String(o) : o;
+    if (o instanceof Map || o instanceof Set) return ir([...o.values()]);
     if (REFS.has(chave) && chave !== '') return o.id ?? o.name ?? o.label ?? '[ref]';
     if (vistos.has(o)) return '[ciclo]';
     vistos.add(o);
@@ -77,4 +79,34 @@ describe('motor/concreto.ts ≡ conc.js 0.11.0', () => {
     }
     expect(n).toBe(108);
   });
+});
+
+describe('motor/alvenaria.ts ≡ calc.js 0.11.0', () => {
+  const fx = (n: string) => JSON.parse(readFileSync(new URL(`../../../prototipo/test/fixtures/${n}.json`, import.meta.url), 'utf8'));
+  const rodar = (E: any, S0: any) => {
+    const S = E.migrate(JSON.parse(JSON.stringify(S0))), RES: any = {};
+    for (const f of S.floors) RES[f.id] = E.paginate(E.floorView(S, f));
+    return E.calcStructure(S, RES);
+  };
+  const calc = (c: object) => (S: any) => { S.calc = {...(S.calc || {}), ...c}; };
+  const variantes: [string, (S: any) => void][] = [
+    ['padrão', () => {}],
+    ['sem vento, sem desaprumo', calc({vento: false, desaprumo: false})],
+    ['sem grupos', calc({grupos: false})],
+    ['vento forte, categoria I, classe C, cp 1,5', calc({V0: 50, cat: 'I', classe: 'C', cp: 1.5, Ca: 1.4})],
+    ['argamassa fixa faixa 0, lateral', calc({arg: 0, argLateral: true})],
+    ['treliça, contraverga invertida, arco', calc({armPref: 'trelica', contraMode: 'invertida', arco: true})],
+    ['sem graute para compressão, fbk mínimo 8', calc({grautComp: false, fbkMin: 8})],
+    ['cargas altas', calc({qUso: 5, gRev: 3, pPar: 3.2, vergaMax: 3})],
+    ['f_bk e prisma fixados no térreo', (S: any) => { const f = S.floors[0]; S.calc = {...(S.calc || {}), matLv: {[f.id + '#0']: {fbk: 6, fpk: 5, fgk: 25}}}; }],
+    ['três pavimentos tipo', (S: any) => { S.floors[S.floors.length - 1].repeat = 3; }]
+  ];
+  for (const nome of ['casa-29', 'sobrado-blb39', 'escada-patamar', 'eco-125']) for (const [v, mod] of variantes) {
+    it(`${nome} · ${v}`, () => {
+      const S0 = fx(nome); mod(S0);
+      const a = rodar(O, S0), b = rodar(N, S0);
+      expect(diferenca(plano(b), plano(a))).toBeNull();
+      for (let i = 1; i <= a.levels.length; i++) { expect(b.fbkAt(i)).toBe(a.fbkAt(i)); expect(b.fpkAt(i)).toBe(a.fpkAt(i)); }
+    });
+  }
 });
