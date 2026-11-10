@@ -35,7 +35,7 @@ export interface DadosProjeto { obra: string; cliente: string; endereco: string;
 
 export function modeloPadrao(): ModeloExportacao {
   return {
-    empresa: '', responsavel: '', registro: '', formato: 'A1', leiaute: 'coluna', notas: '', escalaPlanta: 50, escalaElevacao: 50, escalaAuto: true, unidadeDxf: 'cm', medidas: false,
+    empresa: '', responsavel: '', registro: '', formato: 'A1', leiaute: 'coluna', notas: '', escalaPlanta: 50, escalaElevacao: 25, escalaAuto: true, unidadeDxf: 'cm', medidas: false,
     camadas: Object.fromEntries(Object.entries(CAMADAS_PADRAO).map(([k, v]) => [k, {nome: v.nome, cor: v.cor}])) as ModeloExportacao['camadas'],
     pranchas: {fiada1: true, fiada2: true, elevacoes: true, fundacao: true, formas: true, armacao: true, ferros: true, quantitativo: true}
   };

@@ -68,7 +68,7 @@ describe('projeto completo', () => {
   it('pranchas: formas, armação e quadro de ferros com todas as linhas e o total de aço', () => {
     const P = gerarPranchas({S, pag, conc, fund}, {...modeloPadrao(), formato: 'A3', leiaute: 'nbr'}, D), titulos = P.map(p => p.titulo);
     for (const g of ['Planta de formas', 'Armação das lajes', 'Armação das vigas', 'Quadro de ferros']) expect(titulos.some(s => s.startsWith(g))).toBe(true);
-    const q = P.filter(p => p.titulo.startsWith('Quadro de ferros')).flatMap(p => textos(p.papel)), rows = barrasDoProjeto({conc, fund});
+    const q = P.filter(p => p.titulo.startsWith('Quadro de ferros')).flatMap(p => textos(p.papel)), rows = barrasDoProjeto({S, pag, conc, fund});
     // cada linha do quadro: elemento e posição na mesma ordem
     expect(q.filter(s => /^N\d+$/.test(s)).length).toBe(rows.length);
     const tot = steelSummary(rows).reduce((a, r) => a + r.kg, 0);
