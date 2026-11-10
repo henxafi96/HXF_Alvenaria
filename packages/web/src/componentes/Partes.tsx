@@ -47,7 +47,7 @@ export function BarraEtapas({etapas, atual, aoEscolher}: {etapas: Etapa[]; atual
   );
 }
 
-export type Vista = 'planta' | 'fiadas' | '3d';
+export type Vista = 'planta' | 'fiadas' | 'elevacao' | '3d';
 export function SeletorVista({vista, aoMudar}: {vista: Vista; aoMudar: (v: Vista) => void}) {
   const b = (v: Vista, rot: string, ic: ReactNode, atalho: string) => (
     <button type="button" aria-pressed={vista === v} onClick={() => aoMudar(v)} title={`${rot} (tecla ${atalho})`}><Icone d={ic} />{rot}</button>
@@ -56,6 +56,7 @@ export function SeletorVista({vista, aoMudar}: {vista: Vista; aoMudar: (v: Vista
     <div className="seletor" role="group" aria-label="Vista">
       {b('planta', 'Planta', <><rect x="2" y="2" width="12" height="12" /><path d="M8 2v12M2 8h6" /></>, '1')}
       {b('fiadas', 'Fiadas', <path d="M2 4h5M9 4h5M2 8h2.5M6.5 8h5M13.5 8h.5M2 12h5M9 12h5" />, '2')}
+      {b('elevacao', 'Elevação', <><rect x="2" y="3" width="12" height="11" /><path d="M2 6.5h12M2 10h12M6 3v3.5M10 6.5V10M6 10v4" /></>, '4')}
       {b('3d', '3D', <><path d="M8 1.5l6 3.2v6.6l-6 3.2-6-3.2V4.7z" /><path d="M2 4.7l6 3.2 6-3.2M8 7.9v6.6" /></>, '3')}
     </div>
   );

@@ -1,0 +1,187 @@
+/*
+ * Resultado da alvenaria (NBR 16868-1): conclusão, síntese, premissas usadas, materiais para a obra, especificação
+ * por nível, paredes, vergas, contravergas, coxins e ações horizontais. Os números vêm do motor (calcStructure);
+ * aqui só se organiza e se formata.
+ */
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import {useState} from 'react';
+import {fmt, quantitativoAlvenaria, sincronizarAtivo} from '@hxf/core';
+import {FBK_LIST, matSpec} from '@hxf/core/motor';
+import type {Analise} from '../estado/analise';
+import {Cartoes, Conclusao, PremissasUsadas, Situacao, Tabela, f2, f3, milhar, type Coluna} from './ResultadoComum';
+
+export interface PropsPagina { A: Analise; S: any; trocar: (N: any) => void; irPara: (destino: string) => void; aoParede: (rotulo: string) => void; }
+
+export function PaginaAlvenaria({A, S, trocar, irPara, aoParede}: PropsPagina) {
+  const R = A.alv, eco = S.config.system === 'ecologico';
+  const Q = quantitativoAlvenaria(S, A.pag);
+  const levels: any[] = (R?.levels ?? []).filter(Boolean);
+  const [nivel, setNivel] = useState<number>(() => levels[0]?.i ?? 0);
+  if (!R) return (
+    <div className="resultado">
+      <Conclusao tom="info" titulo="Dimensionamento da alvenaria indisponível" texto={A.calculoBloqueado ?? 'Lance paredes estruturais e lajes para dimensionar.'} />
+      <Materiais Q={Q} eco={eco} />
+    </div>
+  );
+  const rows = levels.flatMap(L => L.rows.map((r: any) => ({...r, nivel: L})));
+  const falha = rows.filter(r => !r.ok), armar = rows.filter(r => r.ok && r.checks.some((c: any) => c.arm));
+  const vergasAj = R.vergas.filter((v: any) => !v.canaleta && !v.viaViga && ((v.sugereConcreto && v.o.verga !== 'concreto') || (!v.sugereConcreto && v.nSug > (v.o.vergaN || 1))));
+  const tom = falha.length ? 'nok' : armar.length || vergasAj.length ? 'arm' : 'ok';
+  const fbks = levels.map(L => eco ? `f_pk ≥ ${f3(L.fbkReq)}` : `${R.fbkAt(L.i)}`);
+  // um valor só quando todos os níveis usam o mesmo bloco; senão, de baixo para cima
+  const fbkTxt = new Set(fbks).size === 1 ? `${fbks[0]} MPa${levels.length > 1 ? ' em todos os níveis' : ''}` : `${fbks.join(' / ')} MPa (de baixo para cima)`;
+  const titulo = falha.length ? `${falha.length} trecho(s) de parede não atendem` : !rows.length ? 'Nenhum trecho de parede estrutural para verificar'
+    : eco ? 'As paredes atendem com o prisma informado' : `As paredes atendem com bloco de ${fbkTxt}`;
+  const texto = falha.length ? 'Veja abaixo quais verificações falham; aumente o f_bk, graute os trechos ou mude a geometria.'
+    : [armar.length ? `${armar.length} trecho(s) pedem armadura vertical (já no detalhamento).` : '', vergasAj.length ? `${vergasAj.length} verga(s) precisam de mais fiadas ou de concreto.` : ''].filter(Boolean).join(' ') || 'Compressão, cisalhamento, flexão e vergas verificados.';
+  const L = levels.find(x => x.i === nivel) ?? levels[0];
+
+  const aplicarVergas = () => {
+    const N = JSON.parse(JSON.stringify(S));
+    for (const v of vergasAj) for (const f of N.floors) {
+      const o = f.openings.find((x: any) => x.id === v.o.id); if (!o) continue;
+      if (v.sugereConcreto) o.verga = 'concreto'; else o.vergaN = v.nSug;
+    }
+    sincronizarAtivo(N, N.active); trocar(N);
+  };
+  const setMat = (lk: string, k: string, v: number | null) => {
+    const N = JSON.parse(JSON.stringify(S)), m = N.calc.matLv = N.calc.matLv || {};
+    m[lk] = m[lk] || {}; if (v == null) delete m[lk][k]; else m[lk][k] = v;
+    if (!Object.keys(m[lk]).length) delete m[lk];
+    trocar(N);
+  };
+
+  const colParedes: Coluna<any>[] = [
+    {t: 'Trecho', v: r => <>{r.p.name}{r.p.ext ? <small className="vazio"> ext.</small> : null}</>},
+    {t: 'Grupo', v: r => r.p.group?.name ?? '—', ess: false},
+    {t: 'L (m)', v: r => f2(r.p.L), num: true},
+    {t: 'n_k (kN/m)', v: r => f2(r.nG + r.nQ), num: true, ess: false},
+    {t: 'σ_d (MPa)', v: r => f3(r.sd), num: true},
+    {t: 'λ / R', v: r => `${f2(r.lam)} / ${f3(r.R)}`, ess: false},
+    {t: eco ? 'f_pk nec.' : 'f_bk mín.', v: r => eco ? f3(r.fpkReq) : r.graute ? <Situacao tom="arm">{r.graute === 1 ? 'graute em todos os furos' : 'graute a cada 2 furos'}</Situacao> : !r.okC ? <Situacao tom="nok">f_pk {f3(r.fpkReq)}</Situacao> : (r.fbk ?? '> 24')},
+    {t: 'Vento fora do plano', v: r => r.fora ? (r.fora.tens > r.fora.ftd ? <Situacao tom="arm">{r.foraBar}</Situacao> : `${f3(r.fora.tens)} ≤ ${f3(r.fora.ftd)}`) : '—', ess: false},
+    {t: 'Cisalhamento', v: r => r.plano ? `${f3(r.plano.tau)} ≤ ${f3(r.plano.fvd)}` : '—', ess: false},
+    {t: 'Flexão no plano', v: r => r.plano ? (r.plano.As ? <Situacao tom="arm">A_s {f2(r.plano.As)} cm²/borda</Situacao> : 'sem tração') : '—', ess: false},
+    {t: 'Situação', v: r => !r.ok ? <Situacao tom="nok">não atende</Situacao> : r.checks.some((c: any) => c.arm) ? <Situacao tom="arm">armar</Situacao> : <Situacao tom="ok">OK</Situacao>},
+    {t: '', v: r => <button type="button" className="bt-link" onClick={e => { e.stopPropagation(); aoParede(r.p.l?.label ?? r.p.name); }}>na planta</button>}
+  ];
+  const colVergas: Coluna<any>[] = [
+    {t: 'Abertura', v: v => `${S.floors.length > 1 ? v.floor.name + ' · ' : ''}${v.name}`},
+    {t: 'Fiadas (h)', v: v => `${v.viaViga ? 'viga' : v.rec.n} (${f2(v.rec.hv)} cm)`},
+    {t: 'ℓ_ef (m)', v: v => f2(v.rec.lef), num: true},
+    {t: 'q_d (kN/m)', v: v => f2(v.rec.qd), num: true, ess: false},
+    {t: 'M_d (kN·m)', v: v => f2(v.rec.Md / 100), num: true},
+    {t: 'V_d (kN)', v: v => f2(v.rec.Vd), num: true, ess: false},
+    {t: 'Armadura', v: v => { const b = v.rec.r.ok ? v.rec.r : v.rec.alt?.ok ? v.rec.alt : null; return v.concreto ? 'etapa de concreto' : b ? b.sol.txt : '—'; }},
+    {t: 'Situação', v: v => v.viaViga ? <Situacao tom="info">viga de concreto</Situacao> : v.canaleta ? <Situacao tom="info">concreto na canaleta</Situacao> : v.o.verga === 'concreto' ? <Situacao tom="info">concreto</Situacao> : v.sugereConcreto ? <Situacao tom="nok">usar concreto</Situacao> : (v.o.vergaN || 1) < v.nSug ? <Situacao tom="arm">aplicar {v.nSug} fiadas</Situacao> : <Situacao tom="ok">OK</Situacao>}
+  ];
+  const lm: any[] = R.levelsMeta ?? [];
+  const VM = (d: 'x' | 'y', i: number) => { let V = 0, M = 0; for (let j = i; j < lm.length; j++) { V += lm[j]['F' + d]; M += lm[j]['F' + d] * (lm[j].z1 - lm[i].z0); } return [V, M]; };
+
+  return (
+    <div className="resultado">
+      <Conclusao tom={tom} titulo={titulo} texto={texto} acao={vergasAj.length ? <button type="button" className="bt-principal" onClick={aplicarVergas}>Aplicar sugestões de vergas</button> : undefined} />
+      <Cartoes itens={[
+        {valor: eco ? `${f3(Math.max(...levels.map(l => l.fbkReq)))} MPa` : new Set(fbks).size === 1 ? `${fbks[0]} MPa` : `${fbks.join(' / ')} MPa`, rotulo: eco ? 'f_pk do prisma necessário' : new Set(fbks).size === 1 ? `f_bk do bloco${levels.length > 1 ? ' em todos os níveis' : ''}` : 'f_bk do bloco (de baixo para cima)'},
+        {valor: `${rows.length - falha.length} de ${rows.length}`, rotulo: 'trechos de parede atendem', tom: falha.length ? 'nok' : 'ok'},
+        {valor: `${R.vergas.length - vergasAj.length} de ${R.vergas.length}`, rotulo: 'vergas resolvidas', tom: vergasAj.length ? 'arm' : 'ok'},
+        {valor: `${fmt(Q.grauteL / 1000, 2)} m³`, rotulo: `de graute · ${milhar(Q.acoM)} m de aço vertical`}
+      ]} />
+      <PremissasUsadas S={S} ids={['calc.fbkMin', 'calc.fpkEco', 'calc.gRev', 'calc.qUso', 'calc.pPar', 'calc.vento', 'calc.V0', 'calc.cat', 'calc.arg', 'calc.grautComp']} aoEditar={() => irPara('premissas')} />
+      <Materiais Q={Q} eco={eco} />
+      {!eco && (
+        <section className="tabela-resultado" aria-label="Especificação de materiais">
+          <div className="tabela-cab"><h2>Especificação de materiais <small>por nível</small></h2>
+            {Object.keys(S.calc.matLv || {}).length > 0 && <button type="button" className="bt-secundario" onClick={() => { const N = JSON.parse(JSON.stringify(S)); N.calc.matLv = {}; trocar(N); }}>Voltar tudo ao automático</button>}
+          </div>
+          <div className="rolagem"><table className="ct">
+            <thead><tr><th>Nível</th><th>f_bk do bloco</th><th className="num">f_a argamassa</th><th className="num">f_gk graute</th><th className="num">f_pk prisma oco</th><th className="num">f_pk* prisma cheio</th><th>Governa</th><th>Conferência</th></tr></thead>
+            <tbody>{levels.slice().reverse().map(Lv => {
+              const T = matSpec(Lv.fbkReq), bad = (Lv.matChecks ?? []).filter((c: any) => !c.ok);
+              return <tr key={Lv.lkey}>
+                <td>{Lv.name}</td>
+                <td><select aria-label={`f_bk de ${Lv.name}`} value={Lv.override ? String(Lv.fbkReq) : ''} onChange={e => setMat(Lv.lkey, 'fbk', e.target.value ? +e.target.value : null)}>
+                  <option value="">automático ({Lv.fbkAuto} MPa)</option>{FBK_LIST.map(f => <option key={f} value={f}>{f} MPa</option>)}
+                </select></td>
+                <td className="num">{f2(Lv.spec?.fa ?? T.fa)}</td><td className="num">{f2(Lv.spec?.fgk ?? T.fgk)}</td><td className="num">{f2(Lv.spec?.fpk ?? T.fpk)}</td><td className="num">{f2(Lv.spec?.fpks ?? T.fpks)}</td>
+                <td>{Lv.gov ?? '—'}</td>
+                <td>{bad.length ? bad.map((c: any) => <div key={c.k}><Situacao tom={c.warnOnly ? 'arm' : 'nok'}>{c.k}</Situacao> <small>{c.txt}</small></div>) : <Situacao tom="ok">OK</Situacao>}</td>
+              </tr>;
+            })}</tbody>
+          </table></div>
+          <p className="nota">f_k = 0,7·f_pk. Valores indicativos pela tabela de referência (Parsekian &amp; Medeiros, Tabela 3.2), a confirmar na caracterização prévia e no controle da obra (NBR 16868-2 e -3).</p>
+        </section>
+      )}
+      <Tabela<any> titulo={`Paredes${levels.length > 1 ? ` · ${L.name}` : ''}`} linhas={L?.rows ?? []} colunas={colParedes} chave={r => r.p.key ?? r.p.name}
+        atencao={r => !r.ok || r.checks.some((c: any) => c.arm)} memorial={r => <MemoParede r={r} L={L} R={R} eco={eco} />}
+        extra={levels.length > 1 ? <select aria-label="Nível das paredes" value={L.i} onChange={e => setNivel(+e.target.value)}>{levels.slice().reverse().map(x => <option key={x.i} value={x.i}>{x.name}</option>)}</select> : undefined}
+        nota="Esforços na base do nível. σ_d = 1,4(n_g + n_q)/t; R = 1 − (λ/40)³; f_pk ≥ σ_d·γm/(0,7·R) (NBR 16868-1, γm = 2,0)." vazio="Nenhuma parede estrutural neste nível." />
+      <Tabela<any> titulo="Vergas" linhas={R.vergas} colunas={colVergas} chave={v => v.o.id + (v.floor?.id ?? '')}
+        atencao={v => !v.viaViga && !v.canaleta && v.o.verga !== 'concreto' && (v.sugereConcreto || (v.o.vergaN || 1) < v.nSug)} memorial={v => <MemoVerga v={v} R={R} apoio={S.config.apoio} />}
+        nota="Vão efetivo = vão livre + 2·mín(h/2; apoio/2); cortante a d/2 da face; f_vk = 0,35 + 17,5ρ ≤ 0,7 MPa." vazio="Sem aberturas." />
+      {R.contra.length > 0 && <Tabela<any> titulo="Contravergas" linhas={R.contra} chave={c => c.name + (c.floor?.id ?? '')} atencao={c => !c.ok}
+        colunas={[{t: 'Janela', v: c => c.name}, {t: 'Comprimento (m)', v: c => f2(c.comp), num: true}, {t: 'A_s (cm²)', v: c => f3(c.rec.r.As || 0), num: true}, {t: 'Armadura', v: c => c.rec.r.ok ? c.rec.r.sol.txt : (c.rec.r.why || '')}, {t: 'Situação', v: c => c.ok ? <Situacao tom="ok">OK</Situacao> : <Situacao tom="nok">usar concreto</Situacao>}]}
+        nota={R.P.contraMode === 'minima' ? 'Armadura mínima construtiva (0,15%·b·d): a NBR 16868-1 não traz critério de cálculo.' : 'Carga invertida = reação da parede (hipótese conservadora, fora da norma).'} />}
+      {R.coxins.length > 0 && <Tabela<any> titulo="Apoios de vigas aéreas (coxins)" linhas={R.coxins} chave={(c, i) => c.beam + c.line + i} atencao={c => !c.ok}
+        colunas={[{t: 'Pavimento', v: c => c.floor}, {t: 'Viga', v: c => c.beam}, {t: 'Parede', v: c => c.line}, {t: 'R_d (kN)', v: c => f2(c.Rd), num: true}, {t: 'σ_d (MPa)', v: c => f3(c.sd), num: true}, {t: 'Limite (MPa)', v: c => f3(c.lim), num: true}, {t: 'Situação', v: c => c.ok ? <Situacao tom="ok">OK</Situacao> : <Situacao tom="nok">não atende</Situacao>}]}
+        nota="σ_d ≤ 1,2·k·f_pk*/γm, com k = 1 (sem espraiamento) e prisma grauteado no coxim." />}
+      {lm.length > 0 && <Tabela<any> titulo="Ações horizontais" linhas={lm.map((x, i) => ({...x, i})).reverse()} chave={x => x.name}
+        colunas={[{t: 'Nível', v: x => x.name}, {t: 'Cota (m)', v: x => `${f2(x.z0)} a ${f2(x.z1)}`}, {t: 'F_x (kN)', v: x => f2(x.Fx), num: true}, {t: 'V_x base (kN)', v: x => f2(VM('x', x.i)[0]), num: true}, {t: 'M_x base (kN·m)', v: x => f2(VM('x', x.i)[1]), num: true, ess: false}, {t: 'F_y (kN)', v: x => f2(x.Fy), num: true}, {t: 'V_y base (kN)', v: x => f2(VM('y', x.i)[0]), num: true}, {t: 'M_y base (kN·m)', v: x => f2(VM('y', x.i)[1]), num: true, ess: false}]}
+        nota={`H = ${f2(R.wind.Htot)} m · ${R.P.vento ? `q(H) = ${f3(R.wind.q)} kN/m²` : 'vento desligado'} · θ = ${R.wind.theta ? '1/' + Math.round(1 / R.wind.theta) : '—'}. Distribuição pela rigidez de cada trecho (I = t·L³/12, sem abas).`} />}
+      {R.warnings.length > 0 && <div className="aviso">{R.warnings.map((w: string) => <div key={w}>{w}</div>)}</div>}
+      <p className="nota">Base: NBR 16868-1:2020, NBR 6120:2019 e NBR 6123:1988. Modelo simplificado: parede fora do plano como faixa vertical biapoiada, contraventamento sem abas.</p>
+      <div className="acoes"><button type="button" className="bt-principal" onClick={() => irPara('concreto')}>Próxima etapa: Concreto →</button></div>
+    </div>
+  );
+}
+
+function Materiais({Q, eco}: {Q: ReturnType<typeof quantitativoAlvenaria>; eco: boolean}) {
+  const pc = eco ? 'tijolos' : 'blocos';
+  return (
+    <section className="tabela-resultado" aria-label="Materiais para a obra">
+      <div className="tabela-cab"><h2>Materiais para a obra <small>sem perdas</small></h2></div>
+      <div className="materiais">
+        <div><strong className="num">{milhar(Q.total)}</strong><span>peças no total</span></div>
+        <div><strong className="num">{milhar(Q.blocos)}</strong><span>{pc}</span></div>
+        <div><strong className="num">{milhar(Q.canaletas)}{eco ? '' : ` / ${milhar(Q.blocosJ)}`}</strong><span>{eco ? 'canaletas' : 'canaletas U / blocos J'}</span></div>
+        <div className={Q.preenchimentos ? 'nok' : ''}><strong className="num">{milhar(Q.preenchimentos)}</strong><span>preenchimentos com graute</span></div>
+        <div><strong className="num">{milhar(Q.grauteL)}</strong><span>litros de graute</span></div>
+        <div><strong className="num">{milhar(Q.acoM)}</strong><span>m de armadura vertical</span></div>
+        <div><strong className="num">{milhar(Q.telas)}</strong><span>telas de ligação</span></div>
+        <div><strong className="num">{fmt(Q.areaM2, 1)}</strong><span>m² de alvenaria</span></div>
+        {eco && <><div><strong className="num">{Q.pilaretes}</strong><span>pilaretes</span></div><div><strong className="num">{Q.grampos}</strong><span>grampos</span></div><div><strong className="num">{fmt(Q.colaKg, 1)}</strong><span>kg de cola PVA</span></div></>}
+      </div>
+      <details>
+        <summary>Peças por tipo ({Q.nomes.length})</summary>
+        <table className="ct" style={{maxWidth: 560, marginTop: 8}}><tbody>{Q.nomes.map(n => <tr key={n}><td>{n}</td><td className="num">{milhar(Q.totais[n]!)}</td></tr>)}</tbody></table>
+      </details>
+    </section>
+  );
+}
+
+function MemoParede({r, L, R, eco}: {r: any; L: any; R: any; eco: boolean}) {
+  const p = r.p, P = R.P;
+  return (
+    <div className="memo">
+      <div><b>{p.name}</b>: trecho de {f2(p.a)} a {f2(p.b)} cm do eixo, L = {f2(p.L)} m, t = {f2(p.t * 100)} cm{p.group ? `, grupo ${p.group.name}` : ''}.</div>
+      <div>Cargas acumuladas no trecho: G = {f2(r.NG)} kN, Q = {f2(r.NQ)} kN → na base de {L.name}: n_g = {f2(r.nG)} kN/m, n_q = {f2(r.nQ)} kN/m{P.grupos ? ' (homogeneizado no grupo)' : ''}.</div>
+      <div>Compressão: <code>σ_d = 1,4(n_g + n_q)/t = {f3(r.sd)} MPa</code>; <code>λ = {f2(r.h * 100)}/{f2(p.t * 100)} = {f2(r.lam)}</code>; <code>R = 1 − (λ/40)³ = {f3(r.R)}</code>; <code>f_pk ≥ σ_d·γm/(0,7·R) = {f3(r.fpkReq)} MPa</code>{eco ? '' : ` → f_bk ${r.fbk || '> 24'} MPa; o nível adota f_bk ${R.fbkAt(L.i)} MPa`}.</div>
+      {r.fora && <div>Vento fora do plano (faixa de 1 m biapoiada): <code>w = {f3(r.fora.w)} kN/m²</code>, <code>M_k = w·h²/8 = {f3(r.fora.Mk)} kN·m/m</code>; tração <code>σ_t = {f3(r.fora.tens)} MPa</code> vs <code>f_td = {f3(r.fora.ftd)} MPa</code>{r.foraBar ? ` → armar: ${r.foraBar}` : ''}.</div>}
+      {r.plano && <div>Contraventamento{p.lat ? ` (direção ${String(p.lat.dir).toUpperCase()}, ${f2(p.lat.share * 100)}% da rigidez)` : ''}: <code>V_k = {f2(r.plano.V)} kN</code>, <code>M_k = {f2(r.plano.M)} kN·m</code>; <code>τ_vd = {f3(r.plano.tau)} ≤ f_vd = {f3(r.plano.fvd)} MPa</code>{r.plano.As ? `; A_s = ${f2(r.plano.As)} cm² em cada extremidade` : ''}.</div>}
+      {r.checks.map((c: any, i: number) => <div key={i} className={c.ok ? (c.arm ? 'arm' : 'ok') : 'nok'}>{c.ok ? (c.arm ? '◐' : '✓') : '✗'} <b>{c.k}</b>: {c.txt}</div>)}
+    </div>
+  );
+}
+
+function MemoVerga({v, R, apoio}: {v: any; R: any; apoio: number}) {
+  const r = v.rec, best = r.r.ok ? r.r : r.alt?.ok ? r.alt : r.r;
+  return (
+    <div className="memo">
+      <div><b>{v.name}</b>: {v.viaViga ? `a verga é a própria viga de concreto ${v.viaViga}` : `verga com ${r.n} fiada(s), b = ${f2(v.l.t)} cm, h = ${f2(r.hv)} cm, d = ${f2(r.hv - R.P.cob)} cm`}.</div>
+      <div>Cargas (kN/m): peso próprio {f2(r.qSelf)}; parede acima {f2(r.qWall)}{r.arch ? ' (efeito arco)' : ''}; laje {f2(r.qSlab)}. <code>q_d = {f2(r.qd)} kN/m</code>, <code>ℓ_ef = {f2(r.lef)} m</code>, <code>M_d = {f2(r.Md / 100)} kN·m</code>, <code>V_d = {f2(r.Vd)} kN</code>.</div>
+      {!v.viaViga && best.x != null && <div>Flexão: <code>f_d = {f3(best.fd * 10)} MPa</code>; <code>M_Rd,máx = {f2(best.Mmax / 100)} kN·m</code>; <code>A_s = {f3(best.AsCalc)} cm²</code> (mín. {f3(best.AsMin)}).</div>}
+      {!v.viaViga && best.tau != null && <div>Cisalhamento: <code>τ_vd = {f3(best.tau)} ≤ f_vd = {f3(best.fvd)} MPa</code>.</div>}
+      {!v.viaViga && !v.canaleta && <div>{best.ok ? <>Solução: <b>{best.sol.txt}</b>, prolongar {f2(apoio)} cm além de cada lado do vão.</> : <>Não atende em alvenaria ({r.r.why}) → verga de concreto.</>}</div>}
+    </div>
+  );
+}
