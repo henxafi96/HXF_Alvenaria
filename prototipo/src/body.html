@@ -1,0 +1,116 @@
+
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="6" height="6" fill="#c4cabb"/><line x1="0" y1="0" x2="0" y2="6" stroke="#7e8a80" stroke-width="1.4"/>
+    </pattern>
+  </defs>
+</svg>
+
+<header>
+  <div class="brand"><b><em>HXF</em> Alvenaria</b><span>paginação · NBR 16868 · NBR 6118</span></div>
+  <nav id="tabs">
+    <button data-tab="plan" class="on">Planta</button>
+    <button data-tab="elev">Elevações</button>
+    <button data-tab="3d">3D</button>
+    <button data-tab="calc">Alvenaria</button>
+    <button data-tab="conc">Concreto</button>
+    <button data-tab="fund">Fundações</button>
+    <button data-tab="quant">Quantitativo</button>
+    <button data-tab="cfg">Configuração</button>
+  </nav>
+  <div class="spacer"></div>
+  <div class="hsum" id="hsum"></div>
+  <div class="hact">
+    <button id="bUndo" title="Desfazer (Ctrl+Z)">↶ Desfazer</button>
+    <button id="bNew">Novo</button>
+    <button id="bSample">Exemplo</button>
+    <button id="bData">Salvar / abrir</button>
+  </div>
+</header>
+
+<main>
+  <section class="view on" id="v-plan">
+    <div class="tools" id="tools">
+      <button data-tool="select" title="Selecionar (V)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 3l14 8-6 2-3 7z"/></svg><kbd>V</kbd></button>
+      <button data-tool="wall" title="Parede estrutural (W)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="9" width="18" height="6" fill="currentColor" fill-opacity=".35"/><path d="M9 9v6M15 9v6"/></svg><kbd>W</kbd></button>
+      <button data-tool="ved" title="Parede de vedação (Q)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2"><rect x="3" y="9" width="18" height="6"/></svg><kbd>Q</kbd></button>
+      <button data-tool="porta" title="Porta (D)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h16M6 20V6M6 6a14 14 0 0 1 14 14"/></svg><kbd>D</kbd></button>
+      <button data-tool="janela" title="Janela (J)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="8" width="18" height="8"/><path d="M3 12h18"/></svg><kbd>J</kbd></button>
+      <div class="sep"></div>
+      <button data-tool="laje" title="Laje (L)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16"/><path d="M3 4l18 16M21 4L3 20" stroke-width="1" stroke-dasharray="2 2"/></svg><kbd>L</kbd></button>
+      <button data-tool="viga" title="Viga aérea (B)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 9h20M2 15h20" stroke-dasharray="4 2"/><rect x="2" y="7" width="3" height="10" fill="currentColor"/><rect x="19" y="7" width="3" height="10" fill="currentColor"/></svg><kbd>B</kbd></button>
+      <button data-tool="escada" title="Escada (E)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 20h4v-4h4v-4h4V8h4V4h2"/></svg><kbd>E</kbd></button>
+      <button data-tool="graute" title="Ponto de graute (G)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="8" width="18" height="8"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/></svg><kbd>G</kbd></button>
+      <button data-tool="pilar" title="Pilar de concreto / genérico (P)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="9" width="20" height="6" stroke-dasharray="3 2"/><rect x="8" y="6" width="8" height="12" fill="currentColor" fill-opacity=".85"/></svg><kbd>P</kbd></button>
+      <button class="ft" data-tool="fbloco" title="Bloco sobre estacas (K)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" fill="currentColor" fill-opacity=".2"/><circle cx="12" cy="12" r="4"/><path d="M8 12h8M12 8v8" stroke-width="1"/></svg><kbd>K</kbd></button>
+      <button class="ft" data-tool="fsapata" title="Sapata isolada (S)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18"/><rect x="9" y="9" width="6" height="6" fill="currentColor"/></svg><kbd>S</kbd></button>
+      <button class="ft" data-tool="fbald" title="Viga baldrame (B)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="9" width="20" height="6" fill="currentColor" fill-opacity=".45"/></svg><kbd>B</kbd></button>
+      <button class="ft" data-tool="fradier" title="Radier (R)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" fill="currentColor" fill-opacity=".2"/><rect x="3" y="5" width="18" height="14" stroke-width="3" stroke-opacity=".5"/></svg><kbd>R</kbd></button>
+      <div class="sep"></div>
+      <button id="bFit" title="Enquadrar (F)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+      <button id="bDel" title="Excluir seleção (Delete)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg></button>
+    </div>
+    <div class="canvas" id="canvas">
+      <svg id="plan"></svg>
+      <div class="overlay">
+        <div class="seg"><select id="floorSel" title="Pavimento ativo"></select></div>
+        <div class="seg"><select id="planMode" title="O que mostrar na planta"></select></div>
+        <div class="legend" id="planLegend"></div>
+      </div>
+      <div class="status"><span class="xy" id="xy">x — · y —</span><span id="hint"></span></div>
+    </div>
+    <aside class="side" id="side"></aside>
+  </section>
+
+  <section class="view" id="v-elev">
+    <div class="bar">
+      <label>Pavimento <select id="elevFloor"></select></label>
+      <label>Parede <select id="elevSel"></select></label>
+      <label><input type="checkbox" id="elevLbl" checked> medidas nos blocos</label>
+      <div class="legend" id="elevLegend"></div>
+    </div>
+    <div class="cards" id="elevCards"></div>
+  </section>
+
+  <section class="view" id="v-3d">
+    <div class="bar">
+      <label>Mostrar <select id="flr3"><option value="all">prédio inteiro</option><option value="act">só o pavimento ativo</option></select></label>
+      <label>Fiadas visíveis <input type="range" id="k3" min="1" max="14" value="14" style="width:160px"> <b id="k3v" style="font-family:var(--mono);color:var(--ink);min-width:44px"></b></label>
+      <label>Cores <select id="col3"><option value="tipo">por tipo de bloco</option><option value="concreto">concreto</option></select></label>
+      <label><input type="checkbox" id="esq3" checked> esquadrias</label>
+      <label><input type="checkbox" id="laj3" checked> lajes</label>
+      <label><input type="checkbox" id="gr3"> graute e armadura (blocos translúcidos)</label>
+      <button class="btn" id="iso3">Vista isométrica</button>
+      <button class="btn" id="top3">Vista superior</button>
+      <div class="legend" id="leg3"></div>
+    </div>
+    <div class="c3" id="c3">
+      <div class="info3" id="info3"></div>
+      <div class="hint3">Arraste para girar · botão direito ou Shift + arrastar para mover · roda para zoom · clique num bloco para identificá-lo</div>
+    </div>
+  </section>
+
+  <section class="view" id="v-calc"><div class="wrap" id="calc" style="max-width:1400px"></div></section>
+  <section class="view" id="v-conc"><div class="wrap" id="conc" style="max-width:1400px"></div></section>
+  <section class="view" id="v-fund"><div class="wrap" id="fund" style="max-width:1400px"></div></section>
+  <section class="view" id="v-quant"><div class="wrap" id="quant"></div></section>
+  <section class="view" id="v-cfg"><div class="wrap" id="cfg"></div></section>
+</main>
+
+<div class="modal" id="modal">
+  <div class="mbox">
+    <h3>Salvar / abrir projeto</h3>
+    <div class="note">O projeto fica salvo neste navegador automaticamente. Para guardar em arquivo, copie o texto abaixo e salve como <code>.json</code>. Para abrir, cole o conteúdo de um projeto ou escolha um arquivo.</div>
+    <textarea id="mText" spellcheck="false"></textarea>
+    <div class="btns">
+      <button class="btn" id="mCopy">Copiar</button>
+      <label class="btn">Abrir arquivo… <input type="file" id="mFile" accept=".json,application/json" hidden></label>
+      <span class="spacer"></span>
+      <button class="btn" id="mClose">Fechar</button>
+      <button class="btn pri" id="mApply">Carregar este texto</button>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+

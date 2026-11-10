@@ -1,0 +1,575 @@
+{
+ "config": {
+  "system": "bloco",
+  "family": "blb39",
+  "joint": 1,
+  "t": 14,
+  "bh": 19,
+  "wallH": 280,
+  "grid": 20,
+  "respaldoL": true,
+  "cintasCorridas": false,
+  "pilMax": 0,
+  "grampoEsp": 0,
+  "cola": 0,
+  "canalCada": 0,
+  "respaldo": true,
+  "apoio": 30,
+  "flip": false,
+  "folgaVed": 1,
+  "apoioViga": 20,
+  "coximL": 45,
+  "coximF": 1,
+  "autoGraute": true,
+  "barra": "1Ø10",
+  "espelho": 17.5,
+  "blocks": [
+   {
+    "name": "14×39",
+    "L": 39,
+    "kind": "inteiro",
+    "can": true,
+    "active": true
+   },
+   {
+    "name": "14×19",
+    "L": 19,
+    "kind": "meio",
+    "can": true,
+    "j": true,
+    "active": true
+   },
+   {
+    "name": "14×54",
+    "L": 54,
+    "kind": "especial",
+    "uso": "T",
+    "active": true
+   },
+   {
+    "name": "14×34",
+    "L": 34,
+    "kind": "especial",
+    "uso": "L",
+    "can": true,
+    "soCan": true,
+    "active": true
+   },
+   {
+    "name": "14×9 (compensador)",
+    "L": 9,
+    "kind": "compensador",
+    "active": true
+   }
+  ],
+  "lines": {
+   "9": [
+    {
+     "name": "9×39",
+     "L": 39,
+     "kind": "inteiro",
+     "can": true,
+     "active": true
+    },
+    {
+     "name": "9×19",
+     "L": 19,
+     "kind": "meio",
+     "active": true
+    },
+    {
+     "name": "9×29",
+     "L": 29,
+     "kind": "especial",
+     "active": true
+    },
+    {
+     "name": "9×9 (compensador)",
+     "L": 9,
+     "kind": "compensador",
+     "active": true
+    }
+   ],
+   "19": [
+    {
+     "name": "19×39",
+     "L": 39,
+     "kind": "inteiro",
+     "can": true,
+     "active": true
+    },
+    {
+     "name": "19×19",
+     "L": 19,
+     "kind": "meio",
+     "can": true,
+     "active": true
+    }
+   ],
+   "11.5": [
+    {
+     "name": "11,5×39",
+     "L": 39,
+     "kind": "inteiro",
+     "active": true
+    },
+    {
+     "name": "11,5×19",
+     "L": 19,
+     "kind": "meio",
+     "j": true,
+     "active": true
+    },
+    {
+     "name": "11,5×31,5",
+     "L": 31.5,
+     "kind": "especial",
+     "active": true
+    }
+   ]
+  },
+  "alt9": [
+   {
+    "name": "14×39×9",
+    "L": 39
+   },
+   {
+    "name": "14×34×9",
+    "L": 34
+   }
+  ]
+ },
+ "floors": [
+  {
+   "id": "T",
+   "name": "Térreo",
+   "repeat": 1,
+   "walls": [
+    {
+     "kind": "estrutural",
+     "t": null,
+     "h": null,
+     "id": "w15",
+     "name": "P1",
+     "x1": 0,
+     "y1": 0,
+     "x2": 595,
+     "y2": 0
+    },
+    {
+     "kind": "estrutural",
+     "t": null,
+     "h": null,
+     "id": "w16",
+     "name": "P2",
+     "x1": 595,
+     "y1": 0,
+     "x2": 595,
+     "y2": 455
+    },
+    {
+     "kind": "estrutural",
+     "t": null,
+     "h": null,
+     "id": "w17",
+     "name": "P3",
+     "x1": 0,
+     "y1": 455,
+     "x2": 595,
+     "y2": 455
+    },
+    {
+     "kind": "estrutural",
+     "t": null,
+     "h": null,
+     "id": "w18",
+     "name": "P4",
+     "x1": 0,
+     "y1": 0,
+     "x2": 0,
+     "y2": 455
+    },
+    {
+     "kind": "estrutural",
+     "t": null,
+     "h": null,
+     "id": "w19",
+     "name": "P5",
+     "x1": 295,
+     "y1": 0,
+     "x2": 295,
+     "y2": 455
+    },
+    {
+     "kind": "estrutural",
+     "t": null,
+     "h": null,
+     "id": "w20",
+     "name": "P6",
+     "x1": 295,
+     "y1": 255,
+     "x2": 595,
+     "y2": 255
+    }
+   ],
+   "openings": [
+    {
+     "id": "o21",
+     "wallId": "w15",
+     "type": "janela",
+     "pos": 87,
+     "w": 121,
+     "sill": 100,
+     "h": 120
+    },
+    {
+     "id": "o22",
+     "wallId": "w17",
+     "type": "porta",
+     "pos": 107,
+     "w": 81,
+     "sill": 0,
+     "h": 220
+    }
+   ],
+   "slabs": [
+    {
+     "tipo": "macica",
+     "g": 3,
+     "q": 2,
+     "uso": "res",
+     "dir": "bi",
+     "pp": null,
+     "id": "TL",
+     "name": "L1",
+     "x1": 0,
+     "y1": 0,
+     "x2": 595,
+     "y2": 455,
+     "esp": 12,
+     "level": 280
+    }
+   ],
+   "beams": [],
+   "stairs": [],
+   "grout": [],
+   "pillars": [],
+   "niveis": []
+  },
+  {
+   "id": "Tp",
+   "name": "Tipo",
+   "repeat": 2,
+   "walls": [
+    {
+     "kind": "estrutural",
+     "t": null,
+     "h": null,
+     "id": "w23",
+     "name": "P1",
+     "x1": 0,
+     "y1": 0,
+     "x2": 595,
+     "y2": 0
+    },
+    {
+     "kind": "estrutural",
+     "t": null,
+     "h": null,
+     "id": "w24",
+     "name": "P2",
+     "x1": 595,
+     "y1": 0,
+     "x2": 595,
+     "y2": 455
+    },
+    {
+     "kind": "estrutural",
+     "t": null,
+     "h": null,
+     "id": "w25",
+     "name": "P3",
+     "x1": 0,
+     "y1": 455,
+     "x2": 595,
+     "y2": 455
+    },
+    {
+     "kind": "estrutural",
+     "t": null,
+     "h": null,
+     "id": "w26",
+     "name": "P4",
+     "x1": 0,
+     "y1": 0,
+     "x2": 0,
+     "y2": 455
+    },
+    {
+     "kind": "estrutural",
+     "t": null,
+     "h": null,
+     "id": "w27",
+     "name": "P5",
+     "x1": 295,
+     "y1": 0,
+     "x2": 295,
+     "y2": 455
+    },
+    {
+     "kind": "estrutural",
+     "t": null,
+     "h": null,
+     "id": "w28",
+     "name": "P6",
+     "x1": 295,
+     "y1": 255,
+     "x2": 595,
+     "y2": 255
+    }
+   ],
+   "openings": [
+    {
+     "id": "o29",
+     "wallId": "w23",
+     "type": "janela",
+     "pos": 87,
+     "w": 121,
+     "sill": 100,
+     "h": 120
+    },
+    {
+     "id": "o30",
+     "wallId": "w25",
+     "type": "porta",
+     "pos": 107,
+     "w": 81,
+     "sill": 0,
+     "h": 220
+    }
+   ],
+   "slabs": [
+    {
+     "tipo": "macica",
+     "g": 3,
+     "q": 2,
+     "uso": "res",
+     "dir": "bi",
+     "pp": null,
+     "id": "TpL",
+     "name": "L1",
+     "x1": 0,
+     "y1": 0,
+     "x2": 595,
+     "y2": 455,
+     "esp": 12,
+     "level": 280
+    }
+   ],
+   "beams": [],
+   "stairs": [],
+   "grout": [],
+   "pillars": [],
+   "niveis": []
+  }
+ ],
+ "active": "T",
+ "walls": [
+  {
+   "kind": "estrutural",
+   "t": null,
+   "h": null,
+   "id": "w15",
+   "name": "P1",
+   "x1": 0,
+   "y1": 0,
+   "x2": 595,
+   "y2": 0
+  },
+  {
+   "kind": "estrutural",
+   "t": null,
+   "h": null,
+   "id": "w16",
+   "name": "P2",
+   "x1": 595,
+   "y1": 0,
+   "x2": 595,
+   "y2": 455
+  },
+  {
+   "kind": "estrutural",
+   "t": null,
+   "h": null,
+   "id": "w17",
+   "name": "P3",
+   "x1": 0,
+   "y1": 455,
+   "x2": 595,
+   "y2": 455
+  },
+  {
+   "kind": "estrutural",
+   "t": null,
+   "h": null,
+   "id": "w18",
+   "name": "P4",
+   "x1": 0,
+   "y1": 0,
+   "x2": 0,
+   "y2": 455
+  },
+  {
+   "kind": "estrutural",
+   "t": null,
+   "h": null,
+   "id": "w19",
+   "name": "P5",
+   "x1": 295,
+   "y1": 0,
+   "x2": 295,
+   "y2": 455
+  },
+  {
+   "kind": "estrutural",
+   "t": null,
+   "h": null,
+   "id": "w20",
+   "name": "P6",
+   "x1": 295,
+   "y1": 255,
+   "x2": 595,
+   "y2": 255
+  }
+ ],
+ "openings": [
+  {
+   "id": "o21",
+   "wallId": "w15",
+   "type": "janela",
+   "pos": 87,
+   "w": 121,
+   "sill": 100,
+   "h": 120
+  },
+  {
+   "id": "o22",
+   "wallId": "w17",
+   "type": "porta",
+   "pos": 107,
+   "w": 81,
+   "sill": 0,
+   "h": 220
+  }
+ ],
+ "slabs": [
+  {
+   "tipo": "macica",
+   "g": 3,
+   "q": 2,
+   "uso": "res",
+   "dir": "bi",
+   "pp": null,
+   "id": "TL",
+   "name": "L1",
+   "x1": 0,
+   "y1": 0,
+   "x2": 595,
+   "y2": 455,
+   "esp": 12,
+   "level": 280
+  }
+ ],
+ "beams": [],
+ "stairs": [],
+ "grout": [],
+ "pillars": [],
+ "niveis": [],
+ "calc": {
+  "gRev": 1,
+  "qUso": 1.5,
+  "pPar": 2.4,
+  "grupos": true,
+  "vento": true,
+  "V0": 35,
+  "S1": 1,
+  "S3": 1,
+  "cat": "IV",
+  "classe": "A",
+  "Ca": 1.3,
+  "cp": 1,
+  "arco": false,
+  "contraMode": "minima",
+  "armPref": "barras",
+  "cob": 4,
+  "arg": "auto",
+  "argLateral": false,
+  "aliq": 0.5,
+  "grautComp": true,
+  "matLv": {},
+  "gConc": 25,
+  "gGraute": 22,
+  "fpkEco": 1.5,
+  "fbkMin": 4,
+  "qEscada": 2.5,
+  "vergaMax": 2,
+  "desaprumo": true
+ },
+ "conc": {
+  "fck": 25,
+  "fyk": 500,
+  "caa": "II",
+  "grupo": "res",
+  "cLaje": 2.5,
+  "cViga": 3,
+  "alphaF": 1.32,
+  "contMacica": true
+ },
+ "fund": {
+  "tipo": "estaca",
+  "fck": 25,
+  "cob": 4.5,
+  "bB": 15,
+  "hB": 30,
+  "spt": "",
+  "solo": "argila",
+  "estTipo": "escavada",
+  "estD": 25,
+  "estL": 6,
+  "estPadm": null,
+  "estSmax": 300,
+  "sapModo": "isolada",
+  "sigma": 150,
+  "sapHmin": 25,
+  "sapSmax": 300,
+  "radH": 12,
+  "radBb": 25,
+  "radHb": 30,
+  "radBal": 10,
+  "els": {
+   "blocos": [],
+   "sapatas": [],
+   "baldrames": [],
+   "radiers": []
+  },
+  "estacas": [
+   {
+    "id": "est1",
+    "nome": "E1",
+    "tipo": "escavada",
+    "D": 25,
+    "L": 6,
+    "Padm": null
+   }
+  ],
+  "estDef": "est1",
+  "Es": null,
+  "nu": 0.3,
+  "kv": null,
+  "wlim": 25,
+  "blim": 500
+ },
+ "meta": {
+  "descricao": "Térreo + tipo ×2 (3 pavimentos), BLB linha 14 família 39, laje maciça 12 cm"
+ }
+}

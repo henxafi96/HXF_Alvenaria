@@ -1,0 +1,443 @@
+{
+ "config": {
+  "system": "bloco",
+  "family": "29",
+  "joint": 1,
+  "t": 14,
+  "bh": 19,
+  "wallH": 280,
+  "grid": 15,
+  "respaldoL": true,
+  "cintasCorridas": false,
+  "pilMax": 0,
+  "grampoEsp": 0,
+  "cola": 0,
+  "canalCada": 0,
+  "respaldo": true,
+  "apoio": 30,
+  "flip": false,
+  "folgaVed": 1,
+  "apoioViga": 20,
+  "coximL": 45,
+  "coximF": 1,
+  "autoGraute": true,
+  "barra": "1Ø10",
+  "espelho": 17.5,
+  "blocks": [
+   {
+    "name": "14×29",
+    "L": 29,
+    "kind": "inteiro",
+    "active": true
+   },
+   {
+    "name": "14×14",
+    "L": 14,
+    "kind": "meio",
+    "active": true
+   },
+   {
+    "name": "14×44",
+    "L": 44,
+    "kind": "especial",
+    "uso": "T",
+    "active": true
+   },
+   {
+    "name": "14×4 (pastilha)",
+    "L": 4,
+    "kind": "compensador",
+    "active": true
+   },
+   {
+    "name": "14×9 (compensador)",
+    "L": 9,
+    "kind": "compensador",
+    "active": true
+   }
+  ],
+  "lines": null,
+  "alt9": null
+ },
+ "floors": [
+  {
+   "id": "F1",
+   "name": "Térreo",
+   "repeat": 1,
+   "walls": [
+    {
+     "kind": "estrutural",
+     "t": null,
+     "h": null,
+     "id": "w31",
+     "name": "P1",
+     "x1": 0,
+     "y1": 0,
+     "x2": 600,
+     "y2": 0
+    },
+    {
+     "kind": "estrutural",
+     "t": null,
+     "h": null,
+     "id": "w32",
+     "name": "P2",
+     "x1": 600,
+     "y1": 0,
+     "x2": 600,
+     "y2": 450
+    },
+    {
+     "kind": "estrutural",
+     "t": null,
+     "h": null,
+     "id": "w33",
+     "name": "P3",
+     "x1": 0,
+     "y1": 450,
+     "x2": 600,
+     "y2": 450
+    },
+    {
+     "kind": "estrutural",
+     "t": null,
+     "h": null,
+     "id": "w34",
+     "name": "P4",
+     "x1": 0,
+     "y1": 0,
+     "x2": 0,
+     "y2": 450
+    },
+    {
+     "kind": "estrutural",
+     "t": null,
+     "h": null,
+     "id": "w35",
+     "name": "P5",
+     "x1": 360,
+     "y1": 0,
+     "x2": 360,
+     "y2": 450
+    }
+   ],
+   "openings": [],
+   "niveis": [
+    {
+     "id": "n1",
+     "name": "Patamar",
+     "z": 140
+    }
+   ],
+   "slabs": [
+    {
+     "tipo": "macica",
+     "g": null,
+     "q": null,
+     "uso": "res",
+     "dir": "bi",
+     "pp": null,
+     "id": "L1",
+     "name": "L1",
+     "x1": 0,
+     "y1": 0,
+     "x2": 360,
+     "y2": 450,
+     "esp": 10,
+     "level": 280
+    },
+    {
+     "tipo": "macica",
+     "g": null,
+     "q": null,
+     "uso": "corr",
+     "dir": "bi",
+     "pp": null,
+     "id": "LP",
+     "name": "LP1",
+     "x1": 360,
+     "y1": 330,
+     "x2": 600,
+     "y2": 450,
+     "esp": 10,
+     "level": 140,
+     "nv": "n1"
+    }
+   ],
+   "beams": [
+    {
+     "cargas": [],
+     "id": "VP",
+     "name": "VP1",
+     "x1": 360,
+     "y1": 330,
+     "x2": 600,
+     "y2": 330,
+     "b": 14,
+     "h": 40,
+     "top": 140,
+     "nv": "n1"
+    }
+   ],
+   "stairs": [
+    {
+     "id": "E1",
+     "name": "E1",
+     "x1": 480,
+     "y1": 60,
+     "x2": 600,
+     "y2": 330,
+     "dir": "+y",
+     "base": 0,
+     "top": 150,
+     "esp": 12
+    },
+    {
+     "id": "E2",
+     "name": "E2",
+     "x1": 360,
+     "y1": 330,
+     "x2": 480,
+     "y2": 450,
+     "dir": "-x",
+     "base": 150,
+     "top": 290,
+     "esp": 12
+    }
+   ],
+   "grout": [],
+   "pillars": []
+  }
+ ],
+ "active": "F1",
+ "walls": [
+  {
+   "kind": "estrutural",
+   "t": null,
+   "h": null,
+   "id": "w31",
+   "name": "P1",
+   "x1": 0,
+   "y1": 0,
+   "x2": 600,
+   "y2": 0
+  },
+  {
+   "kind": "estrutural",
+   "t": null,
+   "h": null,
+   "id": "w32",
+   "name": "P2",
+   "x1": 600,
+   "y1": 0,
+   "x2": 600,
+   "y2": 450
+  },
+  {
+   "kind": "estrutural",
+   "t": null,
+   "h": null,
+   "id": "w33",
+   "name": "P3",
+   "x1": 0,
+   "y1": 450,
+   "x2": 600,
+   "y2": 450
+  },
+  {
+   "kind": "estrutural",
+   "t": null,
+   "h": null,
+   "id": "w34",
+   "name": "P4",
+   "x1": 0,
+   "y1": 0,
+   "x2": 0,
+   "y2": 450
+  },
+  {
+   "kind": "estrutural",
+   "t": null,
+   "h": null,
+   "id": "w35",
+   "name": "P5",
+   "x1": 360,
+   "y1": 0,
+   "x2": 360,
+   "y2": 450
+  }
+ ],
+ "openings": [],
+ "slabs": [
+  {
+   "tipo": "macica",
+   "g": null,
+   "q": null,
+   "uso": "res",
+   "dir": "bi",
+   "pp": null,
+   "id": "L1",
+   "name": "L1",
+   "x1": 0,
+   "y1": 0,
+   "x2": 360,
+   "y2": 450,
+   "esp": 10,
+   "level": 280
+  },
+  {
+   "tipo": "macica",
+   "g": null,
+   "q": null,
+   "uso": "corr",
+   "dir": "bi",
+   "pp": null,
+   "id": "LP",
+   "name": "LP1",
+   "x1": 360,
+   "y1": 330,
+   "x2": 600,
+   "y2": 450,
+   "esp": 10,
+   "level": 140,
+   "nv": "n1"
+  }
+ ],
+ "beams": [
+  {
+   "cargas": [],
+   "id": "VP",
+   "name": "VP1",
+   "x1": 360,
+   "y1": 330,
+   "x2": 600,
+   "y2": 330,
+   "b": 14,
+   "h": 40,
+   "top": 140,
+   "nv": "n1"
+  }
+ ],
+ "stairs": [
+  {
+   "id": "E1",
+   "name": "E1",
+   "x1": 480,
+   "y1": 60,
+   "x2": 600,
+   "y2": 330,
+   "dir": "+y",
+   "base": 0,
+   "top": 150,
+   "esp": 12
+  },
+  {
+   "id": "E2",
+   "name": "E2",
+   "x1": 360,
+   "y1": 330,
+   "x2": 480,
+   "y2": 450,
+   "dir": "-x",
+   "base": 150,
+   "top": 290,
+   "esp": 12
+  }
+ ],
+ "grout": [],
+ "pillars": [],
+ "niveis": [
+  {
+   "id": "n1",
+   "name": "Patamar",
+   "z": 140
+  }
+ ],
+ "calc": {
+  "gRev": 1,
+  "qUso": 1.5,
+  "pPar": 2.4,
+  "grupos": true,
+  "vento": true,
+  "V0": 35,
+  "S1": 1,
+  "S3": 1,
+  "cat": "IV",
+  "classe": "A",
+  "Ca": 1.3,
+  "cp": 1,
+  "arco": false,
+  "contraMode": "minima",
+  "armPref": "barras",
+  "cob": 4,
+  "arg": "auto",
+  "argLateral": false,
+  "aliq": 0.5,
+  "grautComp": true,
+  "matLv": {},
+  "gConc": 25,
+  "gGraute": 22,
+  "fpkEco": 1.5,
+  "fbkMin": 4,
+  "qEscada": 2.5,
+  "vergaMax": 2,
+  "desaprumo": true
+ },
+ "conc": {
+  "fck": 25,
+  "fyk": 500,
+  "caa": "II",
+  "grupo": "res",
+  "cLaje": 2.5,
+  "cViga": 3,
+  "alphaF": 1.32,
+  "contMacica": true
+ },
+ "fund": {
+  "tipo": "estaca",
+  "fck": 25,
+  "cob": 4.5,
+  "bB": 15,
+  "hB": 30,
+  "spt": "",
+  "solo": "argila",
+  "estTipo": "escavada",
+  "estD": 25,
+  "estL": 6,
+  "estPadm": null,
+  "estSmax": 300,
+  "sapModo": "isolada",
+  "sigma": 150,
+  "sapHmin": 25,
+  "sapSmax": 300,
+  "radH": 12,
+  "radBb": 25,
+  "radHb": 30,
+  "radBal": 10,
+  "els": {
+   "blocos": [],
+   "sapatas": [],
+   "baldrames": [],
+   "radiers": []
+  },
+  "estacas": [
+   {
+    "id": "est1",
+    "nome": "E1",
+    "tipo": "escavada",
+    "D": 25,
+    "L": 6,
+    "Padm": null
+   }
+  ],
+  "estDef": "est1",
+  "Es": null,
+  "nu": 0.3,
+  "kv": null,
+  "wlim": 25,
+  "blim": 500
+ },
+ "meta": {
+  "descricao": "Escada em dois lances com patamar em nível intermediário (+140) e viga VP1 do nível"
+ }
+}

@@ -1,0 +1,5 @@
+node_modules/
+prototipo/dist/
+coverage/
+*.log
+.DS_Store

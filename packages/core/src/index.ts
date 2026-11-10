@@ -1,0 +1,13 @@
+/**
+ * @hxf/core — motor de cálculo do HXF Alvenaria.
+ * Migração do protótipo em andamento (etapa 1): os módulos exportados aqui já têm testes próprios.
+ */
+export * from './unidades';
+export * from './versao';
+export type * from './tipos';
+export * from './validacao';
+export * from './norma/nbr6118';
+export * from './concreto/flexao';
+export * from './concreto/detalhamento';
+export * from './alvenaria/materiais';
+export * from './alvenaria/compressao';

@@ -1,0 +1,128 @@
+{
+  "paginacao": {
+    "Térreo": {
+      "paredes": 6,
+      "fiadas": 14,
+      "pecas": {
+        "14×19": 79,
+        "14×39": 600,
+        "14×54": 162,
+        "14×9 (compensador)": 2,
+        "J 14×19": 92,
+        "J 14×34": 1,
+        "J 14×54": 3,
+        "J 14×9 (compensador)": 3,
+        "U 14×19": 2,
+        "U 14×34": 6,
+        "U 14×39": 28
+      },
+      "juntasAPrumo": 0,
+      "grauteL": 381.84,
+      "avisos": 4
+    },
+    "Tipo": {
+      "paredes": 6,
+      "fiadas": 14,
+      "pecas": {
+        "14×19": 79,
+        "14×39": 600,
+        "14×54": 162,
+        "14×9 (compensador)": 2,
+        "J 14×19": 92,
+        "J 14×34": 1,
+        "J 14×54": 3,
+        "J 14×9 (compensador)": 3,
+        "U 14×19": 2,
+        "U 14×34": 6,
+        "U 14×39": 28
+      },
+      "juntasAPrumo": 0,
+      "grauteL": 381.84,
+      "avisos": 4
+    }
+  },
+  "alvenaria": {
+    "niveis": [
+      {
+        "nivel": "Térreo",
+        "fbk": 4,
+        "governa": "P3·2",
+        "grauteTrechos": 0,
+        "sigmaMax": 0.47,
+        "naoAtende": []
+      },
+      {
+        "nivel": "Tipo (1/2)",
+        "fbk": 4,
+        "governa": "P1·1",
+        "grauteTrechos": 0,
+        "sigmaMax": 0.31,
+        "naoAtende": []
+      },
+      {
+        "nivel": "Tipo (2/2)",
+        "fbk": 4,
+        "governa": "P1·1",
+        "grauteTrechos": 0,
+        "sigmaMax": 0.15,
+        "naoAtende": []
+      }
+    ],
+    "cargaBase_kN": 1236.94,
+    "vergas": [
+      "J 121×120 · P1 x=87: 2 fiada(s), M_d 4.58, ok",
+      "P 81×220 · P3 x=107: 2 fiada(s), M_d 2.55, ok",
+      "J 121×120 · P1 x=87: 2 fiada(s), M_d 4.58, ok",
+      "P 81×220 · P3 x=107: 2 fiada(s), M_d 2.55, ok"
+    ],
+    "avisos": []
+  },
+  "concreto": {
+    "lajes": [
+      "L1a macica 295x455: x Ø5 c/11 / Ø6,3 c/10; y Ø5 c/16 ok",
+      "L1b macica 300x255: x Ø5 c/16 / Ø5 c/10; y Ø5 c/16 / Ø5 c/10 ok",
+      "L1c macica 300x200: x Ø5 c/16 / Ø5 c/10; y Ø5 c/16 / Ø5 c/10 ok",
+      "L1a macica 295x455: x Ø5 c/11 / Ø6,3 c/10; y Ø5 c/16 ok",
+      "L1b macica 300x255: x Ø5 c/16 / Ø5 c/10; y Ø5 c/16 / Ø5 c/10 ok",
+      "L1c macica 300x200: x Ø5 c/16 / Ø5 c/10; y Ø5 c/16 / Ø5 c/10 ok"
+    ],
+    "vigas": [],
+    "escadas": [],
+    "acoKg": 209.01
+  },
+  "fundacao": {
+    "tipo": "sapata",
+    "cargaParedes_kN": 1198.85,
+    "semFundacao": 0,
+    "blocos": [],
+    "sapatas": [
+      "S1: 54.53 kN, B 65",
+      "S2: 52.2 kN, B 65",
+      "S3: 85.29 kN, B 80",
+      "S4: 64.53 kN, B 70",
+      "S5: 118.11 kN, B 95",
+      "S6: 56.12 kN, B 65",
+      "S7: 99.58 kN, B 85",
+      "S8: 118.11 kN, B 95",
+      "S9: 28.52 kN, B 60",
+      "S10: 79.47 kN, B 75",
+      "S11: 53.54 kN, B 65",
+      "S12: 43.49 kN, B 60",
+      "S13: 79.07 kN, B 75",
+      "S14: 79.43 kN, B 75",
+      "S15: 79.43 kN, B 75",
+      "S16: 53.54 kN, B 65",
+      "S17: 86.01 kN, B 80"
+    ],
+    "baldrames": [
+      "VB1: 3Ø8 / 4Ø8 ok",
+      "VB2: 3Ø10 / 4Ø10 ok",
+      "VB3: 3Ø8 / 4Ø8 ok",
+      "VB4: 3Ø8 / 4Ø8 ok",
+      "VB5: 3Ø10 / 4Ø10 ok",
+      "VB6: 2Ø8 / 4Ø8 ok"
+    ],
+    "radiers": [],
+    "acoKg": 173.54
+  }
+}

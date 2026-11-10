@@ -1,0 +1,89 @@
+{
+  "paginacao": {
+    "Térreo": {
+      "paredes": 7,
+      "fiadas": 14,
+      "pecas": {
+        "14×14": 144,
+        "14×29": 823,
+        "14×44": 90,
+        "J 14×14": 2,
+        "J 14×29": 57,
+        "J 14×44": 7,
+        "U 14×14": 8,
+        "U 14×29": 92,
+        "U 14×44": 4
+      },
+      "juntasAPrumo": 0,
+      "grauteL": 575.93,
+      "avisos": 0
+    }
+  },
+  "alvenaria": {
+    "niveis": [
+      {
+        "nivel": "Térreo",
+        "fbk": 4,
+        "governa": "P3·2",
+        "grauteTrechos": 0,
+        "sigmaMax": 0.16,
+        "naoAtende": []
+      }
+    ],
+    "cargaBase_kN": 314.38,
+    "vergas": [
+      "J 121×120 · P1 x=97: 2 fiada(s), M_d 3.22, ok",
+      "J 106×120 · P1 x=412: 2 fiada(s), M_d 2.55, ok",
+      "J 91×120 · P2 x=82: 1 fiada(s), M_d 1.4, ok",
+      "P 91×220 · P3 x=97: 1 fiada(s), M_d 0.9, ok",
+      "J 121×120 · P3 x=397: 2 fiada(s), M_d 2.84, ok",
+      "J 121×120 · P4 x=142: 2 fiada(s), M_d 3.55, ok",
+      "P 91×220 · P5 x=52: 2 fiada(s), M_d 2.74, ok",
+      "P 76×220 · P6 x=157: 2 fiada(s), M_d 2.1, ok"
+    ],
+    "avisos": []
+  },
+  "concreto": {
+    "lajes": [
+      "L1a macica 300x360: x Ø5 c/19 / Ø5 c/10; y Ø5 c/19 / Ø5 c/13 ok",
+      "L1b macica 300x90: x Ø5 c/20; y Ø5 c/13 / Ø5 c/13 ok",
+      "L1c macica 300x240: x Ø5 c/19 / Ø5 c/13; y Ø5 c/19 / Ø5 c/13 ok",
+      "L1d macica 300x210: x Ø5 c/19 / Ø5 c/13; y Ø5 c/19 / Ø5 c/13 ok"
+    ],
+    "vigas": [
+      "V1: M_d 12.73 kN·m, 2Ø8, Ø5 c/21 ok"
+    ],
+    "escadas": [],
+    "acoKg": 62.68
+  },
+  "fundacao": {
+    "tipo": "estaca",
+    "cargaParedes_kN": 316.27,
+    "semFundacao": 0,
+    "blocos": [
+      "B1: 24.77 kN, 1 estaca(s) ok",
+      "B2: 21.34 kN, 1 estaca(s) ok",
+      "B3: 47.69 kN, 1 estaca(s) ok",
+      "B4: 20.52 kN, 1 estaca(s) ok",
+      "B5: 39.16 kN, 1 estaca(s) ok",
+      "B6: 28.42 kN, 1 estaca(s) ok",
+      "B7: 52.78 kN, 1 estaca(s) ok",
+      "B8: 11.52 kN, 1 estaca(s) ok",
+      "B9: 40.3 kN, 1 estaca(s) ok",
+      "B10: 36.08 kN, 1 estaca(s) ok",
+      "B11: 28.11 kN, 1 estaca(s) ok"
+    ],
+    "sapatas": [],
+    "baldrames": [
+      "VB1: 2Ø8 / 3Ø8 ok",
+      "VB2: 2Ø8 / 2Ø8 ok",
+      "VB3: 2Ø8 / 3Ø8 ok",
+      "VB4: 2Ø8 / 3Ø8 ok",
+      "VB5: 2Ø8 / 3Ø8 ok",
+      "VB6: 2Ø8 / 2Ø8 ok",
+      "VB7: 2Ø8 / 2Ø8 ok"
+    ],
+    "radiers": [],
+    "acoKg": 177.2
+  }
+}
