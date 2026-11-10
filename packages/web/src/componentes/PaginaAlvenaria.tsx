@@ -17,6 +17,7 @@ export function PaginaAlvenaria({A, S, trocar, irPara, aoParede}: PropsPagina) {
   const Q = quantitativoAlvenaria(S, A.pag);
   const levels: any[] = (R?.levels ?? []).filter(Boolean);
   const [nivel, setNivel] = useState<number>(() => levels[0]?.i ?? 0);
+  const [confirmar, setConfirmar] = useState(false);
   if (!R) return (
     <div className="resultado">
       <Conclusao tom="info" titulo="Dimensionamento da alvenaria indisponível" texto={A.calculoBloqueado ?? 'Lance paredes estruturais e lajes para dimensionar.'} />
@@ -80,7 +81,25 @@ export function PaginaAlvenaria({A, S, trocar, irPara, aoParede}: PropsPagina) {
 
   return (
     <div className="resultado">
-      <Conclusao tom={tom} titulo={titulo} texto={texto} acao={vergasAj.length ? <button type="button" className="bt-principal" onClick={aplicarVergas}>Aplicar sugestões de vergas</button> : undefined} />
+      <Conclusao tom={tom} titulo={titulo} texto={texto} acao={vergasAj.length ? <button type="button" className="bt-principal" onClick={() => setConfirmar(true)}>Aplicar sugestões de vergas</button> : undefined} />
+      {confirmar && (
+        <div className="fundo-modal centro" role="dialog" aria-modal="true" aria-label="Confirmar sugestões de vergas" onKeyDown={e => { if (e.key === 'Escape') setConfirmar(false); }}>
+          <div className="dialogo" style={{width: 'min(640px, 100%)'}}>
+            <h2>Aplicar {vergasAj.length} sugestão(ões) de verga?</h2>
+            <p className="vazio" style={{margin: 0}}>A paginação das paredes muda conforme abaixo. Dá para desfazer com Ctrl+Z.</p>
+            <table className="ct"><thead><tr><th>Abertura</th><th>Hoje</th><th>Passa a</th></tr></thead>
+              <tbody>{vergasAj.map((v: any) => <tr key={v.o.id + (v.floor?.id ?? '')}>
+                <td>{S.floors.length > 1 ? `${v.floor.name} · ` : ''}{v.name}</td>
+                <td>{v.o.verga === 'concreto' ? 'concreto' : `alvenaria, ${v.o.vergaN || 1} fiada(s)`}</td>
+                <td><b>{v.sugereConcreto ? 'verga de concreto' : `alvenaria, ${v.nSug} fiadas`}</b></td>
+              </tr>)}</tbody></table>
+            <div className="acoes" style={{justifyContent: 'flex-end'}}>
+              <button type="button" className="bt-secundario" onClick={() => setConfirmar(false)} autoFocus>Cancelar</button>
+              <button type="button" className="bt-principal" onClick={() => { aplicarVergas(); setConfirmar(false); }}>Aplicar</button>
+            </div>
+          </div>
+        </div>
+      )}
       <Cartoes itens={[
         {valor: eco ? `${f3(Math.max(...levels.map(l => l.fbkReq)))} MPa` : new Set(fbks).size === 1 ? `${fbks[0]} MPa` : `${fbks.join(' / ')} MPa`, rotulo: eco ? 'f_pk do prisma necessário' : new Set(fbks).size === 1 ? `f_bk do bloco${levels.length > 1 ? ' em todos os níveis' : ''}` : 'f_bk do bloco (de baixo para cima)'},
         {valor: `${rows.length - falha.length} de ${rows.length}`, rotulo: 'trechos de parede atendem', tom: falha.length ? 'nok' : 'ok'},

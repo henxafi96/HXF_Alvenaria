@@ -86,6 +86,11 @@ await passo('resultados e elevação', async () => {
   await pg.locator('.etapa', {hasText: 'Alvenaria'}).click();
   await pg.getByRole('heading', {name: 'As paredes atendem com bloco de 4 MPa'}).waitFor({timeout: 5000});
   await pg.locator('tr.clicavel').first().click(); await pg.locator('tr.memorial').first().waitFor({timeout: 3000});
+  // sugestões de vergas pedem confirmação; cancelar não muda nada
+  await pg.getByRole('button', {name: 'Aplicar sugestões de vergas'}).click();
+  await pg.getByRole('dialog', {name: 'Confirmar sugestões de vergas'}).waitFor({timeout: 3000});
+  await pg.getByRole('button', {name: 'Cancelar'}).click();
+  await pg.getByRole('button', {name: 'Aplicar sugestões de vergas'}).waitFor({timeout: 3000});
   await pg.locator('.etapa', {hasText: 'Concreto'}).click(); await pg.getByRole('heading', {name: /elementos de concreto atendem/}).waitFor({timeout: 5000});
   await pg.locator('.etapa', {hasText: 'Fundações'}).click(); await pg.getByRole('heading', {name: 'A fundação ainda não foi lançada'}).waitFor({timeout: 5000});
   await pg.locator('.etapa', {hasText: 'Lançamento'}).click(); await pg.keyboard.press('4');
