@@ -26,6 +26,7 @@ export function App() {
   const [pend, setPend] = useState<{aberta: boolean; filtro: EtapaId | null}>({aberta: false, filtro: null});
   const [op, setOp] = useState<Opcoes3D>({transparente: true, graute: true, armaduras: true, canaletas: true, lajes: false, corteFiada: null});
   const [erro, setErro] = useState<string | null>(null);
+  const [medidas, setMedidas] = useState(false);
 
   const A = useMemo(() => analisar(S), [S]);
   const f = S.floors.find((x: any) => x.id === pav) ?? S.floors[0];
@@ -76,6 +77,7 @@ export function App() {
             {vista === 'fiadas' && (
               <div style={{display: 'flex', alignItems: 'center', gap: 10, marginLeft: 'auto'}}>
                 <span><strong className="num" style={{fontSize: 17, color: 'var(--verde)'}}>Fiada {fiada} de {R.maxC}</strong> <span style={{fontSize: 13, color: 'var(--texto-2)'}}>· {fmt((fiada - 1) * R.ch)} a {fmt((fiada - 1) * R.ch + R.ch)} cm · {(fiada - 1) % 2 === (S.config.flip ? 1 : 0) ? 'horizontais' : 'verticais'} passam nos encontros</span></span>
+                <label className="check" style={{fontSize: 14, minHeight: 36}}><input type="checkbox" checked={medidas} onChange={e => setMedidas(e.target.checked)} />Medidas nos blocos</label>
                 <button type="button" className="bt-secundario" aria-label="Fiada de baixo" onClick={() => setFiada(k => Math.max(1, k - 1))}>↓</button>
                 <button type="button" className="bt-secundario" aria-label="Fiada de cima" onClick={() => setFiada(k => Math.min(R.maxC, k + 1))}>↑</button>
               </div>
@@ -84,7 +86,7 @@ export function App() {
           <div className="desenho">
             {vista === '3d'
               ? <Vista3D pavs={pavs3D} C={S.config} op={op} aoSelecionar={selecionar} />
-              : <Planta R={R} selecionada={sel} aoSelecionar={selecionar} fiada={vista === 'fiadas' ? fiada : undefined} />}
+              : <Planta R={R} selecionada={sel} aoSelecionar={selecionar} fiada={vista === 'fiadas' ? fiada : undefined} medidas={medidas} />}
           </div>
           <div className="rodape">
             {vista === 'fiadas' ? <Legenda /> : <span>Roda do mouse: zoom · arraste o fundo: mover · duplo clique: enquadrar · teclas P, F e 3 trocam a vista</span>}
