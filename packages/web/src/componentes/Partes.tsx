@@ -5,6 +5,7 @@ import {fmt} from '@hxf/core';
 import type {Linha, ResultadoPaginacao} from '@hxf/core/motor';
 import type {Analise, Etapa, EtapaId, Gravidade, Pendencia} from '../estado/analise';
 import type {Opcoes3D} from '../vistas/Vista3D';
+import {FERRAMENTAS, type FerramentaId} from '../estado/lancamento';
 
 const Icone = ({d, tam = 16}: {d: ReactNode; tam?: number}) => <svg aria-hidden="true" width={tam} height={tam} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.6}>{d}</svg>;
 
@@ -16,7 +17,7 @@ export function Cabecalho({nome, detalhe, aoAbrir, aoExemplo, aoSalvar}: {nome: 
       <div className="cab-projeto"><strong>{nome}</strong><span>{detalhe}</span></div>
       <div className="cab-acoes">
         <select className="bt-cab" aria-label="Abrir um exemplo" onChange={e => { if (e.target.value) aoExemplo(e.target.value); e.target.value = ''; }} defaultValue="">
-          <option value="" disabled>Exemplos…</option><option value="casa-29">Casa térrea (família 29)</option><option value="sobrado-blb39">Sobrado com 3 pavimentos (BLB 39)</option>
+          <option value="" disabled>Novo ou exemplo…</option><option value="vazio">Projeto vazio (mesma família)</option><option value="casa-29">Casa térrea (família 29)</option><option value="sobrado-blb39">Sobrado com 3 pavimentos (BLB 39)</option>
         </select>
         <button type="button" className="bt-cab" onClick={() => arq.current?.click()}>Abrir projeto</button>
         <input ref={arq} type="file" accept=".json,application/json" hidden onChange={async e => { const f = e.target.files?.[0]; if (f) aoAbrir(await f.text()); e.target.value = ''; }} />
@@ -52,8 +53,8 @@ export function SeletorVista({vista, aoMudar}: {vista: Vista; aoMudar: (v: Vista
   );
   return (
     <div className="seletor" role="group" aria-label="Vista">
-      {b('planta', 'Planta', <><rect x="2" y="2" width="12" height="12" /><path d="M8 2v12M2 8h6" /></>, 'P')}
-      {b('fiadas', 'Fiadas', <path d="M2 4h5M9 4h5M2 8h2.5M6.5 8h5M13.5 8h.5M2 12h5M9 12h5" />, 'F')}
+      {b('planta', 'Planta', <><rect x="2" y="2" width="12" height="12" /><path d="M8 2v12M2 8h6" /></>, '1')}
+      {b('fiadas', 'Fiadas', <path d="M2 4h5M9 4h5M2 8h2.5M6.5 8h5M13.5 8h.5M2 12h5M9 12h5" />, '2')}
       {b('3d', '3D', <><path d="M8 1.5l6 3.2v6.6l-6 3.2-6-3.2V4.7z" /><path d="M2 4.7l6 3.2 6-3.2M8 7.9v6.6" /></>, '3')}
     </div>
   );
@@ -67,47 +68,43 @@ export function SeletorNivel({pavs, ativo, aoMudar}: {pavs: {id: string; name: s
   );
 }
 
-const FERRAMENTAS: [string, string][][] = [[['selecionar', 'Selecionar']], [['parede', 'Estrutural'], ['vedacao', 'Vedação'], ['abertura', 'Abertura']], [['laje', 'Laje'], ['viga', 'Viga'], ['escada', 'Escada'], ['pilar', 'Pilar']], [['graute', 'Ponto']]];
-const GRUPOS = ['', 'PAREDES', 'CONCRETO', 'GRAUTE'];
-export function Ferramentas() {
+/** barra de ferramentas de lançamento, agrupada, com a tecla de atalho de cada uma */
+export function Ferramentas({ativa, aoEscolher, podeDesfazer, podeRefazer, aoDesfazer, aoRefazer}: {
+  ativa: FerramentaId; aoEscolher: (f: FerramentaId) => void; podeDesfazer: boolean; podeRefazer: boolean; aoDesfazer: () => void; aoRefazer: () => void;
+}) {
+  let grupo = '';
   return (
     <aside className="ferramentas" aria-label="Ferramentas de lançamento">
-      {FERRAMENTAS.map((g, i) => (
-        <div key={i} style={{display: 'contents'}}>
-          {GRUPOS[i] && <div className="grupo">{GRUPOS[i]}</div>}
-          {g.map(([k, rot]) => <button key={k} type="button" className="ferramenta" aria-pressed={k === 'selecionar'} disabled={k !== 'selecionar'} title={k === 'selecionar' ? 'Selecionar' : 'Lançamento: na próxima etapa do frontend'}>{rot}</button>)}
-        </div>
-      ))}
+      {FERRAMENTAS.map(f => {
+        const cab = f.grupo !== grupo && f.grupo; grupo = f.grupo;
+        return (
+          <div key={f.id} style={{display: 'contents'}}>
+            {cab && <div className="grupo">{f.grupo.toUpperCase()}</div>}
+            <button type="button" className="ferramenta" aria-pressed={f.id === ativa} aria-keyshortcuts={f.tecla} title={`${f.rotulo} (tecla ${f.tecla})`} onClick={() => aoEscolher(f.id)}>
+              {f.rotulo}<kbd>{f.tecla}</kbd>
+            </button>
+          </div>
+        );
+      })}
+      <div className="grupo">EDIÇÃO</div>
+      <button type="button" className="ferramenta" disabled={!podeDesfazer} onClick={aoDesfazer} aria-keyshortcuts="Control+Z" title="Desfazer (Ctrl+Z)">Desfazer<kbd>Ctrl Z</kbd></button>
+      <button type="button" className="ferramenta" disabled={!podeRefazer} onClick={aoRefazer} aria-keyshortcuts="Control+Y" title="Refazer (Ctrl+Y)">Refazer<kbd>Ctrl Y</kbd></button>
     </aside>
   );
 }
 
-/** painel da parede selecionada, com o resultado dela */
-export function PainelParede({l, A, aoFechar}: {l: Linha | null; A: Analise; aoFechar?: () => void}) {
-  if (!l) return (
-    <aside className="lateral" aria-label="Propriedades">
-      <h2>Nada selecionado</h2>
-      <p className="vazio">Clique numa parede na planta, nas fiadas ou no 3D para ver as dimensões, a paginação e as verificações dela.</p>
-    </aside>
-  );
+/** resultado da paginação e da alvenaria de uma parede (vai no painel da parede) */
+export function ResultadoParede({l, A}: {l: Linha; A: Analise}) {
   const rows = (A.alv?.levels ?? []).filter(Boolean).flatMap((lv: any) => lv.rows.filter((r: any) => r.p.l.key === l.key).map((r: any) => ({...r, nivel: lv.name})));
   const pecas = l.courses.reduce((a, c) => a + c.pieces.length, 0), prumos = l.prumo.filter(p => p.tipo !== 'semT').length;
   return (
-    <aside className="lateral" aria-label={`Propriedades da parede ${l.label}`}>
-      {aoFechar && <button type="button" className="bt-secundario" onClick={aoFechar} style={{alignSelf: 'flex-start'}}>← Opções do 3D</button>}
-      <div style={{display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8}}>
-        <h2>Parede {l.label}</h2><span className={`tag ${l.kind === 'vedacao' ? 'alerta' : ''}`}>{l.kind === 'vedacao' ? 'vedação' : 'estrutural'}</span>
-      </div>
-      <dl className="dados">
-        <dt>Comprimento (eixo)</dt><dd className="num">{fmt(l.L)} cm</dd>
-        <dt>Espessura</dt><dd className="num">{fmt(l.t)} cm</dd>
-        <dt>Altura</dt><dd className="num">{fmt(l.top)} cm · {l.nC} fiadas</dd>
-        <dt>Origem da altura</dt><dd>{l.topSrc}</dd>
-        <dt>Aberturas</dt><dd>{l.ops.length ? l.ops.map(o => `${o.type === 'porta' ? 'P' : 'J'} ${fmt(o.w)}×${fmt(o.h)}`).join(' · ') : 'nenhuma'}</dd>
-      </dl>
+    <>
       <section className="cartao" aria-label="Paginação desta parede">
-        <div className="rotulo">Paginação</div>
+        <div className="rotulo">Paginação{l.ids.length > 1 ? ` · junto com ${l.label}` : ''}</div>
         <dl className="dados">
+          <dt>Comprimento (eixo)</dt><dd className="num">{fmt(l.L)} cm</dd>
+          <dt>Altura</dt><dd className="num">{fmt(l.top)} cm · {l.nC} fiadas</dd>
+          <dt>Origem da altura</dt><dd>{l.topSrc}</dd>
           <dt>Peças</dt><dd className="num">{pecas}</dd>
           <dt>Juntas a prumo</dt><dd style={{color: prumos ? 'var(--vermelho)' : 'var(--verde)', fontWeight: 700}}>{prumos || 'nenhuma'}</dd>
           <dt>Graute</dt><dd className="num">{fmt(l.grautL)} L</dd>
@@ -125,7 +122,7 @@ export function PainelParede({l, A, aoFechar}: {l: Linha | null; A: Analise; aoF
           ))}
         </section>
       )}
-    </aside>
+    </>
   );
 }
 

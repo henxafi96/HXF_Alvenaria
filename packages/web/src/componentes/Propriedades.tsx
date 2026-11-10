@@ -1,0 +1,436 @@
+/*
+ * Painel lateral de propriedades do elemento selecionado (parede, abertura, laje, viga, escada, graute, pilar),
+ * com os campos editáveis, o resultado do cálculo dele e as ações (ajustar à modulação, excluir).
+ * Sem seleção: o pavimento (nome, repetições, novos pavimentos) e a lista do que está lançado.
+ */
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import {useEffect, useState, type ReactNode} from 'react';
+import {
+  fmt, dentroDaFaixa, FAIXAS, comprimento, horizontal, ajustarAbertura, ajustarPilar, modulo, novaAbertura, novoPontoGraute,
+  excluirElemento, copiarPavimento, pavimentoVazio, sincronizarAtivo, type PavimentoL, type TipoElemento, type ConfigLancamento
+} from '@hxf/core';
+import {USOS, stairInfo, parseFiadas, type ResultadoPaginacao} from '@hxf/core/motor';
+import type {Analise} from '../estado/analise';
+import {novoId, type Sel} from '../estado/lancamento';
+import {ResultadoParede} from './Partes';
+
+interface Props {
+  sel: Sel | null; A: Analise; S: any; pav: PavimentoL; R: ResultadoPaginacao; C: ConfigLancamento;
+  setSel: (s: Sel | null) => void;
+  editar: (pav: string, fn: (f: PavimentoL) => void) => void;
+  trocar: (N: any) => void;
+  aoPavimento: (id: string) => void;
+  /** no 3D e nas fiadas: volta para o painel da vista */
+  aoFechar?: () => void;
+  rotuloFechar?: string;
+}
+
+const num = (txt: string): number | null | undefined => {
+  const t = txt.trim().replace(',', '.');
+  if (t === '') return null;
+  const v = Number(t);
+  return Number.isFinite(v) ? Math.round(v * 100) / 100 : undefined;
+};
+
+/**
+ * Campo que só grava ao sair dele ou com Enter (Esc desfaz). Número com vírgula decimal; vazio = padrão
+ * (quando `vazio` é permitido). `faixa` usa as faixas válidas do core.
+ */
+function Campo({rotulo, valor, aoMudar, texto, ph, faixa, vazio, validar, sufixo}: {
+  rotulo: string; valor: string | number | null | undefined; aoMudar: (v: any) => void; texto?: boolean; ph?: string;
+  faixa?: string; vazio?: boolean; validar?: (v: any) => string | null; sufixo?: string;
+}) {
+  const mostra = valor == null ? '' : texto ? String(valor) : fmt(Number(valor));
+  const [txt, setTxt] = useState(mostra);
+  const [erro, setErro] = useState<string | null>(null);
+  useEffect(() => { setTxt(mostra); setErro(null); }, [mostra]);
+  const gravar = () => {
+    if (txt === mostra) { setErro(null); return; }
+    if (texto) { const v = txt.trim(); if (!v && !vazio) { setTxt(mostra); return; } const e = validar?.(v) ?? null; if (e) { setErro(e); return; } setErro(null); aoMudar(v); return; }
+    const v = num(txt);
+    if (v === undefined) { setErro('Número inválido'); return; }
+    if (v === null && !vazio) { setErro('Informe um valor'); return; }
+    const r = faixa ? FAIXAS[faixa] : undefined;
+    if (v !== null && faixa && !dentroDaFaixa(faixa, v)) { setErro(`Fora da faixa ${fmt(r![0])} a ${fmt(r![1])}`); return; }
+    const e = validar?.(v) ?? null; if (e) { setErro(e); return; }
+    setErro(null); aoMudar(v);
+  };
+  return (
+    <label className={`campo ${erro ? 'com-erro' : ''}`}>
+      <span>{rotulo}{sufixo && <small> ({sufixo})</small>}</span>
+      <input value={txt} placeholder={ph} inputMode={texto ? undefined : 'decimal'} aria-invalid={!!erro}
+        onChange={e => setTxt(e.target.value)} onBlur={gravar}
+        onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); else if (e.key === 'Escape') { setTxt(mostra); setErro(null); } }} />
+      {erro && <em role="alert">{erro}</em>}
+    </label>
+  );
+}
+function Escolha({rotulo, valor, opcoes, aoMudar}: {rotulo: string; valor: string; opcoes: [string, string][]; aoMudar: (v: string) => void}) {
+  return (
+    <label className="campo">
+      <span>{rotulo}</span>
+      <select value={valor} onChange={e => aoMudar(e.target.value)}>{opcoes.map(([v, r]) => <option key={v} value={v}>{r}</option>)}</select>
+    </label>
+  );
+}
+const Dois = ({children}: {children: ReactNode}) => <div className="dois">{children}</div>;
+const Titulo = ({tag, nome, alerta}: {tag: string; nome: string; alerta?: boolean}) => (
+  <div style={{display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8}}><h2>{nome}</h2><span className={`tag ${alerta ? 'alerta' : ''}`}>{tag}</span></div>
+);
+const Aviso = ({ok, children}: {ok?: boolean; children: ReactNode}) => <div className={`aviso ${ok ? 'ok' : ''}`}>{children}</div>;
+
+export function Propriedades(props: Props) {
+  const {sel, pav, aoFechar, rotuloFechar} = props;
+  const voltar = aoFechar && <button type="button" className="bt-secundario" onClick={aoFechar} style={{alignSelf: 'flex-start'}}>← {rotuloFechar ?? 'Voltar'}</button>;
+  const existe = sel && (pav as any)[{parede: 'walls', abertura: 'openings', laje: 'slabs', viga: 'beams', escada: 'stairs', graute: 'grout', pilar: 'pillars'}[sel.tipo]].some((o: any) => o.id === sel.id);
+  return (
+    <aside className="lateral" aria-label="Propriedades">
+      {voltar}
+      {!sel || !existe ? <SemSelecao {...props} />
+        : sel.tipo === 'parede' ? <PainelParede {...props} id={sel.id} />
+        : sel.tipo === 'abertura' ? <PainelAbertura {...props} id={sel.id} />
+        : sel.tipo === 'laje' ? <PainelLaje {...props} id={sel.id} />
+        : sel.tipo === 'viga' ? <PainelViga {...props} id={sel.id} />
+        : sel.tipo === 'escada' ? <PainelEscada {...props} id={sel.id} />
+        : sel.tipo === 'graute' ? <PainelGraute {...props} id={sel.id} />
+        : <PainelPilar {...props} id={sel.id} />}
+    </aside>
+  );
+}
+
+type P = Props & {id: string};
+/** altera um elemento do pavimento */
+const mudar = (p: P, lista: keyof PavimentoL, fn: (o: any, f: PavimentoL) => void) =>
+  p.editar(p.pav.id, f => { const o = (f[lista] as any[]).find(x => x.id === p.id); if (o) fn(o, f); });
+const Excluir = ({p, tipo, rotulo}: {p: P; tipo: TipoElemento; rotulo: string}) => (
+  <button type="button" className="bt-perigo" onClick={() => { p.editar(p.pav.id, f => { excluirElemento(f, tipo, p.id); }); p.setSel(null); }}>Excluir {rotulo}</button>
+);
+/** coordenadas de paredes e vigas: só horizontais ou verticais */
+function Coordenadas({o, aoMudar, ortogonal}: {o: any; aoMudar: (k: string, v: number) => void; ortogonal?: boolean}) {
+  const valida = (k: string) => (v: number) => {
+    if (!ortogonal) return null;
+    const n = {...o, [k]: v};
+    return n.x1 !== n.x2 && n.y1 !== n.y2 ? 'Precisa ficar horizontal ou vertical' : n.x1 === n.x2 && n.y1 === n.y2 ? 'Comprimento zero' : null;
+  };
+  return <>
+    <Dois><Campo rotulo="X inicial" sufixo="cm" valor={o.x1} validar={valida('x1')} aoMudar={v => aoMudar('x1', v)} /><Campo rotulo="Y inicial" sufixo="cm" valor={o.y1} validar={valida('y1')} aoMudar={v => aoMudar('y1', v)} /></Dois>
+    <Dois><Campo rotulo="X final" sufixo="cm" valor={o.x2} validar={valida('x2')} aoMudar={v => aoMudar('x2', v)} /><Campo rotulo="Y final" sufixo="cm" valor={o.y2} validar={valida('y2')} aoMudar={v => aoMudar('y2', v)} /></Dois>
+  </>;
+}
+
+function PainelParede(p: P) {
+  const {pav, C, R, A, id} = p;
+  const w = pav.walls.find(x => x.id === id)!, ved = w.kind === 'vedacao';
+  const l = R.lines.find(x => x.ids.includes(id)) ?? null;
+  const ops = pav.openings.filter(o => o.wallId === id).sort((a, b) => a.pos - b.pos);
+  const grs = pav.grout.filter(g => g.wallId === id).sort((a, b) => a.pos - b.pos);
+  const set = (k: string, v: any) => mudar(p, 'walls', o => { o[k] = v; });
+  const fiadas = (k: string) => (v: string) => set(k, parseFiadas(v).join(', '));
+  const adicionar = (tipo: 'porta' | 'janela' | 'graute') => {
+    const nid = novoId();
+    p.editar(pav.id, f => { const x = f.walls.find(k => k.id === id)!; if (tipo === 'graute') f.grout.push(novoPontoGraute(C, x, null, nid)); else f.openings.push(novaAbertura(C, x, tipo, null, nid)); });
+    p.setSel({tipo: tipo === 'graute' ? 'graute' : 'abertura', id: nid});
+  };
+  return <>
+    <Titulo nome={`Parede ${w.name}`} tag={ved ? 'vedação' : 'estrutural'} alerta={ved} />
+    <div className="form">
+      <Dois>
+        <Campo rotulo="Nome" texto valor={w.name} aoMudar={v => set('name', v)} />
+        <Escolha rotulo="Tipo" valor={ved ? 'vedacao' : 'estrutural'} opcoes={[['estrutural', 'Estrutural'], ['vedacao', 'Vedação']]} aoMudar={v => set('kind', v)} />
+      </Dois>
+      <Dois>
+        <Campo rotulo="Espessura" sufixo="cm" valor={w.t} vazio faixa="t" ph={`${fmt(C.t)} (padrão)`} aoMudar={v => set('t', v)} />
+        <Campo rotulo={ved ? 'Topo de referência' : 'Respaldo'} sufixo="cm" valor={w.h} vazio faixa="wallH" ph={l ? `${fmt(ved ? l.ref ?? l.top : l.top)} (auto)` : 'auto'} aoMudar={v => set('h', v)} />
+      </Dois>
+      <Coordenadas o={w} ortogonal aoMudar={set} />
+      {!ved && <Escolha rotulo="Viga de concreto no respaldo" valor={String(+(w.vr as any) || 0)} opcoes={[['0', 'Não (cinta de blocos)'], ['1', 'Sim · 1 fiada'], ['2', 'Sim · 2 fiadas']]} aoMudar={v => set('vr', +v)} />}
+      <Campo rotulo="Vigas intermediárias (fiadas)" texto vazio valor={(w.vi as string) ?? ''} ph="ex.: 12 ou 6, 12" aoMudar={fiadas('vi')} />
+      {!ved && <Campo rotulo="Fiadas de canaleta lançadas" texto vazio valor={(w.cf as string) ?? ''} ph="ex.: 7 ou 4, 10" aoMudar={fiadas('cf')} />}
+    </div>
+    <section className="cartao">
+      <div className="rotulo">Aberturas ({ops.length})</div>
+      <div className="lista">
+        {ops.map(o => { const lo = l?.ops.find(x => x.id === o.id); return (
+          <button key={o.id} type="button" className="item" onClick={() => p.setSel({tipo: 'abertura', id: o.id})}>
+            <span>{o.type === 'porta' ? 'Porta' : 'Janela'} {fmt(o.w)} × {fmt(o.h)}</span><small>x {fmt(o.pos)}{o.sill ? ` · peit. ${fmt(o.sill)}` : ''}{lo?.issues?.length ? ' · ⚠ modulação' : ''}</small>
+          </button>); })}
+        {!ops.length && <span className="vazio">Nenhuma abertura.</span>}
+      </div>
+      <div className="acoes"><button type="button" className="bt-secundario" onClick={() => adicionar('porta')}>+ Porta</button><button type="button" className="bt-secundario" onClick={() => adicionar('janela')}>+ Janela</button></div>
+    </section>
+    {!ved && (
+      <section className="cartao">
+        <div className="rotulo">Graute ({grs.length} lançado(s){l && (C as any).autoGraute ? ` + ${l.pts.filter(x => !x.manual).length} automático(s)` : ''})</div>
+        <div className="lista">
+          {grs.map(g => <button key={g.id} type="button" className="item" onClick={() => p.setSel({tipo: 'graute', id: g.id})}><span>{g.type === 'ponto' ? `Ponto · ${g.bar ?? ''}` : 'Faixa'}</span><small>{g.type === 'ponto' ? `x ${fmt(g.pos)}` : `x ${fmt(g.pos)} a ${fmt(g.pos + (g.len ?? 0))}`}</small></button>)}
+        </div>
+        <div className="acoes"><button type="button" className="bt-secundario" onClick={() => adicionar('graute')}>+ Ponto de graute</button></div>
+      </section>
+    )}
+    {l && <ResultadoParede l={l} A={A} />}
+    <div className="acoes"><Excluir p={p} tipo="parede" rotulo="parede" /></div>
+  </>;
+}
+
+function PainelAbertura(p: P) {
+  const {pav, C, R, id} = p;
+  const o = pav.openings.find(x => x.id === id)!, w = pav.walls.find(x => x.id === o.wallId)!;
+  const l = R.lines.find(x => x.ids.includes(w.id)), lo = l?.ops.find(x => x.id === id), iss = lo?.issues ?? [];
+  const ch = C.bh + C.joint, k0 = Math.floor(o.sill / ch + 1e-9) + 1, k1 = Math.ceil((o.sill + o.h) / ch - 1e-9);
+  const set = (k: string, v: any) => mudar(p, 'openings', x => { x[k] = v; });
+  const porta = o.type === 'porta';
+  return <>
+    <Titulo nome={`${porta ? 'Porta' : 'Janela'} ${fmt(o.w)} × ${fmt(o.h)}`} tag={`na parede ${w.name}`} />
+    <div className="form">
+      <Escolha rotulo="Tipo" valor={o.type} opcoes={[['porta', 'Porta'], ['janela', 'Janela']]} aoMudar={v => mudar(p, 'openings', x => { if (v === 'porta' && x.type !== 'porta') { x.h = x.sill + x.h; x.sill = 0; } x.type = v; })} />
+      <Dois>
+        <Campo rotulo="Início no eixo" sufixo="cm" valor={o.pos} validar={v => v < 0 || v + o.w > comprimento(w) ? 'Fora da parede' : null} aoMudar={v => set('pos', v)} />
+        <Campo rotulo="Largura do vão" sufixo="cm" valor={o.w} faixa="w" aoMudar={v => set('w', v)} />
+      </Dois>
+      <Dois>
+        <Campo rotulo="Peitoril" sufixo="cm" valor={o.sill} faixa="sill" aoMudar={v => set('sill', v)} />
+        <Campo rotulo="Altura do vão" sufixo="cm" valor={o.h} faixa="h" aoMudar={v => set('h', v)} />
+      </Dois>
+      <Dois>
+        <Escolha rotulo="Verga" valor={(o.verga as string) || 'auto'} opcoes={[['auto', 'Automática'], ['alvenaria', 'Alvenaria (canaleta)'], ['concreto', 'Concreto pré-moldado']]} aoMudar={v => set('verga', v)} />
+        <Escolha rotulo="Fiadas da verga" valor={String(o.vergaN || 1)} opcoes={[['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']]} aoMudar={v => set('vergaN', +v)} />
+      </Dois>
+      <p className="vazio">Início medido do eixo do nó inicial da parede ({horizontal(w) ? 'esquerda' : 'topo'}). Corta as fiadas {k0} a {k1}{lo?.kVerga != null ? `; verga na fiada ${lo.kVerga + 1}` : ''}{lo?.kContra != null && lo.kContra >= 0 ? `; contraverga na fiada ${lo.kContra + 1}` : ''}.</p>
+    </div>
+    {iss.length ? <Aviso>{iss.map(t => <div key={t}>{t}</div>)}</Aviso> : <Aviso ok>Vão modular: fecha com blocos inteiros, sem cortes.</Aviso>}
+    <div className="acoes">
+      {iss.length > 0 && <button type="button" className="bt-principal" onClick={() => mudar(p, 'openings', x => Object.assign(x, ajustarAbertura(C, w.t ?? C.t, x)))}>Ajustar à modulação</button>}
+      <button type="button" className="bt-secundario" onClick={() => p.setSel({tipo: 'parede', id: w.id})}>← {w.name}</button>
+      <Excluir p={p} tipo="abertura" rotulo={porta ? 'porta' : 'janela'} />
+    </div>
+  </>;
+}
+
+function PainelLaje(p: P) {
+  const {pav, R, id} = p;
+  const s: any = pav.slabs.find(x => x.id === id)!;
+  const set = (k: string, v: any) => mudar(p, 'slabs', x => { x[k] = v; });
+  const apoios = R.lines.filter(l => l.kind !== 'vedacao' && l.sup.some(x => x.s.id === id)).map(l => l.label);
+  const dx = s.x2 - s.x1, dy = s.y2 - s.y1;
+  return <>
+    <Titulo nome={`Laje ${s.name}`} tag="laje" />
+    <div className="form">
+      <Campo rotulo="Nome" texto valor={s.name} aoMudar={v => set('name', v)} />
+      <Dois>
+        <Campo rotulo="Espessura" sufixo="cm" valor={s.esp} faixa="esp" aoMudar={v => set('esp', v)} />
+        <Campo rotulo="Nível (face inferior)" sufixo="cm" valor={s.level} faixa="level" aoMudar={v => set('level', v)} />
+      </Dois>
+      <Escolha rotulo="Tipo" valor={s.tipo || 'macica'} opcoes={[['macica', 'Maciça de concreto armado'], ['tre1', 'Treliçada unidirecional'], ['tre2', 'Treliçada bidirecional'], ['prelaje', 'Pré-laje'], ['alveolar', 'Painel alveolar protendido']]} aoMudar={v => set('tipo', v)} />
+      <Escolha rotulo="Armação" valor={s.dir || 'bi'} opcoes={[['bi', 'Em cruz (4 bordas)'], ['x', 'Unidirecional, vence em X'], ['y', 'Unidirecional, vence em Y']]} aoMudar={v => set('dir', v)} />
+      <Escolha rotulo="Uso (sobrecarga NBR 6120)" valor={s.uso || ''} opcoes={USOS.map(u => [u.k, u.lab])} aoMudar={v => set('uso', v)} />
+      <Dois>
+        <Campo rotulo="Permanente adicional" sufixo="kN/m²" valor={s.g} vazio faixa="gRev" ph="padrão" aoMudar={v => set('g', v)} />
+        <Campo rotulo="Sobrecarga" sufixo="kN/m²" valor={s.q} vazio faixa="qUso" ph="pelo uso" aoMudar={v => set('q', v)} />
+      </Dois>
+      <Coordenadas o={s} aoMudar={(k, v) => mudar(p, 'slabs', x => { x[k] = v; if (x.x1 > x.x2) [x.x1, x.x2] = [x.x2, x.x1]; if (x.y1 > x.y2) [x.y1, x.y2] = [x.y2, x.y1]; })} />
+    </div>
+    <dl className="dados">
+      <dt>Dimensões (eixos)</dt><dd className="num">{fmt(dx)} × {fmt(dy)} cm</dd>
+      <dt>Área</dt><dd className="num">{fmt(dx * dy / 1e4)} m²</dd>
+      <dt>Concreto</dt><dd className="num">{fmt(dx * dy * s.esp / 1e6)} m³</dd>
+      <dt>Apoios</dt><dd>{apoios.join(', ') || '—'}</dd>
+    </dl>
+    <p className="vazio">O nível é a face inferior da laje: as paredes estruturais sob ela sobem até ele, com bloco J onde há laje de um lado só e canaleta onde há dos dois.</p>
+    <div className="acoes"><Excluir p={p} tipo="laje" rotulo="laje" /></div>
+  </>;
+}
+
+function PainelViga(p: P) {
+  const {pav, R, C, id} = p;
+  const b: any = pav.beams.find(x => x.id === id)!, info = R.beams.find(x => x.bm.id === id);
+  const set = (k: string, v: any) => mudar(p, 'beams', x => { x[k] = v; });
+  const carga = (i: number, k: string, v: any) => mudar(p, 'beams', x => { x.cargas[i][k] = v; });
+  return <>
+    <Titulo nome={`Viga ${b.name} ${fmt(b.b)}×${fmt(b.h)}`} tag="viga aérea" />
+    <div className="form">
+      <Campo rotulo="Nome" texto valor={b.name} aoMudar={v => set('name', v)} />
+      <Dois>
+        <Campo rotulo="Largura b" sufixo="cm" valor={b.b} faixa="b" aoMudar={v => set('b', v)} />
+        <Campo rotulo="Altura h" sufixo="cm" valor={b.h} faixa="h" aoMudar={v => set('h', v)} />
+      </Dois>
+      <Campo rotulo="Topo da viga" sufixo="cm" valor={b.top} vazio faixa="top" ph={info ? `${fmt(info.top)} (auto)` : 'auto'} aoMudar={v => set('top', v)} />
+      <Coordenadas o={b} ortogonal aoMudar={set} />
+    </div>
+    {info && <dl className="dados">
+      <dt>Vão</dt><dd className="num">{fmt(comprimento(b))} cm</dd>
+      <dt>Topo / fundo</dt><dd className="num">{fmt(info.top)} / {fmt(info.bot)} cm</dd>
+      <dt>Apoios</dt><dd style={{color: info.sup.length ? undefined : 'var(--vermelho)'}}>{info.sup.join(', ') || 'nenhum'}</dd>
+      <dt>Coxim</dt><dd>{(C as any).coximF} fiada(s) × {fmt((C as any).coximL)} cm</dd>
+    </dl>}
+    <section className="cartao">
+      <div className="rotulo">Cargas manuais (características)</div>
+      {(b.cargas || []).map((c: any, i: number) => (
+        <div key={i} className="carga">
+          <Escolha rotulo="Tipo" valor={c.tipo === 'conc' ? 'conc' : 'dist'} opcoes={[['dist', 'kN/m'], ['conc', 'kN']]} aoMudar={v => carga(i, 'tipo', v)} />
+          <Campo rotulo="g" valor={c.g ?? 0} aoMudar={v => carga(i, 'g', v)} />
+          <Campo rotulo="q" valor={c.q ?? 0} aoMudar={v => carga(i, 'q', v)} />
+          <Campo rotulo={c.tipo === 'conc' ? 'em' : 'de'} sufixo="cm" valor={c.a ?? 0} aoMudar={v => carga(i, 'a', v)} />
+          {c.tipo !== 'conc' && <Campo rotulo="até" sufixo="cm" valor={c.b} vazio ph="fim" aoMudar={v => carga(i, 'b', v)} />}
+          <button type="button" className="bt-x" aria-label="Remover carga" onClick={() => mudar(p, 'beams', x => { x.cargas.splice(i, 1); })}>×</button>
+        </div>
+      ))}
+      <div className="acoes">
+        <button type="button" className="bt-secundario" onClick={() => mudar(p, 'beams', x => { x.cargas = [...(x.cargas || []), {tipo: 'dist', g: 5, q: 0, a: 0, b: null}]; })}>+ Distribuída</button>
+        <button type="button" className="bt-secundario" onClick={() => mudar(p, 'beams', x => { x.cargas = [...(x.cargas || []), {tipo: 'conc', g: 10, q: 0, a: Math.round(comprimento(x) / 2)}]; })}>+ Concentrada</button>
+      </div>
+    </section>
+    <p className="vazio">As pontas devem cair no eixo de uma parede: ali a parede recebe um nicho e, abaixo dele, um coxim grauteado.</p>
+    <div className="acoes"><Excluir p={p} tipo="viga" rotulo="viga" /></div>
+  </>;
+}
+
+function PainelEscada(p: P) {
+  const {pav, C, id} = p;
+  const e: any = pav.stairs.find(x => x.id === id)!, si = stairInfo(e, C as any), bl = 2 * si.espelho + si.piso;
+  const set = (k: string, v: any) => mudar(p, 'stairs', x => { x[k] = v; });
+  return <>
+    <Titulo nome={`Escada ${e.name}`} tag="escada" />
+    <div className="form">
+      <Dois>
+        <Campo rotulo="Nome" texto valor={e.name} aoMudar={v => set('name', v)} />
+        <Escolha rotulo="Sobe para" valor={e.dir} opcoes={[['+x', '→ direita'], ['-x', '← esquerda'], ['+y', '↓ baixo (planta)'], ['-y', '↑ cima (planta)']]} aoMudar={v => set('dir', v)} />
+      </Dois>
+      <Dois>
+        <Campo rotulo="Nível de saída" sufixo="cm" valor={e.base} faixa="base" aoMudar={v => set('base', v)} />
+        <Campo rotulo="Nível de chegada" sufixo="cm" valor={e.top} faixa="top" aoMudar={v => set('top', v)} />
+      </Dois>
+      <Campo rotulo="Espessura da laje da escada" sufixo="cm" valor={e.esp} faixa="esp" aoMudar={v => set('esp', v)} />
+      <Coordenadas o={e} aoMudar={(k, v) => mudar(p, 'stairs', x => { x[k] = v; if (x.x1 > x.x2) [x.x1, x.x2] = [x.x2, x.x1]; if (x.y1 > x.y2) [x.y1, x.y2] = [x.y2, x.y1]; })} />
+    </div>
+    <dl className="dados">
+      <dt>Degraus</dt><dd className="num">{si.n}</dd>
+      <dt>Espelho</dt><dd className="num">{fmt(si.espelho)} cm</dd>
+      <dt>Piso</dt><dd className="num">{fmt(si.piso)} cm</dd>
+      <dt>2e + p</dt><dd className="num">{fmt(bl)} cm</dd>
+    </dl>
+    {bl < 63 || bl > 64.5 ? <Aviso>Fórmula de Blondel: 2e + p deveria ficar entre 63 e 64 cm. Ajuste o comprimento do lance ou os níveis.</Aviso> : <Aviso ok>Degraus confortáveis (Blondel).</Aviso>}
+    <div className="acoes"><Excluir p={p} tipo="escada" rotulo="escada" /></div>
+  </>;
+}
+
+function PainelGraute(p: P) {
+  const {pav, id} = p;
+  const g: any = pav.grout.find(x => x.id === id)!, w = pav.walls.find(x => x.id === g.wallId)!;
+  const set = (k: string, v: any) => mudar(p, 'grout', x => { x[k] = v; });
+  const ponto = g.type === 'ponto', L = comprimento(w);
+  return <>
+    <Titulo nome={ponto ? `Graute em x = ${fmt(g.pos)}` : `Faixa ${fmt(g.len)} × ${fmt(g.y1 - g.y0)}`} tag={`na parede ${w.name}`} />
+    <div className="form">
+      {ponto ? <Dois>
+        <Campo rotulo="Posição no eixo" sufixo="cm" valor={g.pos} validar={v => v < 0 || v > L ? 'Fora da parede' : null} aoMudar={v => set('pos', v)} />
+        <Campo rotulo="Armadura" texto valor={g.bar ?? ''} vazio ph="ex.: 1Ø10" aoMudar={v => set('bar', v)} />
+      </Dois> : <>
+        <Dois>
+          <Campo rotulo="Início no eixo" sufixo="cm" valor={g.pos} aoMudar={v => set('pos', v)} />
+          <Campo rotulo="Comprimento" sufixo="cm" valor={g.len} aoMudar={v => set('len', v)} />
+        </Dois>
+        <Dois>
+          <Campo rotulo="Altura inicial" sufixo="cm" valor={g.y0} aoMudar={v => set('y0', v)} />
+          <Campo rotulo="Altura final" sufixo="cm" valor={g.y1} aoMudar={v => set('y1', v)} />
+        </Dois>
+        <Escolha rotulo="Furos grauteados" valor={String(g.cada || 1)} opcoes={[['1', 'Todos os furos'], ['2', 'A cada dois furos']]} aoMudar={v => set('cada', +v)} />
+      </>}
+      <p className="vazio">{ponto ? 'Graute em toda a altura da parede, com a armadura indicada. A paginação alinha um furo de bloco com este ponto em todas as fiadas.' : 'Furos dos blocos dentro da faixa grauteados.'}</p>
+    </div>
+    <div className="acoes">
+      <button type="button" className="bt-secundario" onClick={() => p.setSel({tipo: 'parede', id: w.id})}>← {w.name}</button>
+      <Excluir p={p} tipo="graute" rotulo={ponto ? 'ponto' : 'faixa'} />
+    </div>
+  </>;
+}
+
+function PainelPilar(p: P) {
+  const {pav, R, C, id} = p;
+  const pl = pav.pillars.find(x => x.id === id)!, info = R.pillars.find(x => x.pl.id === id);
+  const iss = R.warnings.filter(w => w.msg.startsWith(`Pilar ${pl.name} `));
+  const set = (k: string, v: any) => mudar(p, 'pillars', x => { x[k] = v; });
+  const ajustar = () => {
+    const lh = R.lines.find(l => l.o === 'H' && l.pils.some(x => x.id === id)) ?? null, lv = R.lines.find(l => l.o === 'V' && l.pils.some(x => x.id === id)) ?? null;
+    mudar(p, 'pillars', x => Object.assign(x, ajustarPilar(modulo(C), x, lh, lv)));
+  };
+  return <>
+    <Titulo nome={`Pilar ${pl.name} ${fmt(pl.bx)}×${fmt(pl.by)}`} tag={({concreto: 'concreto', metalico: 'metálico', generico: 'genérico', bloco: 'bloco pilar'} as Record<string, string>)[pl.mat] ?? pl.mat} />
+    <div className="form">
+      <Dois>
+        <Campo rotulo="Nome" texto valor={pl.name} aoMudar={v => set('name', v)} />
+        <Escolha rotulo="Material" valor={pl.mat} opcoes={[['concreto', 'Concreto armado'], ['bloco', 'Bloco pilar grauteado'], ['metalico', 'Metálico'], ['generico', 'Genérico']]} aoMudar={v => set('mat', v)} />
+      </Dois>
+      <Dois>
+        <Campo rotulo="Dimensão em X" sufixo="cm" valor={pl.bx} faixa="b" aoMudar={v => set('bx', v)} />
+        <Campo rotulo="Dimensão em Y" sufixo="cm" valor={pl.by} faixa="b" aoMudar={v => set('by', v)} />
+      </Dois>
+      <Dois>
+        <Campo rotulo="Centro X" sufixo="cm" valor={pl.x} aoMudar={v => set('x', v)} />
+        <Campo rotulo="Centro Y" sufixo="cm" valor={pl.y} aoMudar={v => set('y', v)} />
+      </Dois>
+      <Dois>
+        <Campo rotulo="Base" sufixo="cm" valor={pl.base} faixa="base" aoMudar={v => set('base', v)} />
+        <Campo rotulo="Topo" sufixo="cm" valor={pl.top} vazio faixa="top" ph={info ? `${fmt(info.top)} (auto)` : 'auto'} aoMudar={v => set('top', v)} />
+      </Dois>
+    </div>
+    {info && <dl className="dados"><dt>Paredes interrompidas</dt><dd>{info.sup.join(', ') || 'nenhuma'}</dd><dt>Altura</dt><dd className="num">{fmt(info.bot)} a {fmt(info.top)} cm</dd></dl>}
+    {iss.length ? <Aviso>{iss.map((w, i) => <div key={i}><b>{w.line}</b> {w.msg.replace(`Pilar ${pl.name} `, '')}</div>)}</Aviso> : <Aviso ok>Faces na malha de juntas: a alvenaria encosta no pilar sem cortes.</Aviso>}
+    <p className="vazio">Só modulação: o programa não dimensiona o pilar nem conta com ele no cálculo da alvenaria.</p>
+    <div className="acoes">
+      {iss.length > 0 && <button type="button" className="bt-principal" onClick={ajustar}>Ajustar à modulação</button>}
+      <Excluir p={p} tipo="pilar" rotulo="pilar" />
+    </div>
+  </>;
+}
+
+function SemSelecao(p: Props) {
+  const {S, pav, setSel, trocar, aoPavimento} = p;
+  const i = S.floors.findIndex((f: any) => f.id === pav.id), n = S.floors.length;
+  const nomeNovo = i === n - 1 ? `${n}º pavimento` : 'Pavimento';
+  const novoPav = (copia: boolean) => {
+    const N = JSON.parse(JSON.stringify(S)), f = N.floors[i];
+    const g = copia ? copiarPavimento(f, nomeNovo, novoId) : pavimentoVazio(novoId(), nomeNovo);
+    N.floors.splice(i + 1, 0, g); sincronizarAtivo(N, g.id); trocar(N); aoPavimento(g.id);
+  };
+  const excluirPav = () => {
+    const N = JSON.parse(JSON.stringify(S)); N.floors.splice(i, 1);
+    const nf = N.floors[Math.max(0, i - 1)]; sincronizarAtivo(N, nf.id); trocar(N); aoPavimento(nf.id);
+  };
+  const mudarPav = (k: 'name' | 'repeat', v: any) => {
+    const N = JSON.parse(JSON.stringify(S)), f = N.floors[i];
+    f[k] = k === 'repeat' ? Math.max(1, Math.round(v)) : v; trocar(N);
+  };
+  const outros: [TipoElemento, any, string][] = [
+    ...pav.slabs.map(x => ['laje', x, `laje · h ${fmt(x.esp)} · nível ${fmt(x.level)}`] as [TipoElemento, any, string]),
+    ...pav.beams.map(x => ['viga', x, `viga ${fmt(x.b)}×${fmt(x.h)}`] as [TipoElemento, any, string]),
+    ...pav.stairs.map(x => ['escada', x, `escada ${fmt(x.base)} → ${fmt(x.top)}`] as [TipoElemento, any, string]),
+    ...pav.pillars.map(x => ['pilar', x, `pilar ${fmt(x.bx)}×${fmt(x.by)}`] as [TipoElemento, any, string])
+  ];
+  const nEst = pav.walls.filter(w => w.kind !== 'vedacao').length;
+  return <>
+    <Titulo nome={pav.name} tag={pav.repeat > 1 ? `tipo ×${pav.repeat}` : 'pavimento'} />
+    <div className="form">
+      <Dois>
+        <Campo rotulo="Nome do pavimento" texto valor={pav.name} aoMudar={v => mudarPav('name', v)} />
+        <Campo rotulo="Repetições (tipo)" valor={pav.repeat} validar={v => v < 1 ? 'Mínimo 1' : null} aoMudar={v => mudarPav('repeat', v)} />
+      </Dois>
+      <div className="acoes">
+        <button type="button" className="bt-secundario" onClick={() => novoPav(true)}>+ Acima (cópia deste)</button>
+        <button type="button" className="bt-secundario" onClick={() => novoPav(false)}>+ Acima (vazio)</button>
+        {n > 1 && <button type="button" className="bt-perigo" onClick={excluirPav}>Excluir pavimento</button>}
+      </div>
+    </div>
+    <section className="cartao">
+      <div className="rotulo">Paredes ({nEst} estruturais, {pav.walls.length - nEst} vedação)</div>
+      <div className="lista">
+        {pav.walls.map(w => <button key={w.id} type="button" className="item" onClick={() => setSel({tipo: 'parede', id: w.id})}><span>{w.name}{w.kind === 'vedacao' ? ' · ved.' : ''}</span><small>{fmt(comprimento(w))} cm</small></button>)}
+        {!pav.walls.length && <span className="vazio">Nenhuma parede. Use a ferramenta Estrutural (W) e clique no início e no fim.</span>}
+      </div>
+    </section>
+    {outros.length > 0 && <section className="cartao">
+      <div className="rotulo">Lajes, vigas, escadas e pilares</div>
+      <div className="lista">{outros.map(([t, x, d]) => <button key={x.id} type="button" className="item" onClick={() => setSel({tipo: t, id: x.id})}><span>{x.name}</span><small>{d}</small></button>)}</div>
+    </section>}
+    <p className="vazio"><b>Atalhos:</b> V selecionar · W estrutural · Q vedação · D porta · J janela · L laje · B viga · E escada · P pilar · G graute · Delete exclui · Ctrl+Z desfaz · Ctrl+Y refaz. Tudo se prende às pontas das paredes, aos alinhamentos e à malha de {fmt(p.C.grid)} cm.</p>
+  </>;
+}

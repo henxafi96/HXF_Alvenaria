@@ -1,5 +1,5 @@
 // Teste de fumaça do frontend montado (packages/web/dist): serve os arquivos, abre no Chrome instalado, passa pelas
-// vistas Planta, Fiadas e 3D, abre as pendências e troca de exemplo. Falha em qualquer erro da página.
+// vistas Planta, Fiadas e 3D, lança paredes e uma porta, arrasta uma parede, desfaz, abre as pendências e troca de exemplo. Falha em qualquer erro da página.
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
 import {extname, join, dirname} from 'node:path';
@@ -20,11 +20,27 @@ await pg.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
 const passo = async (nome, fn) => { try { await fn(); } catch (e) { erros.push(`${nome}: ${e.message.split('\n')[0]}`); } };
 await pg.goto(url); await pg.waitForTimeout(800);
 await passo('planta', async () => { await pg.locator('[aria-label="Parede P5"] rect').first().click(); await pg.getByRole('heading', {name: 'Parede P5'}).waitFor({timeout: 3000}); });
+// clique em coordenadas da planta (cm)
+const tela = (x, y) => pg.evaluate(([x, y]) => { const s = document.querySelector('.desenho svg'), p = s.createSVGPoint(); p.x = x; p.y = y; const q = p.matrixTransform(s.getScreenCTM()); return [q.x, q.y]; }, [x, y]);
+const clique = async (x, y) => { const [a, b] = await tela(x, y); await pg.mouse.move(a + 1, b + 1); await pg.mouse.click(a + 1, b + 1); await pg.waitForTimeout(150); };
+await passo('lançamento', async () => {
+  await pg.keyboard.press('Escape'); await pg.mouse.move(700, 500); await pg.mouse.wheel(0, 250); await pg.waitForTimeout(150);
+  await pg.keyboard.press('w'); await clique(600, 0); await clique(750, 0); await clique(750, 450); await pg.keyboard.press('Escape');
+  await pg.getByRole('heading', {name: 'Parede P9'}).waitFor({timeout: 3000});
+  await pg.keyboard.press('d'); await clique(750, 225); await pg.getByRole('heading', {name: 'Porta 91 × 220'}).waitFor({timeout: 3000});
+  await pg.keyboard.press('Escape');
+  const [a, b] = await tela(750, 100), [c] = await tela(780, 100);
+  await clique(750, 100); await pg.mouse.move(a, b); await pg.mouse.down(); for (let i = 1; i <= 6; i++) await pg.mouse.move(a + (c - a) * i / 6, b); await pg.mouse.up(); await pg.waitForTimeout(300);
+  if (await pg.getByLabel('X inicial (cm)').inputValue() !== '780') throw new Error('arrasto da parede não chegou em x = 780');
+  await pg.keyboard.press('Control+z'); await pg.waitForTimeout(300);
+  if (await pg.getByLabel('X inicial (cm)').inputValue() !== '750') throw new Error('desfazer não voltou a parede');
+  await pg.keyboard.press('Escape');
+});
 await passo('fiadas', async () => { await pg.keyboard.press('f'); await pg.getByText('Fiada 1 de 14').waitFor({timeout: 3000}); await pg.keyboard.press('PageUp'); await pg.getByText('Fiada 2 de 14').waitFor({timeout: 3000}); });
 await passo('3d', async () => { await pg.keyboard.press('Escape'); await pg.keyboard.press('3'); await pg.locator('.tres canvas').waitFor({timeout: 5000}); await pg.getByRole('radio', {name: 'Opacos'}).click(); });
 await passo('pendências', async () => { await pg.locator('.bt-pend').click(); await pg.getByRole('dialog').waitFor({timeout: 3000}); await pg.getByRole('button', {name: 'Fechar'}).click(); });
-await passo('exemplo', async () => { await pg.selectOption('select[aria-label="Abrir um exemplo"]', 'sobrado-blb39'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 5000}).catch(async () => { await pg.keyboard.press('p'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 3000}); }); });
+await passo('exemplo', async () => { await pg.selectOption('select[aria-label="Abrir um exemplo"]', 'sobrado-blb39'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 5000}).catch(async () => { await pg.keyboard.press('1'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 3000}); }); });
 await b.close(); srv.close();
 const reais = erros.filter(e => !/fonts\.googleapis|ERR_FAILED/.test(e));
 if (reais.length) { console.error('falhou:\n' + reais.join('\n')); process.exit(1); }
-console.log('fumaça do frontend: ok (planta, fiadas, 3D, pendências, exemplo)');
+console.log('fumaça do frontend: ok (planta, lançamento, fiadas, 3D, pendências, exemplo)');

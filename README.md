@@ -9,7 +9,7 @@ complementar (NBR 6118) e fundações (NBR 6122). Escopo atual: edificações de
 |---|---|
 | `packages/core/src` | `@hxf/core`: módulos já migrados para TypeScript estrito, sem dependência de interface. Destino de toda a lógica nova. |
 | `packages/core/src/motor` | motor de cálculo (paginação, alvenaria, concreto, norma, fundações) em TypeScript estrito. |
-| `packages/web` | `@hxf/web`: novo frontend em React + Vite (etapa 3), sobre o motor do core. Área de trabalho com etapas, vistas Planta · Fiadas · 3D e pendências. |
+| `packages/web` | `@hxf/web`: novo frontend em React + Vite (etapa 3), sobre o motor do core. Área de trabalho com etapas, vistas Planta · Fiadas · 3D, pendências e lançamento/edição na planta (ferramentas com atalho, encaixe, arrasto, desfazer). |
 | `prototipo/src` | interface do protótipo (scripts clássicos). O build empacota o motor e a interface num único HTML. |
 | `prototipo/test` | testes de caracterização (snapshots de projetos-exemplo) e invariantes físicas. |
 
@@ -23,7 +23,7 @@ npm run build:prototipo  # gera prototipo/dist/index.html
 npm run fumaca           # abre o HTML no Chrome, carrega o exemplo e percorre as abas
 npm run dev              # frontend novo em http://localhost:5173
 npm run build:web        # gera packages/web/dist
-npm run fumaca:web       # abre o frontend no Chrome e percorre planta, fiadas, 3D e pendências
+npm run fumaca:web       # abre o frontend no Chrome e percorre planta, lançamento, fiadas, 3D e pendências
 npm run check            # tudo acima
 ```
 
