@@ -8,6 +8,7 @@
  */
 import {fmt} from '../unidades';
 import {DURABILIDADE} from '../norma/nbr6118';
+import {CALC_VERSION} from '../versao';
 import {escreverDocx, trechosDeHtml, type BlocoDoc, type DocumentoDocx, type Trecho} from './docx';
 import type {EntradaEntregaveis} from './entregaveis';
 import {avisosPlacasRadier} from './fundacao';
@@ -37,7 +38,7 @@ export function memorialDeCalculo(E: EntradaEntregaveis, D: DadosProjeto, M: Pic
   // capa e sumário
   B.push({k: 'titulo', texto: 'MEMORIAL DE CÁLCULO ESTRUTURAL', sub: 'Alvenaria estrutural' + (conc ? ' e elementos de concreto armado' : '')});
   B.push(p([{t: D.obra || 'Obra', b: true}], undefined));
-  for (const [r, v] of [['Cliente', D.cliente], ['Endereço', D.endereco], ['Responsável técnico', [M.responsavel, M.registro].filter(Boolean).join(' - ')], ['Revisão', `${D.revisao || '0'}${D.data ? ` - ${D.data}` : ''}`]] as const)
+  for (const [r, v] of [['Cliente', D.cliente], ['Endereço', D.endereco], ['Responsável técnico', [M.responsavel, M.registro].filter(Boolean).join(' - ')], ['Revisão', `${D.revisao || '0'}${D.data ? ` - ${D.data}` : ''}`], ['Programa', `HXF Alvenaria ${CALC_VERSION}`]] as const)
     if (v) B.push(p([{t: `${r}: `, b: true}, {t: v}]));
   if (D.preliminar) B.push(p('Versão preliminar: há pendências bloqueantes no projeto (ver a seção 12). Não usar para execução.', 'nota'));
   B.push({k: 'quebra'}, {k: 'sumario'}, {k: 'quebra'});
@@ -50,7 +51,7 @@ export function memorialDeCalculo(E: EntradaEntregaveis, D: DadosProjeto, M: Pic
     const R = E.pag[f.id];
     return [f.name, String(Math.max(1, f.repeat ?? 1)), String(R?.lines.filter((l: any) => l.kind !== 'vedacao').length ?? 0), String(f.slabs?.length ?? 0), String(f.beams?.length ?? 0), String(f.stairs?.length ?? 0)];
   }), [3, 2, 2, 2, 2, 2]);
-  B.push(p('O dimensionamento foi feito com o programa HXF Alvenaria. Os resultados devem ser conferidos pelo responsável técnico, que pode editar este documento.', 'nota'));
+  B.push(p(`O dimensionamento foi feito com o programa HXF Alvenaria, versão de cálculo ${CALC_VERSION}. Os resultados devem ser conferidos pelo responsável técnico, que pode editar este documento.`, 'nota'));
 
   // 2 normas
   h1('2 NORMAS TÉCNICAS');
@@ -202,7 +203,7 @@ export function memorialDeCalculo(E: EntradaEntregaveis, D: DadosProjeto, M: Pic
   B.push(p('As resistências dos materiais adotadas devem ser comprovadas no controle tecnológico da obra (NBR 16868-2 e NBR 12655). Qualquer alteração de arquitetura, uso ou cargas exige a revisão deste dimensionamento.'));
   B.push(p(''), p(''), p('_______________________________________________'));
   B.push(p([{t: M.responsavel || 'Responsável técnico', b: true}]), p(M.registro || 'CREA/CAU nº'), p(D.data || ''));
-  return {titulo: `Memorial de cálculo - ${D.obra || 'HXF Alvenaria'}`, rodape: `${D.obra || 'Memorial de cálculo'} - rev. ${D.revisao || '0'}`, blocos: B};
+  return {titulo: `Memorial de cálculo - ${D.obra || 'HXF Alvenaria'}`, rodape: `${D.obra || 'Memorial de cálculo'} - rev. ${D.revisao || '0'} - HXF Alvenaria ${CALC_VERSION}`, blocos: B};
 }
 
 /** arquivo .docx do memorial de cálculo */

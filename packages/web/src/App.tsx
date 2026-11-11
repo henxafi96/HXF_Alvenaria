@@ -16,16 +16,17 @@ import {Elevacao} from './vistas/Elevacao';
 import {Entregaveis} from './componentes/Entregaveis';
 import {Planta} from './vistas/Planta';
 import {chaveElemento3D, Vista3D, type Fund3D, type Opcoes3D} from './vistas/Vista3D';
+import {CHAVE, guardarReserva} from './estado/armazenamento';
 import casa from './exemplos/casa-29.json';
 import sobrado from './exemplos/sobrado-blb39.json';
 
 const EXEMPLOS: Record<string, unknown> = {'casa-29': casa, 'sobrado-blb39': sobrado};
-const CHAVE = 'hxf-web-projeto';
 const teclas = (l: typeof FERRAMENTAS): Record<string, FerramentaId> => Object.fromEntries(l.map(f => [f.tecla.toLowerCase(), f.id]));
 const TECLAS = teclas(FERRAMENTAS), TECLAS_FUND = teclas(FERRAMENTAS_FUND);
 
 function inicial(): any {
-  try { const t = localStorage.getItem(CHAVE); if (t) return prepararProjeto(JSON.parse(t)); } catch { /* armazenamento indisponível ou arquivo corrompido */ }
+  try { const t = localStorage.getItem(CHAVE); if (t) return prepararProjeto(JSON.parse(t)); }
+  catch { guardarReserva(); /* arquivo salvo ilegível: fica na reserva em vez de ser sobrescrito pelo exemplo */ }
   return prepararProjeto(casa);
 }
 

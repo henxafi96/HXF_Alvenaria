@@ -1,7 +1,7 @@
 /* Memorial de cálculo (.docx): documento montado com as memórias do motor e o gravador WordprocessingML. */
 import {readFileSync} from 'node:fs';
 import {describe, expect, it} from 'vitest';
-import {trechosDeHtml, escreverDocx, memorialDeCalculo, docxMemorial, modeloPadrao, type BlocoDoc} from '../src';
+import {CALC_VERSION, trechosDeHtml, escreverDocx, memorialDeCalculo, docxMemorial, modeloPadrao, type BlocoDoc} from '../src';
 import {migrate, paginate, floorView, calcStructure, concAll, fundAll, fundAutoEls} from '../src/motor';
 
 function projeto(nome: string) {
@@ -40,7 +40,7 @@ describe('memorial do projeto', () => {
     expect(h1.map(t => t.split(' ')[0])).toEqual(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12']);
     expect(h1[0]).toBe('1 IDENTIFICAÇÃO E OBJETO'); expect(h1[11]).toBe('12 CONCLUSÃO E RESPONSABILIDADE TÉCNICA');
     const tudo = doc.blocos.map(texto).join('\n');
-    expect(tudo).toContain('Casa teste'); expect(tudo).toContain('Eng. Fulano'); expect(tudo).toContain('ABNT NBR 16868-1:2020');
+    expect(tudo).toContain('Casa teste'); expect(tudo).toContain(`HXF Alvenaria ${CALC_VERSION}`); expect(doc.rodape).toContain(CALC_VERSION); expect(tudo).toContain('Eng. Fulano'); expect(tudo).toContain('ABNT NBR 16868-1:2020');
     const mat = doc.blocos.find(b => b.k === 'tabela' && b.cab[0] === 'Nível' && b.cab[1] === 'f_bk (MPa)') as Extract<BlocoDoc, {k: 'tabela'}>;
     expect(mat.linhas[0]![0]).toBe(E.alv.levels[0].name); expect(mat.linhas[0]![1]).toBe(String(E.alv.levels[0].spec.fbk).replace('.', ','));
   });

@@ -2,7 +2,8 @@
 import {describe, expect, it} from 'vitest';
 import {
   desenhoFiada, desenhoElevacao, escalaQueCabe, areaUtil, larguraColuna, modeloPadrao, gerarPranchas, escreverDxf, escreverPdf, textoPdf, larguraTexto,
-  lerDxf, bytesCp1252, limitesDe, novaParede, novaLaje, novaAbertura, pavimentoVazio, type DadosProjeto
+  lerDxf, bytesCp1252, limitesDe, novaParede, novaLaje, novaAbertura, pavimentoVazio, type DadosProjeto,
+  CALC_VERSION
 } from '../src';
 import {defaultConfig, migrate, paginate, floorView} from '../src/motor';
 
@@ -58,6 +59,9 @@ describe('pranchas', () => {
   it('com pendências, a prancha leva a marca de preliminar', () => {
     const {S, pag} = casa(), P = gerarPranchas({S, pag}, {...modeloPadrao(), formato: 'A3', leiaute: 'nbr'}, {...D, preliminar: true});
     expect(P[0]!.papel.some(p => p.t === 'texto' && p.s.startsWith('PRELIMINAR'))).toBe(true);
+    expect(P[0]!.papel.some(p => p.t === 'texto' && p.s.includes(`HXF Alvenaria ${CALC_VERSION}`))).toBe(true);
+    const Pc = gerarPranchas({S, pag}, modeloPadrao(), D);
+    expect(Pc[0]!.papel.some(p => p.t === 'texto' && p.s === `HXF Alvenaria ${CALC_VERSION}`)).toBe(true);
   });
 });
 
