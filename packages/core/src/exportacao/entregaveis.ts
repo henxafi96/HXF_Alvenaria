@@ -5,7 +5,7 @@
  */
 import {fmt} from '../unidades';
 import {type LinhaFerro} from '../motor/norma';
-import {barrasDaParede, barrasHorizontais, desenhoModulacao, type AcoDaParede, fiadaDeCanaleta, leituraDaPlanta} from './modulacao';
+import {BARRA_CINTA_PADRAO, barrasDaParede, barrasHorizontais, desenhoModulacao, desenhoSecaoCanaleta, lerBarra, type AcoDaParede, fiadaDeCanaleta, leituraDaPlanta} from './modulacao';
 import {concretoEForma, decimais, desenhoArmacaoLajes, desenhoFormas, desenhoSecaoViga, desenhoViga, ESCALA_SECAO, linhasQuadroFerros, resumoComPerdas, vigasParaDetalhe} from './estrutura';
 import {floorHeight} from '../motor/paginacao';
 import {arranquesDasParedes, desenhoArmaduraRadier, desenhoSecaoRadier, embutimentoArranque} from './fundacao';
@@ -58,9 +58,17 @@ export function desenhosDoProjeto(E: EntradaEntregaveis, M: ModeloExportacao): {
   const aco = M.pranchas.elevacoes ? acoDasParedes(E) : null;
   if (aco) E.S.floors.forEach(f => {
     const R = E.pag[f.id]; if (!R || !R.lines.length) return;
-    out.push({grupo: `Modulação das paredes${nome(f)}`, escala: M.escalaElevacao, desenhos: R.lines.map(l => desenhoModulacao(l, R, {
+    const ds = R.lines.map(l => desenhoModulacao(l, R, {
       bh: E.S.config.bh, sistema: String(E.S.config.system ?? 'bloco'), junta: E.S.config.joint ?? 1, medidas: M.medidas,
-      titulo: `Modulação da parede ${l.label}${multi ? ` - ${f.name}` : ''}`, el: pre(f) + l.label, aco: aco.get(f.id + '|' + l.key)!}))});
+      titulo: `Modulação da parede ${l.label}${multi ? ` - ${f.name}` : ''}`, el: pre(f) + l.label, aco: aco.get(f.id + '|' + l.key)!}));
+    // seção típica da canaleta, a 1:5, ao lado das modulações (sistema de blocos; o tijolo ecológico tem canaleta própria)
+    const temCanaleta = R.lines.some(l => l.courses.some(c => c.pieces.some(p => p.can || p.lb)));
+    if (temCanaleta && E.S.config.system !== 'ecologico') {
+      const fgk = Math.max(0, ...(E.alv?.levels ?? []).filter(L => L.f?.id === f.id && L.spec).map(L => L.spec!.fgk ?? 0));
+      ds.push(desenhoSecaoCanaleta({t: E.S.config.t, bh: E.S.config.bh, cob: E.S.calc?.cob ?? 4, barra: lerBarra(E.S.config.barraCinta ?? BARRA_CINTA_PADRAO) ?? {n: 1, phi: 10}, ...(fgk > 0 ? {fgk} : {})},
+        `Seção típica da canaleta${nome(f)}`));
+    }
+    out.push({grupo: `Modulação das paredes${nome(f)}`, escala: M.escalaElevacao, desenhos: ds, escalas: ds.map((_, i) => (i < R.lines.length ? M.escalaElevacao : 5))});
   });
   const els = E.S.fund?.els, f0 = E.S.floors[0], R0 = f0 ? E.pag[f0.id] : undefined;
   if (M.pranchas.fundacao && R0 && els && [els.blocos, els.sapatas, els.baldrames, els.radiers].some((a: unknown[] | undefined) => a?.length))
