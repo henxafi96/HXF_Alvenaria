@@ -2,9 +2,10 @@
 import {describe, expect, it} from 'vitest';
 import {
   lerBarra, barrasDaParede, materiaisDaParede, desenhoModulacao, eixosDaPlanta, leituraDaPlanta, fiadaDeCanaleta, desenhoFiada, lajeNoTopo,
-  novaParede, novaLaje, novaAbertura, pavimentoVazio, ESPERA_PADRAO_PHI, premissa, padraoDe, type Primitiva
+  novaParede, novaLaje, novaAbertura, pavimentoVazio, ESPERA_PADRAO_PHI, premissa, padraoDe, type Primitiva,
+  trechosDeCanaleta, acoDasParedes, BARRA_CINTA_PADRAO
 } from '../src';
-import {defaultConfig, migrate, paginate, floorView} from '../src/motor';
+import {defaultConfig, migrate, paginate, floorView, calcStructure} from '../src/motor';
 
 const C = defaultConfig('29');
 function casa() {
@@ -85,5 +86,58 @@ describe('leitura da planta de fiadas', () => {
       const n = (kk: number) => R.lines.reduce((a, l) => a + (l.courses[kk]?.pieces.filter(p => p.can || p.lb).length ?? 0), 0);
       for (let j = 2; j < R.maxC - 1; j++) expect(n(k)).toBeGreaterThanOrEqual(n(j));
     }
+  });
+});
+
+describe('armadura horizontal e quinas sem barra repetida', () => {
+  const montar = () => {
+    const {S, R} = casa(), pag = {F1: R}, alv = calcStructure(S, pag);
+    return {S, R, alv, A: acoDasParedes({S, pag, alv})};
+  };
+  it('cinta do respaldo: corrida na parede de 450 (464 entre faces) e ancorada 55φ nas duas quinas → 464 + 55 + 55 = 574', () => {
+    const {R, A} = montar(), l = R.lines.find(x => x.label === 'PAR002')!, a = A.get('F1|' + l.key)!;
+    const top = l.courses.length - 1;
+    expect(trechosDeCanaleta(l, top)).toEqual([[-7, 457]]);
+    expect(a.linhas.find(r => r.obs.startsWith('horizontal na cinta'))).toMatchObject({phi: 10, n: 1, comp: 574});
+  });
+  it('respaldo da parede com encontro no meio: dois trechos iguais (280 + 55) na mesma posição, 2 barras', () => {
+    const {R, A} = montar(), l = R.lines.find(x => x.label === 'PAR001')!, cintas = A.get('F1|' + l.key)!.linhas.filter(r => r.obs.startsWith('horizontal na cinta'));
+    expect(cintas).toHaveLength(1);
+    expect(cintas[0]).toMatchObject({n: 2, comp: 335});
+  });
+  it('verga e contraverga de alvenaria armada com a barra dimensionada e o comprimento do motor (vão + 2 × 30)', () => {
+    const {S, R, alv, A} = montar(), l = R.lines.find(x => x.label === 'PAR001')!, o = l.ops[0]!, rows = A.get('F1|' + l.key)!.linhas;
+    const v = alv.vergas.find((x: any) => x.o.id === o.id), b = lerBarra(v.rec.r.sol.txt)!;
+    expect(rows.find(r => r.obs === 'verga de alvenaria armada')).toMatchObject({phi: b.phi, n: b.n, comp: o.w + 2 * S.config.apoio});
+    expect(rows.some(r => r.obs === 'contraverga de alvenaria armada')).toBe(true);
+  });
+  it('ponto de graute de quina ou encontro conta numa parede só; a outra indica a dona', () => {
+    const {R, A} = montar();
+    const fisico = new Set<string>();
+    for (const l of R.lines) for (const p of l.pts) fisico.add(l.o === 'H' ? `${l.x1 + p.d},${l.y1}` : `${l.x1},${l.y1 + p.d}`);
+    const contadas = [...A.values()].reduce((s, a) => s + a.linhas.filter(r => r.obs.startsWith('vertical')).reduce((t, r) => t + r.n, 0), 0);
+    expect(contadas).toBe(fisico.size);
+    const interna = A.get('F1|' + R.lines.find(x => x.label === 'PAR005')!.key)!;
+    expect(interna.linhas.filter(r => r.obs.startsWith('vertical'))).toHaveLength(0);
+    expect([...interna.donoDoPonto!.values()].sort()).toEqual(['PAR001', 'PAR004']);
+  });
+  it('verga na fiada do respaldo (porta de 260): sai a barra da cinta e também a da verga, uma vez', () => {
+    const f = pavimentoVazio('F1', 'Térreo');
+    const p = (id: string, x1: number, y1: number, x2: number, y2: number) => f.walls.push(novaParede(f, {x: x1, y: y1}, {x: x2, y: y2}, 'estrutural', id)!);
+    p('a', 0, 0, 600, 0); p('b', 0, 0, 0, 450); p('c', 600, 0, 600, 450); p('d', 0, 450, 600, 450);
+    const o = novaAbertura(C, f.walls[0]!, 'porta', null, 'o'); o.h = 260; f.openings.push(o);
+    f.slabs.push(novaLaje(f, {x: 0, y: 0}, {x: 600, y: 450}, C, 'l')!);
+    const S = migrate({config: C, floors: [f]}), R = paginate(floorView(S, S.floors[0])), alv = calcStructure(S, {F1: R});
+    const l = R.lines.find(x => x.label === 'PAR001')!, lo = l.ops[0]!;
+    expect(lo.kVerga).toBe(l.courses.length - 1);
+    const rows = acoDasParedes({S, pag: {F1: R}, alv}).get('F1|' + l.key)!.linhas;
+    const v = alv.vergas.find((x: any) => x.o.id === lo.id);
+    if (!v.concreto) expect(rows.filter(r => r.obs === 'verga de alvenaria armada').reduce((a, r) => a + r.n, 0)).toBe(lerBarra(v.rec.r.sol.txt)!.n);
+    expect(rows.some(r => r.obs.startsWith('horizontal na cinta'))).toBe(true);
+  });
+  it('a barra das cintas vem da premissa (padrão 1Ø10)', () => {
+    const {S} = casa();
+    expect(BARRA_CINTA_PADRAO).toBe('1Ø10');
+    expect(padraoDe(S, premissa('config.barraCinta')!)).toBe('1Ø10');
   });
 });

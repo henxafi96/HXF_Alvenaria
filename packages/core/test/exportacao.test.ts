@@ -40,14 +40,19 @@ describe('pranchas', () => {
     expect(escalaQueCabe({x0: 0, y0: 0, x1: 3000, y1: 450}, 50, 'A3', true)).toEqual({escala: 100, cabe: true});
     expect(escalaQueCabe({x0: 0, y0: 0, x1: 3000, y1: 450}, 50, 'A3', false)).toEqual({escala: 50, cabe: false});
   });
-  it('leiaute NBR em A3: uma folha por grupo (fiadas, modulação a 1:25 uma parede por folha, formas, quadro de ferros e quantitativo), numeradas 01/N … N/N', () => {
+  it('leiaute NBR em A3: uma folha por grupo (fiadas, modulação das 4 paredes a 1:25, formas, quadro de ferros e quantitativo), numeradas 01/N … N/N', () => {
     // sem o resultado do concreto não há armação; a laje lançada dá a planta de formas e as barras verticais das paredes, o quadro de ferros
     const {S, pag} = casa(), P = gerarPranchas({S, pag}, {...modeloPadrao(), formato: 'A3', leiaute: 'nbr'}, D);
-    expect(P.map(p => p.titulo)).toEqual(['Planta da 1ª fiada (marcação)', 'Plantas das fiadas', 'Modulação das paredes (1/4)', 'Modulação das paredes (2/4)',
-      'Modulação das paredes (3/4)', 'Modulação das paredes (4/4)', 'Planta de formas', 'Quadro de ferros', 'Quantitativo de materiais']);
+    const t = P.map(p => p.titulo), mod = P.filter(p => p.titulo.startsWith('Modulação das paredes'));
+    expect(t.slice(0, 2)).toEqual(['Planta da 1ª fiada (marcação)', 'Plantas das fiadas']);
+    expect(t.slice(-3)).toEqual(['Planta de formas', 'Quadro de ferros', 'Quantitativo de materiais']);
+    expect(mod.length).toBe(P.length - 5);
+    expect(mod.reduce((a, p) => a + p.vistas.length, 0)).toBe(4);
+    // a 1:25 a modulação com a armadura horizontal pode não caber na altura útil da A3: o ajuste automático sobe para 1:50
+    expect(mod.every(p => p.escalas.every(e => e === 25 || e === 50))).toBe(true);
     const folha = (i: number) => P[i]!.papel.find(p => p.t === 'texto' && /^\d\d\/\d\d$/.test(p.s));
-    expect(folha(0)).toMatchObject({s: '01/09'}); expect(folha(8)).toMatchObject({s: '09/09'});
-    expect(P.slice(2, 6).map(p => p.escalas)).toEqual([[25], [25], [25], [25]]);
+    const N = String(P.length).padStart(2, '0');
+    expect(folha(0)).toMatchObject({s: `01/${N}`}); expect(folha(P.length - 1)).toMatchObject({s: `${N}/${N}`});
     expect(P[0]!.papel.some(p => p.t === 'texto' && p.s === 'ESCALA')).toBe(true);
   });
   it('com pendências, a prancha leva a marca de preliminar', () => {

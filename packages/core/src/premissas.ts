@@ -8,7 +8,7 @@
  * CONC_DEF, FUND_DEF), que dependem do sistema construtivo e da família.
  * Unidades conforme unidades.ts, exceto onde o motor guarda outra (σ_adm em kPa, k_v em kN/m³, como no protótipo).
  */
-import {ESPERA_PADRAO_PHI} from './exportacao/modulacao';
+import {BARRA_CINTA_PADRAO, ESPERA_PADRAO_PHI} from './exportacao/modulacao';
 import {FAIXAS, dentroDaFaixa} from './validacao';
 import {fmt} from './unidades';
 import {defaultConfig, FAMILIES, SYSTEMS} from './motor/paginacao';
@@ -88,6 +88,7 @@ export const PREMISSAS: Premissa[] = [
   num('config.coximF', 'regras', 'Fiadas de coxim', {unidade: 'fiadas'}),
   num('config.espelho', 'regras', 'Espelho alvo da escada', {unidade: 'cm', norma: 'Fórmula de Blondel: 63 ≤ 2e + p ≤ 64 cm'}),
   {id: 'config.barra', origem: 'config', chave: 'barra', grupo: 'regras', rotulo: 'Armadura padrão dos pontos de graute', tipo: 'texto', essencial: true, ajuda: 'Ex.: 1Ø10, 1Ø12,5.'},
+  {id: 'config.barraCinta', origem: 'config', chave: 'barraCinta', grupo: 'regras', rotulo: 'Armadura das cintas de canaleta', tipo: 'texto', ajuda: 'Barra corrida nas canaletas de respaldo e nas cintas (ex.: 1Ø10), ancorada nas paredes que chegam com a espera abaixo. Vergas e contravergas usam a armadura dimensionada.', norma: 'Padrão do escritório, a confirmar pelo revisor'},
   num('config.esperaPhi', 'regras', 'Espera das barras verticais para o pavimento de cima', {unidade: 'φ', ajuda: 'Comprimento de traspasse no graute, em diâmetros da barra (55φ: Ø10 → 55 cm). Só entra no detalhamento e no quadro de ferros.', norma: 'NBR 16868-1 (emendas por traspasse); padrão do escritório, a confirmar pelo revisor'}),
   bool('config.autoGraute', 'regras', 'Graute automático em cantos, encontros, bordas de vãos e pontas', {essencial: true}),
   // cargas
@@ -168,6 +169,7 @@ export function padraoDe(S: ProjetoPremissas, p: Premissa): Valor {
   if (p.origem === 'config') {
     if (p.chave === 'family') return Object.keys(FAMILIES).find(k => FAMILIES[k]!.sys === sys) ?? '29';
     if (p.chave === 'esperaPhi') return ESPERA_PADRAO_PHI;
+    if (p.chave === 'barraCinta') return BARRA_CINTA_PADRAO;
     const base = defaultConfig(FAMILIES[fam] ? fam : sys === 'ecologico' ? 'e125' : '29') as unknown as Record<string, Valor>;
     return base[p.chave] ?? null;
   }
