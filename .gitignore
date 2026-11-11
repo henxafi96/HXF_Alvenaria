@@ -3,3 +3,4 @@ prototipo/dist/
 coverage/
 *.log
 .DS_Store
+packages/web/dist/

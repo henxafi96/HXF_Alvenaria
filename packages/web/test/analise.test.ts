@@ -1,0 +1,35 @@
+import {describe, expect, it} from 'vitest';
+import casa from '../src/exemplos/casa-29.json';
+import {analisar, prepararProjeto} from '../src/estado/analise';
+
+describe('análise do projeto para a interface', () => {
+  const A = analisar(prepararProjeto(casa));
+  it('seis etapas na ordem do fluxo', () => {
+    expect(A.etapas.map(e => e.nome)).toEqual(['Lançamento', 'Paginação', 'Alvenaria', 'Concreto', 'Fundações', 'Entregáveis']);
+  });
+  it('pendências ordenadas por gravidade', () => {
+    const g = A.pendencias.map(p => p.gravidade), ordem = {bloqueia: 0, decisao: 1, conferir: 2};
+    expect(g.every((x, i) => i === 0 || ordem[g[i - 1]!] <= ordem[x])).toBe(true);
+  });
+  it('entregáveis bloqueados enquanto houver pendência que bloqueia', () => {
+    const b = A.pendencias.some(p => p.gravidade === 'bloqueia');
+    expect(A.etapas[5]!.estado).toBe(b ? 'bloqueada' : 'ok');
+  });
+  it('resumos da casa de exemplo (mesmos números do protótipo)', () => {
+    expect(A.etapas.map(e => e.resumo).slice(0, 5)).toEqual(['7 paredes · 1 pavimento(s)', '1.227 peças · 0 prumo(s)', 'f_bk 4 MPa', '4 painéis · 1 viga(s)', 'ainda não lançada']);
+    expect(A.pendencias.map(p => [p.gravidade, p.etapa, p.itens?.length])).toEqual([['bloqueia', 'fundacoes', 7], ['decisao', 'alvenaria', 2]]);
+    expect(A.pendencias[1]!.itens!.map(i => i.rotulo)).toEqual(['P2·2', 'P3·3']);
+  });
+  it('sem fundação lançada, uma pendência agregada', () => {
+    const S = prepararProjeto(casa); S.fund.els = {blocos: [], sapatas: [], baldrames: [], radiers: []};
+    const B = analisar(S);
+    expect(B.pendencias.filter(p => p.etapa === 'fundacoes' && p.gravidade === 'bloqueia')).toHaveLength(1);
+    expect(B.etapas[4]!.estado).toBe('vazia');
+  });
+  it('tijolo ecológico: só paginação', () => {
+    const S = prepararProjeto({...casa, config: {family: 'e125', system: 'ecologico'}});
+    const B = analisar(S);
+    expect(B.alv).toBeNull(); expect(B.calculoBloqueado).toMatch(/ecológico/);
+    expect(B.etapas.slice(2, 5).every(e => e.estado === 'bloqueada')).toBe(true);
+  });
+});
