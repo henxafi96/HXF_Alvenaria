@@ -25,11 +25,11 @@ describe('níveis intermediários', () => {
   it('altura em fiadas inteiras: 133 → 140, 5 → 20 (mínimo uma fiada)', () => {
     expect(alturaDeNivel(C, 133)).toBe(140); expect(alturaDeNivel(C, 5)).toBe(20);
   });
-  it('elementos lançados no nível: parede até 140, viga com topo 140, patamar LP1 com uso de corredor, escada chega a 150', () => {
+  it('elementos lançados no nível: parede até 140, viga com topo 140, patamar L002 com uso de corredor, escada chega a 150', () => {
     const f = casa(), n = novoNivel(f, C, 'n'); f.niveis.push(n);
     expect(novaParede(f, {x: 0, y: 200}, {x: 300, y: 200}, 'estrutural', 'w', n)).toMatchObject({h: 140, nv: 'n'});
     expect(novaViga(f, {x: 0, y: 200}, {x: 300, y: 200}, C, 'v', n)).toMatchObject({top: 140, nv: 'n'});
-    expect(novaLaje(f, {x: 0, y: 300}, {x: 300, y: 450}, C, 'l', n)).toMatchObject({name: 'LP1', level: 140, nv: 'n', uso: 'corr'});
+    expect(novaLaje(f, {x: 0, y: 300}, {x: 300, y: 450}, C, 'l', n)).toMatchObject({name: 'L002', level: 140, nv: 'n', uso: 'corr'});
     expect(novaEscada(f, {x: 0, y: 0}, {x: 90, y: 300}, C, 'e', n)).toMatchObject({base: 0, top: 150, nv: 'n'});
   });
   it('mudar a altura leva junto laje, viga, parede e a chegada da escada; excluir desfaz o vínculo', () => {

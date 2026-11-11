@@ -49,8 +49,8 @@ describe('projeto completo', () => {
   const {S, pag, conc, fund} = projeto();
   it('formas: lajes com espessura, viga tracejada com a seção', () => {
     const d = desenhoFormas(pag.F1, S.floors[0], 'Formas', S.config), t = textos(d.prims);
-    expect(t).toContain('L1 · h = 10');
-    expect(t.some(s => /^V1 14×\d+$/.test(s))).toBe(true);
+    expect(t).toContain('L001 · h = 10');
+    expect(t.some(s => /^V001 14×\d+$/.test(s))).toBe(true);
     expect(d.prims.filter(p => p.t === 'linha' && p.tracejado && p.c === 'concreto').length).toBe(4);
   });
   it('armação das lajes: cada positiva do quadro aparece como chamada no desenho', () => {
@@ -61,12 +61,12 @@ describe('projeto completo', () => {
   });
   it('vigas a detalhar: a aérea, as cintas de respaldo por trecho e os baldrames', () => {
     const v = vigasParaDetalhe(S, conc, fund);
-    expect(v.some(x => x.el === 'V1')).toBe(true);
+    expect(v.some(x => x.el === 'V001')).toBe(true);
     expect(v.filter(x => x.el.startsWith('VR')).length).toBe(conc.cintas!.reduce((a, c) => a + c.cb.segs.length, 0));
     expect(v.filter(x => fund.beams.some((b: any) => b.vb?.name === x.el)).length).toBe(fund.beams.length);
   });
   it('pranchas: formas, armação e quadro de ferros com todas as linhas e o total de aço', () => {
-    const P = gerarPranchas({S, pag, conc, fund}, modeloPadrao(), D), titulos = P.map(p => p.titulo);
+    const P = gerarPranchas({S, pag, conc, fund}, {...modeloPadrao(), formato: 'A3', leiaute: 'nbr'}, D), titulos = P.map(p => p.titulo);
     for (const g of ['Planta de formas', 'Armação das lajes', 'Armação das vigas', 'Quadro de ferros']) expect(titulos.some(s => s.startsWith(g))).toBe(true);
     const q = P.filter(p => p.titulo.startsWith('Quadro de ferros')).flatMap(p => textos(p.papel)), rows = barrasDoProjeto({conc, fund});
     // cada linha do quadro: elemento e posição na mesma ordem

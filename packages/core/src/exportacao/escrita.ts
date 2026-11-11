@@ -56,7 +56,7 @@ export function escreverDxf(desenhos: Desenho[], M: Pick<ModeloExportacao, 'cama
       } else if (p.t === 'circulo') { g(0, 'CIRCLE'); g(8, cam); g(10, X(p.x)); g(20, Y(p.y)); g(30, 0); g(40, p.r * k); }
       else {
         const al = p.al === 'centro' ? 1 : p.al === 'dir' ? 2 : 0;
-        g(0, 'TEXT'); g(8, cam); g(10, X(p.x)); g(20, Y(p.y)); g(30, 0); g(40, p.h * k); g(1, textoDxf(p.s));
+        g(0, 'TEXT'); g(8, cam); g(10, X(p.x)); g(20, Y(p.y)); g(30, 0); g(40, p.h * k); g(1, textoDxf(p.s)); if (p.rot) g(50, p.rot);
         if (al) { g(72, al); g(11, X(p.x)); g(21, Y(p.y)); g(31, 0); }
       }
     }
@@ -107,7 +107,10 @@ const n3 = (v: number): string => String(Math.round(v * 1000) / 1000);
 
 /** operadores de desenho de uma primitiva (coordenadas já em pontos) */
 function opsPrimitiva(p: Primitiva, T: (x: number, y: number) => [number, number], esc: number, linha: number): string {
-  if (p.t === 'linha') { const [a, b] = T(p.x1, p.y1), [c, d] = T(p.x2, p.y2); return `${p.tracejado ? '[3 2] 0 d ' : ''}${n3(linha)} w ${n3(a)} ${n3(b)} m ${n3(c)} ${n3(d)} l S${p.tracejado ? ' [] 0 d' : ''}\n`; }
+  if (p.t === 'linha') {
+    const [a, b] = T(p.x1, p.y1), [c, d] = T(p.x2, p.y2), cor = p.cor ? `${p.cor.map(n3).join(' ')} RG ` : '';
+    return `${cor}${p.tracejado ? '[3 2] 0 d ' : ''}${n3(p.espessura ?? linha)} w ${n3(a)} ${n3(b)} m ${n3(c)} ${n3(d)} l S${p.tracejado ? ' [] 0 d' : ''}${p.cor ? ' 0 G' : ''}\n`;
+  }
   if (p.t === 'poli') {
     let s = '';
     for (let i = 0; i < p.pts.length; i += 2) { const [x, y] = T(p.pts[i]!, p.pts[i + 1]!); s += `${n3(x)} ${n3(y)} ${i ? 'l' : 'm'} `; }
@@ -120,6 +123,11 @@ function opsPrimitiva(p: Primitiva, T: (x: number, y: number) => [number, number
     return p.fundo ? `${p.fundo.map(n3).join(' ')} rg ${n3(linha)} w ${s}B\n` : `${n3(linha)} w ${s}S\n`;
   }
   const h = p.h * esc, [x, y] = T(p.x, p.y), w = larguraTexto(p.s, h, p.negrito), x0 = p.al === 'centro' ? x - w / 2 : p.al === 'dir' ? x - w : x;
+  if (p.rot) {
+    // texto girado: matriz de texto com o alinhamento aplicado ao longo da direção do giro
+    const r = p.rot * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), d = x0 - x;
+    return `0 g BT /${p.negrito ? 'F2' : 'F1'} ${n3(h)} Tf ${n3(cs)} ${n3(sn)} ${n3(-sn)} ${n3(cs)} ${n3(x + d * cs)} ${n3(y + d * sn)} Tm (${textoPdf(p.s)}) Tj ET\n`;
+  }
   return `0 g BT /${p.negrito ? 'F2' : 'F1'} ${n3(h)} Tf ${n3(x0)} ${n3(y)} Td (${textoPdf(p.s)}) Tj ET\n`;
 }
 

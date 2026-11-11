@@ -6,7 +6,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {
   fmt, comprimento, horizontal, ajustarAbertura, ajustarPilar, modulo, novaAbertura, novoPontoGraute,
-  excluirElemento, copiarPavimento, pavimentoVazio, sincronizarAtivo, vincularNivel, novoNivel, definirAlturaNivel, excluirNivel, alturaFiada,
+  excluirElemento, copiarPavimento, pavimentoVazio, sincronizarAtivo, numerarPavimentos, renomearPorPavimento, nomePorPavimento, vincularNivel, novoNivel, definirAlturaNivel, excluirNivel, alturaFiada,
   type PavimentoL, type TipoElemento, type ConfigLancamento
 } from '@hxf/core';
 import {USOS, stairInfo, parseFiadas, floorHeight, type ResultadoPaginacao} from '@hxf/core/motor';
@@ -364,10 +364,10 @@ function SemSelecao(p: Props) {
   const novoPav = (copia: boolean) => {
     const N = JSON.parse(JSON.stringify(S)), f = N.floors[i];
     const g = copia ? copiarPavimento(f, nomeNovo, novoId) : pavimentoVazio(novoId(), nomeNovo);
-    N.floors.splice(i + 1, 0, g); sincronizarAtivo(N, g.id); trocar(N); aoPavimento(g.id);
+    N.floors.splice(i + 1, 0, g); numerarPavimentos(N); sincronizarAtivo(N, g.id); trocar(N); aoPavimento(g.id);
   };
   const excluirPav = () => {
-    const N = JSON.parse(JSON.stringify(S)); N.floors.splice(i, 1);
+    const N = JSON.parse(JSON.stringify(S)); N.floors.splice(i, 1); numerarPavimentos(N);
     const nf = N.floors[Math.max(0, i - 1)]; sincronizarAtivo(N, nf.id); trocar(N); aoPavimento(nf.id);
   };
   const mudarPav = (k: 'name' | 'repeat', v: any) => {
@@ -393,6 +393,12 @@ function SemSelecao(p: Props) {
         <button type="button" className="bt-secundario" onClick={() => novoPav(false)}>+ Acima (vazio)</button>
         {n > 1 && <button type="button" className="bt-perigo" onClick={excluirPav}>Excluir pavimento</button>}
       </div>
+      <div className="acoes">
+        <button type="button" className="bt-secundario" onClick={() => { const N = JSON.parse(JSON.stringify(S)); renomearPorPavimento(N.floors[i], i); sincronizarAtivo(N, N.floors[i].id); trocar(N); }}>
+          Renomear pelo padrão ({nomePorPavimento([], 'PAR', i)}, {nomePorPavimento([], 'V', i)}, {nomePorPavimento([], 'L', i)}…)
+        </button>
+      </div>
+      <p className="vazio" style={{margin: 0, fontSize: 13}}>Numera paredes, vigas, lajes, escadas e pilares pela posição, com a centena do pavimento (térreo 00X, superior 10X). Ctrl+Z desfaz.</p>
     </div>
     <BaseDoPavimento {...p} />
     <Niveis {...p} />

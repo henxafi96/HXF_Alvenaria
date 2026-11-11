@@ -43,7 +43,7 @@ export function Entregaveis({A, S, trocar, aoPendencias}: {A: Analise; S: any; t
     for (const r of [...(A.conc?.resumo ?? []), ...(A.fund?.resumo ?? [])]) { const k = r.aco + r.phi, o = m.get(k); if (o) { o.m += r.m; o.kg += r.kg; } else m.set(k, {...r}); }
     return [...m.values()].sort((a, b) => a.aco.localeCompare(b.aco) || a.phi - b.phi);
   }, [A]);
-  const E = {S, pag: A.pag, fund: A.fund, conc: A.conc, aco};
+  const E = {S, pag: A.pag, fund: A.fund, conc: A.conc, alv: A.alv, aco};
   const pranchas = useMemo(() => gerarPranchas(E, M, D), [A, JSON.stringify(M), JSON.stringify(D)]); // eslint-disable-line react-hooks/exhaustive-deps
   const [ver, setVer] = useState(0);
   const atual = pranchas[Math.min(ver, pranchas.length - 1)];
@@ -84,6 +84,10 @@ export function Entregaveis({A, S, trocar, aoPendencias}: {A: Analise; S: any; t
               <Campo rotulo="Responsável técnico" texto vazio valor={M.responsavel} aoMudar={v => setM({responsavel: v})} />
               <Campo rotulo="Registro (CREA/CAU)" texto vazio valor={M.registro} aoMudar={v => setM({registro: v})} />
             </Dois>
+            <label className="campo"><span>Leiaute da folha</span><select value={M.leiaute} onChange={e => setM({leiaute: e.target.value as ModeloExportacao['leiaute']})}>
+              <option value="coluna">Coluna lateral: legenda, pinos de dobramento, notas e carimbo</option>
+              <option value="nbr">Carimbo no canto inferior (NBR 10582)</option>
+            </select></label>
             <Dois>
               <label className="campo"><span>Folha</span><select value={M.formato} onChange={e => setM({formato: e.target.value as ModeloExportacao['formato']})}>{Object.entries(FORMATOS).map(([k, [w, h]]) => <option key={k} value={k}>{k} ({w} × {h} mm)</option>)}</select></label>
               <label className="campo"><span>Unidade do DXF</span><select value={M.unidadeDxf} onChange={e => setM({unidadeDxf: e.target.value as ModeloExportacao['unidadeDxf']})}><option value="mm">milímetro</option><option value="cm">centímetro</option><option value="m">metro</option></select></label>
@@ -94,6 +98,8 @@ export function Entregaveis({A, S, trocar, aoPendencias}: {A: Analise; S: any; t
             </Dois>
             <label className="check"><input type="checkbox" checked={M.escalaAuto} onChange={e => setM({escalaAuto: e.target.checked})} />Aumentar a escala quando o desenho não couber na folha</label>
             <label className="check"><input type="checkbox" checked={M.medidas} onChange={e => setM({medidas: e.target.checked})} />Comprimento escrito em cada bloco</label>
+            {M.leiaute === 'coluna' && <label className="campo"><span>Notas de projeto adicionais (uma por linha)</span>
+              <textarea rows={3} defaultValue={M.notas} onBlur={e => { if (e.target.value !== M.notas) setM({notas: e.target.value}); }} placeholder="As notas de materiais, normas e cobrimentos já saem do projeto." /></label>}
             <div className="rotulo" style={{marginTop: 6}}>Pranchas</div>
             {([['fiada1', 'Planta da 1ª fiada (marcação)'], ['fiada2', 'Planta da 2ª fiada'], ['elevacoes', 'Elevações das paredes'], ['fundacao', 'Locação da fundação'], ['formas', 'Plantas de formas'], ['armacao', 'Armação das lajes e vigas'], ['ferros', 'Quadro de ferros'], ['quantitativo', 'Quantitativo de materiais']] as const).map(([k, r]) => (
               <label key={k} className="check"><input type="checkbox" checked={M.pranchas[k]} onChange={e => setM({pranchas: {...M.pranchas, [k]: e.target.checked}})} />{r}</label>
@@ -136,10 +142,10 @@ const rgb = (c?: [number, number, number]) => (c ? `rgb(${c.map(v => Math.round(
 export function PranchaSvg({p}: {p: Prancha}) {
   const [W, H] = FORMATOS[p.formato];
   const el = (q: Primitiva, X: (x: number) => number, Y: (y: number) => number, e: number, i: number, lw: number) => {
-    if (q.t === 'linha') return <line key={i} x1={X(q.x1)} y1={Y(q.y1)} x2={X(q.x2)} y2={Y(q.y2)} stroke="#222" strokeWidth={lw} strokeDasharray={q.tracejado ? '1.2 0.8' : undefined} />;
+    if (q.t === 'linha') return <line key={i} x1={X(q.x1)} y1={Y(q.y1)} x2={X(q.x2)} y2={Y(q.y2)} stroke={q.cor ? rgb(q.cor) : '#222'} strokeWidth={q.espessura ? q.espessura * 25.4 / 72 : lw} strokeDasharray={q.tracejado ? '1.2 0.8' : undefined} />;
     if (q.t === 'poli') { const pts = []; for (let k = 0; k < q.pts.length; k += 2) pts.push(`${X(q.pts[k]!)},${Y(q.pts[k + 1]!)}`); return q.fechada ? <polygon key={i} points={pts.join(' ')} fill={rgb(q.fundo)} stroke="#222" strokeWidth={lw} /> : <polyline key={i} points={pts.join(' ')} fill="none" stroke="#222" strokeWidth={lw} />; }
     if (q.t === 'circulo') return <circle key={i} cx={X(q.x)} cy={Y(q.y)} r={q.r * e} fill={rgb(q.fundo)} stroke="#222" strokeWidth={lw} />;
-    return <text key={i} x={X(q.x)} y={Y(q.y)} fontSize={q.h * e} fontWeight={q.negrito ? 700 : 400} fontFamily="Helvetica, Arial, sans-serif" textAnchor={q.al === 'centro' ? 'middle' : q.al === 'dir' ? 'end' : 'start'}>{q.s}</text>;
+    return <text key={i} x={X(q.x)} y={Y(q.y)} transform={q.rot ? `rotate(${-q.rot} ${X(q.x)} ${Y(q.y)})` : undefined} fontSize={q.h * e} fontWeight={q.negrito ? 700 : 400} fontFamily="Helvetica, Arial, sans-serif" textAnchor={q.al === 'centro' ? 'middle' : q.al === 'dir' ? 'end' : 'start'}>{q.s}</text>;
   };
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Prévia da prancha ${p.folha}: ${p.titulo}`} style={{width: '100%', height: 'auto', background: '#fff', boxShadow: '0 2px 10px rgba(0,0,0,.15)'}}>
