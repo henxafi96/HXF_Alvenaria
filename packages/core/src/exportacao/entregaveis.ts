@@ -8,6 +8,7 @@ import {type LinhaFerro} from '../motor/norma';
 import {barrasDaParede, barrasHorizontais, desenhoModulacao, type AcoDaParede, fiadaDeCanaleta, leituraDaPlanta} from './modulacao';
 import {concretoEForma, decimais, desenhoArmacaoLajes, desenhoFormas, desenhoSecaoViga, desenhoViga, ESCALA_SECAO, linhasQuadroFerros, resumoComPerdas, vigasParaDetalhe} from './estrutura';
 import {floorHeight} from '../motor/paginacao';
+import {arranquesDasParedes, desenhoArmaduraRadier, desenhoSecaoRadier} from './fundacao';
 import {desenhoPlantaVigotas, desenhoSecaoTrelicada, desenhoTabelasTrelicadas, desenhoVigota, tabelasTrelicadas, vigotasDosPaineis} from './trelicadas';
 import type {Linha, ResultadoPaginacao} from '../motor/paginacao';
 import {quantitativoAlvenaria} from '../resultados/quantitativo';
@@ -51,6 +52,17 @@ export function desenhosDoProjeto(E: EntradaEntregaveis, M: ModeloExportacao): {
   const els = E.S.fund?.els, f0 = E.S.floors[0], R0 = f0 ? E.pag[f0.id] : undefined;
   if (M.pranchas.fundacao && R0 && els && [els.blocos, els.sapatas, els.baldrames, els.radiers].some((a: unknown[] | undefined) => a?.length))
     out.push({grupo: 'Locação da fundação', escala: M.escalaPlanta, desenhos: [desenhoFundacao(R0, {blocos: [], sapatas: [], baldrames: [], radiers: [], ...els}, E.fund ?? null, E.S.fund)]});
+  // radier: planta de armaduras e seção típica com o arranque da alvenaria (1:20)
+  if (M.pranchas.fundacao && R0 && els?.radiers?.length) {
+    const Fp: any = E.S.fund, arr = arranquesDasParedes(R0, Fp, E.S.config.esperaPhi).detalhe[0] ?? null, ds: Desenho[] = [], esc: number[] = [];
+    for (const el of els.radiers) {
+      const R = (E.fund?.radiers ?? []).find((r: any) => r.el?.id === el.id);
+      ds.push(desenhoArmaduraRadier(el, R, R0, Fp, `Planta de armaduras do radier ${el.name}`)); esc.push(M.escalaPlanta);
+    }
+    const r0 = els.radiers[0], R = (E.fund?.radiers ?? []).find((r: any) => r.el?.id === r0.id);
+    ds.push(desenhoSecaoRadier({h: R?.h ?? r0.h ?? Fp.radH ?? 12, bb: Fp.radBb ?? 25, hb: Fp.radHb ?? 30, cob: Fp.cob ?? 4.5, t: E.S.config.t, arranque: arr}, 'Seção típica do radier com o arranque da alvenaria')); esc.push(20);
+    out.push({grupo: 'Detalhamento do radier', escala: M.escalaPlanta, desenhos: ds, escalas: esc});
+  }
   const conc = E.conc;
   if (M.pranchas.formas) for (const f of E.S.floors) {
     const R = E.pag[f.id]; if (!R || (!R.slabs.length && !R.beams.length && !R.pillars.length && !f.stairs?.length)) continue;
@@ -111,7 +123,13 @@ export function basesDosPavimentos(E: Pick<EntradaEntregaveis, 'S' | 'pag'>): Re
 
 /** linhas do quadro de ferros: armadura vertical das paredes, concreto e fundação */
 export const barrasDoProjeto = (E: Pick<EntradaEntregaveis, 'conc' | 'fund'> & Partial<Pick<EntradaEntregaveis, 'S' | 'pag' | 'alv'>>): LinhaFerro[] =>
-  [...(E.S && E.pag ? [...acoDasParedes(E as Pick<EntradaEntregaveis, 'S' | 'pag' | 'alv'>).values()].flatMap(a => a.linhas) : []), ...(E.conc?.bars ?? []), ...(E.fund?.bars ?? [])];
+  [...(E.S && E.pag ? [...acoDasParedes(E as Pick<EntradaEntregaveis, 'S' | 'pag' | 'alv'>).values()].flatMap(a => a.linhas) : []), ...(E.conc?.bars ?? []), ...(E.fund?.bars ?? []), ...arranques(E)];
+/** arranques das paredes do térreo, quando há fundação lançada */
+function arranques(E: Partial<Pick<EntradaEntregaveis, 'S' | 'pag'>>): LinhaFerro[] {
+  const els = E.S?.fund?.els, f0 = E.S?.floors[0], R0 = f0 && E.pag ? E.pag[f0.id] : undefined;
+  if (!R0 || !els || ![els.blocos, els.sapatas, els.baldrames, els.radiers].some((a: unknown[] | undefined) => a?.length)) return [];
+  return arranquesDasParedes(R0, E.S!.fund, E.S!.config.esperaPhi).linhas;
+}
 
 /** pranchas numeradas (folha n de N), com carimbo, títulos das vistas e tabelas */
 export function gerarPranchas(E: EntradaEntregaveis, M: ModeloExportacao, D: DadosProjeto): Prancha[] {
