@@ -9,7 +9,7 @@ import {FERRAMENTAS, type FerramentaId} from '../estado/lancamento';
 
 const Icone = ({d, tam = 16}: {d: ReactNode; tam?: number}) => <svg aria-hidden="true" width={tam} height={tam} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.6}>{d}</svg>;
 
-export function Cabecalho({nome, detalhe, aoAbrir, aoExemplo, aoSalvar}: {nome: string; detalhe: string; aoAbrir: (txt: string) => void; aoExemplo: (k: string) => void; aoSalvar: () => void}) {
+export function Cabecalho({nome, detalhe, aoAbrir, aoExemplo, aoSalvar, aoPremissas, premissas}: {nome: string; detalhe: string; aoAbrir: (txt: string) => void; aoExemplo: (k: string) => void; aoSalvar: () => void; aoPremissas: () => void; premissas: boolean}) {
   const arq = useRef<HTMLInputElement>(null);
   return (
     <header className="cab">
@@ -19,6 +19,7 @@ export function Cabecalho({nome, detalhe, aoAbrir, aoExemplo, aoSalvar}: {nome: 
         <select className="bt-cab" aria-label="Abrir um exemplo" onChange={e => { if (e.target.value) aoExemplo(e.target.value); e.target.value = ''; }} defaultValue="">
           <option value="" disabled>Novo ou exemplo…</option><option value="vazio">Projeto vazio (mesma família)</option><option value="casa-29">Casa térrea (família 29)</option><option value="sobrado-blb39">Sobrado com 3 pavimentos (BLB 39)</option>
         </select>
+        <button type="button" className="bt-cab" aria-pressed={premissas} onClick={aoPremissas}>Premissas</button>
         <button type="button" className="bt-cab" onClick={() => arq.current?.click()}>Abrir projeto</button>
         <input ref={arq} type="file" accept=".json,application/json" hidden onChange={async e => { const f = e.target.files?.[0]; if (f) aoAbrir(await f.text()); e.target.value = ''; }} />
         <button type="button" className="bt-principal" onClick={aoSalvar}>Salvar</button>
