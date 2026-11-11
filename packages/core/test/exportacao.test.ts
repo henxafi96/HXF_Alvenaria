@@ -40,11 +40,12 @@ describe('pranchas', () => {
     expect(escalaQueCabe({x0: 0, y0: 0, x1: 3000, y1: 450}, 50, 'A3', true)).toEqual({escala: 100, cabe: true});
     expect(escalaQueCabe({x0: 0, y0: 0, x1: 3000, y1: 450}, 50, 'A3', false)).toEqual({escala: 50, cabe: false});
   });
-  it('conjunto da casa: 1ª e 2ª fiadas, elevações e quantitativo, numerados 01/N … N/N', () => {
+  it('conjunto da casa: 1ª e 2ª fiadas, elevações, formas e quantitativo, numerados 01/N … N/N', () => {
+    // sem o resultado do concreto (conc) não há armação nem quadro de ferros; a laje lançada dá a planta de formas
     const {S, pag} = casa(), P = gerarPranchas({S, pag}, modeloPadrao(), D);
-    expect(P.map(p => p.titulo)).toEqual(['Planta da 1ª fiada (marcação)', 'Planta da 2ª fiada', 'Elevações das paredes', 'Quantitativo de materiais']);
+    expect(P.map(p => p.titulo)).toEqual(['Planta da 1ª fiada (marcação)', 'Planta da 2ª fiada', 'Elevações das paredes', 'Planta de formas', 'Quantitativo de materiais']);
     const folha = (i: number) => P[i]!.papel.find(p => p.t === 'texto' && /^\d\d\/\d\d$/.test(p.s));
-    expect(folha(0)).toMatchObject({s: '01/04'}); expect(folha(3)).toMatchObject({s: '04/04'});
+    expect(folha(0)).toMatchObject({s: '01/05'}); expect(folha(4)).toMatchObject({s: '05/05'});
     expect(P[2]!.vistas).toHaveLength(4);
     expect(P[0]!.papel.some(p => p.t === 'texto' && p.s === 'ESCALA')).toBe(true);
   });

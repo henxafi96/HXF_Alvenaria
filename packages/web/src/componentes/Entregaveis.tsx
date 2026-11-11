@@ -43,7 +43,7 @@ export function Entregaveis({A, S, trocar, aoPendencias}: {A: Analise; S: any; t
     for (const r of [...(A.conc?.resumo ?? []), ...(A.fund?.resumo ?? [])]) { const k = r.aco + r.phi, o = m.get(k); if (o) { o.m += r.m; o.kg += r.kg; } else m.set(k, {...r}); }
     return [...m.values()].sort((a, b) => a.aco.localeCompare(b.aco) || a.phi - b.phi);
   }, [A]);
-  const E = {S, pag: A.pag, fund: A.fund, aco};
+  const E = {S, pag: A.pag, fund: A.fund, conc: A.conc, aco};
   const pranchas = useMemo(() => gerarPranchas(E, M, D), [A, JSON.stringify(M), JSON.stringify(D)]); // eslint-disable-line react-hooks/exhaustive-deps
   const [ver, setVer] = useState(0);
   const atual = pranchas[Math.min(ver, pranchas.length - 1)];
@@ -95,7 +95,7 @@ export function Entregaveis({A, S, trocar, aoPendencias}: {A: Analise; S: any; t
             <label className="check"><input type="checkbox" checked={M.escalaAuto} onChange={e => setM({escalaAuto: e.target.checked})} />Aumentar a escala quando o desenho não couber na folha</label>
             <label className="check"><input type="checkbox" checked={M.medidas} onChange={e => setM({medidas: e.target.checked})} />Comprimento escrito em cada bloco</label>
             <div className="rotulo" style={{marginTop: 6}}>Pranchas</div>
-            {([['fiada1', 'Planta da 1ª fiada (marcação)'], ['fiada2', 'Planta da 2ª fiada'], ['elevacoes', 'Elevações das paredes'], ['fundacao', 'Locação da fundação'], ['quantitativo', 'Quantitativo de materiais']] as const).map(([k, r]) => (
+            {([['fiada1', 'Planta da 1ª fiada (marcação)'], ['fiada2', 'Planta da 2ª fiada'], ['elevacoes', 'Elevações das paredes'], ['fundacao', 'Locação da fundação'], ['formas', 'Plantas de formas'], ['armacao', 'Armação das lajes e vigas'], ['ferros', 'Quadro de ferros'], ['quantitativo', 'Quantitativo de materiais']] as const).map(([k, r]) => (
               <label key={k} className="check"><input type="checkbox" checked={M.pranchas[k]} onChange={e => setM({pranchas: {...M.pranchas, [k]: e.target.checked}})} />{r}</label>
             ))}
             <details>

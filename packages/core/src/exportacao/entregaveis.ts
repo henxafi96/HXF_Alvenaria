@@ -1,15 +1,19 @@
 /**
  * Conjunto de pranchas do projeto a partir do modelo de exportação: plantas da 1ª fiada (marcação) e da 2ª fiada
- * por pavimento, elevações das paredes, locação da fundação e quantitativo de materiais.
+ * por pavimento, elevações das paredes, locação da fundação, formas e armação das lajes por pavimento, armação das
+ * vigas, quadro de ferros e quantitativo de materiais.
  */
 import {fmt} from '../unidades';
+import {steelSummary, type LinhaFerro} from '../motor/norma';
+import {decimais, desenhoArmacaoLajes, desenhoFormas, desenhoViga, linhasQuadroFerros, vigasParaDetalhe} from './estrutura';
 import type {ResultadoPaginacao} from '../motor/paginacao';
 import {quantitativoAlvenaria} from '../resultados/quantitativo';
 import {desenhoFiada, desenhoElevacao, desenhoFundacao, type Desenho, type Primitiva} from './desenho';
-import {distribuir, papelDaPrancha, tabelaPapel, areaUtil, limitesNaFolha, type ModeloExportacao, type DadosProjeto, type Prancha} from './prancha';
+import {distribuir, papelDaPrancha, tabelaPapel, tabelasEmFolhas, areaUtil, limitesNaFolha, type ModeloExportacao, type DadosProjeto, type Prancha} from './prancha';
 
 export interface EntradaEntregaveis {
-  S: {config: {system?: string; bh: number; cola?: number}; floors: {id: string; name: string; repeat?: number}[]; fund?: {els?: any; [k: string]: unknown}};
+  S: {config: {system?: string; bh: number; cola?: number; t: number; apoio: number; espelho?: number}; floors: {id: string; name: string; repeat?: number; stairs?: any[]}[]; fund?: {els?: any; [k: string]: unknown}};
+  /** resultado de concAll (pode faltar) */ conc?: any;
   pag: Record<string, ResultadoPaginacao>;
   /** resultado de fundAll (pode faltar) */ fund?: any;
   /** resumos de aço do concreto e da fundação (steelSummary) */ aco?: {aco: string; phi: number; m: number; kg: number}[];
@@ -31,8 +35,24 @@ export function desenhosDoProjeto(E: EntradaEntregaveis, M: ModeloExportacao): {
   const els = E.S.fund?.els, f0 = E.S.floors[0], R0 = f0 ? E.pag[f0.id] : undefined;
   if (M.pranchas.fundacao && R0 && els && [els.blocos, els.sapatas, els.baldrames, els.radiers].some((a: unknown[] | undefined) => a?.length))
     out.push({grupo: 'Locação da fundação', escala: M.escalaPlanta, desenhos: [desenhoFundacao(R0, {blocos: [], sapatas: [], baldrames: [], radiers: [], ...els}, E.fund ?? null, E.S.fund)]});
+  const conc = E.conc, multi2 = multi, pre = (f: {name: string}) => (multi2 ? f.name + ' · ' : '');
+  if (M.pranchas.formas) for (const f of E.S.floors) {
+    const R = E.pag[f.id]; if (!R || (!R.slabs.length && !R.beams.length && !R.pillars.length && !f.stairs?.length)) continue;
+    out.push({grupo: `Planta de formas${nome(f)}`, escala: M.escalaPlanta, desenhos: [desenhoFormas(R, f, `Formas${nome(f)}`, E.S.config)]});
+  }
+  if (M.pranchas.armacao && conc) {
+    for (const f of E.S.floors) {
+      const R = E.pag[f.id], lajes = (conc.slabs ?? []).filter((r: any) => r.p?.f?.id === f.id && r.dirs);
+      if (R && lajes.length) out.push({grupo: `Armação das lajes${nome(f)}`, escala: M.escalaPlanta, desenhos: [desenhoArmacaoLajes(R, lajes, conc.bars ?? [], pre(f), `Lajes${nome(f)}`)]});
+    }
+    const rows = barrasDoProjeto(E), vigas = vigasParaDetalhe(E.S, conc, E.fund ?? null);
+    if (vigas.length) out.push({grupo: 'Armação das vigas', escala: M.escalaElevacao, desenhos: vigas.map(v => desenhoViga(v, rows))});
+  }
   return out;
 }
+
+/** linhas do quadro de ferros do concreto e da fundação */
+export const barrasDoProjeto = (E: Pick<EntradaEntregaveis, 'conc' | 'fund'>): LinhaFerro[] => [...(E.conc?.bars ?? []), ...(E.fund?.bars ?? [])];
 
 /** pranchas numeradas (folha n de N), com carimbo, títulos das vistas e tabelas */
 export function gerarPranchas(E: EntradaEntregaveis, M: ModeloExportacao, D: DadosProjeto): Prancha[] {
@@ -41,7 +61,17 @@ export function gerarPranchas(E: EntradaEntregaveis, M: ModeloExportacao, D: Dad
     const folhas = distribuir(g.desenhos, g.escala, M);
     folhas.forEach((fl, i) => base.push({titulo: folhas.length > 1 ? `${g.grupo} (${i + 1}/${folhas.length})` : g.grupo, formato: M.formato, vistas: fl.vistas, escalas: fl.escalas, avisos: fl.avisos}));
   }
-  const tabelas: Primitiva[][] = [];
+  const extras = new Map<number, Primitiva[]>();
+  const rows = barrasDoProjeto(E);
+  if (M.pranchas.ferros && rows.length) {
+    const resumo = steelSummary(rows), tot = resumo.reduce((a, r) => a + r.kg, 0);
+    const obs = (s: string) => (s.length > 44 ? s.slice(0, 43) + '…' : s);
+    const folhas = tabelasEmFolhas([
+      {titulo: 'Quadro de ferros', linhas: linhasQuadroFerros(rows).map((l, i) => [...l, i ? obs(rows[i - 1]!.obs) : 'Observação']), larguras: [62, 11, 14, 13, 13, 17, 17, 62]},
+      {titulo: 'Resumo do aço (sem perdas)', linhas: [['Aço', 'Ø (mm)', 'Comprimento (m)', 'Peso (kg)'], ...resumo.map(r => [r.aco, fmt(r.phi, 1), decimais(r.m, 1), decimais(r.kg, 1)]), ['Total', '', '', decimais(tot, 1)]], larguras: [30, 20, 35, 30]}
+    ], M.formato);
+    folhas.forEach((fl, i) => { extras.set(base.length, fl); base.push({titulo: folhas.length > 1 ? `Quadro de ferros (${i + 1}/${folhas.length})` : 'Quadro de ferros', formato: M.formato, vistas: [], escalas: [], avisos: []}); });
+  }
   if (M.pranchas.quantitativo) {
     const Q = quantitativoAlvenaria(E.S, E.pag), A = areaUtil(M.formato), pr: Primitiva[] = [];
     const n = (v: number, c = 0) => fmt(v, c);
@@ -56,15 +86,14 @@ export function gerarPranchas(E: EntradaEntregaveis, M: ModeloExportacao, D: Dad
       const t3 = tabelaPapel([['Aço', 'Bitola', 'Comprimento (m)', 'Peso (kg)'], ...E.aco.map(r => [r.aco, `Ø${fmt(r.phi)}`, n(r.m, 1), n(r.kg, 1)]), ['Total', '', '', n(tot, 1)]], [30, 25, 35, 30], xa, A.y1);
       pr.push({t: 'texto', c: 'texto', x: xa, y: A.y1 + 2, h: 4, s: 'Aço do concreto e da fundação (sem perdas)', negrito: true}, ...t3.prims);
     }
-    tabelas.push(pr);
+    extras.set(base.length, pr);
     base.push({titulo: 'Quantitativo de materiais', formato: M.formato, vistas: [], escalas: [], avisos: []});
   }
   const total = base.length;
-  let it = 0;
   return base.map((p, i) => {
     const papel = papelDaPrancha({...p, folha: i + 1, total}, M, D);
     for (const v of p.vistas) { const L = limitesNaFolha(v); papel.push({t: 'texto', c: 'texto', x: L.x0, y: L.y1 + 2.5, h: 3.5, s: `${v.desenho.titulo} · 1:${v.escala}`, negrito: true}); }
-    if (!p.vistas.length && p.titulo === 'Quantitativo de materiais') papel.push(...(tabelas[it++] ?? []));
+    papel.push(...(extras.get(i) ?? []));
     return {...p, papel, folha: i + 1, total};
   });
 }

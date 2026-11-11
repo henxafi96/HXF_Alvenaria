@@ -21,7 +21,7 @@ export interface ModeloExportacao {
   formato: Formato; escalaPlanta: number; escalaElevacao: number; escalaAuto: boolean;
   unidadeDxf: 'mm' | 'cm' | 'm'; medidas: boolean;
   camadas: Record<CamadaId, {nome: string; cor: number}>;
-  pranchas: {fiada1: boolean; fiada2: boolean; elevacoes: boolean; fundacao: boolean; quantitativo: boolean};
+  pranchas: {fiada1: boolean; fiada2: boolean; elevacoes: boolean; fundacao: boolean; formas: boolean; armacao: boolean; ferros: boolean; quantitativo: boolean};
 }
 export interface DadosProjeto { obra: string; cliente: string; endereco: string; revisao: string; data: string; preliminar: boolean; }
 
@@ -29,7 +29,7 @@ export function modeloPadrao(): ModeloExportacao {
   return {
     empresa: '', responsavel: '', registro: '', formato: 'A3', escalaPlanta: 50, escalaElevacao: 50, escalaAuto: true, unidadeDxf: 'cm', medidas: false,
     camadas: Object.fromEntries(Object.entries(CAMADAS_PADRAO).map(([k, v]) => [k, {nome: v.nome, cor: v.cor}])) as ModeloExportacao['camadas'],
-    pranchas: {fiada1: true, fiada2: true, elevacoes: true, fundacao: true, quantitativo: true}
+    pranchas: {fiada1: true, fiada2: true, elevacoes: true, fundacao: true, formas: true, armacao: true, ferros: true, quantitativo: true}
   };
 }
 
@@ -117,6 +117,32 @@ export function tabelaPapel(linhas: string[][], larguras: number[], x: number, y
   });
   out.push(L(x, yTopo, x + W, yTopo));
   return {prims: out, altura: linhas.length * alt};
+}
+
+/**
+ * Tabelas longas na folha: cada bloco (título, cabeçalho e linhas) corre em colunas da área útil, repetindo o
+ * cabeçalho quando passa para a coluna ou folha seguinte. Devolve as primitivas de cada folha.
+ */
+export function tabelasEmFolhas(blocos: {titulo: string; linhas: string[][]; larguras: number[]}[], f: Formato, h = 2.5): Primitiva[][] {
+  const A = areaUtil(f), alt = h * 2.2, larg = Math.max(...blocos.map(b => b.larguras.reduce((x, y) => x + y, 0))), ESP = 8;
+  const nCol = Math.max(1, Math.floor((A.x1 - A.x0 + ESP) / (larg + ESP)));
+  const folhas: Primitiva[][] = [[]];
+  let col = 0, y = A.y1;
+  const proxima = () => { col++; y = A.y1; if (col >= nCol) { col = 0; folhas.push([]); } };
+  for (const b of blocos) {
+    const [cab, ...corpo] = b.linhas;
+    let i = 0, primeiro = true;
+    while (i < corpo.length || primeiro) {
+      const cabem = Math.floor((y - A.y0 - 6) / alt) - 1; // título e cabeçalho
+      if (cabem < 2 && (y < A.y1)) { proxima(); continue; }
+      const parte = corpo.slice(i, i + Math.max(1, cabem)), x = A.x0 + col * (larg + ESP);
+      const t = tabelaPapel([cab!, ...parte], b.larguras, x, y - 5, h);
+      folhas[folhas.length - 1]!.push(T(x, y - 3.5, 3.2, b.titulo + (primeiro ? '' : ' (continuação)'), 'esq', true), ...t.prims);
+      y -= t.altura + 5 + ESP; i += parte.length; primeiro = false;
+      if (i < corpo.length) proxima();
+    }
+  }
+  return folhas.filter(fl => fl.length);
 }
 
 /** limites de uma vista na folha (mm) */
