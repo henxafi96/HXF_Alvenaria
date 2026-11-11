@@ -27,3 +27,4 @@ export * from './exportacao/notas';
 export * from './exportacao/modulacao';
 export * from './exportacao/trelicadas';
 export * from './exportacao/fundacao';
+export * from './exportacao/escada';
