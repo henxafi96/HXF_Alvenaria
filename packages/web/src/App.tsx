@@ -1,7 +1,9 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {fmt, SCHEMA_VERSION, CALC_VERSION, excluirElemento, excluirFundacao, type PavimentoL, type ConfigLancamento, type TipoElemento, type TipoFundacao} from '@hxf/core';
-import {analisar, prepararProjeto, type EtapaId} from './estado/analise';
+import {prepararProjeto, type EtapaId} from './estado/analise';
+import {useAnalise} from './estado/useAnalise';
+import {floorView, paginate} from '@hxf/core/motor';
 import {useEditor} from './estado/editor';
 import {FERRAMENTAS, FERRAMENTAS_FUND, usePlanta, ehFundacao, type FerramentaId, type Sel} from './estado/lancamento';
 import {BarraEtapas, Cabecalho, Ferramentas, Legenda, ListaFiadas, PainelOpcoes3D, Pendencias, SeletorNivel, SeletorVista, type Vista} from './componentes/Partes';
@@ -52,15 +54,16 @@ export function App() {
   const [linhaElev, setLinhaElev] = useState<string | null>(null);
   const [assistente, setAssistente] = useState(false);
 
-  const A = useMemo(() => analisar(S), [S]);
+  const {A, calculando} = useAnalise(S);
   const emFundacao = fundacao && vista === 'planta';
   const iPav = emFundacao ? 0 : Math.max(0, S.floors.findIndex((x: any) => x.id === pav));
   const f: PavimentoL = S.floors[iPav];
   const pavBaixo: PavimentoL | null = emFundacao ? null : S.floors[iPav - 1] ?? null;
   const nivel = emFundacao ? null : f.niveis.find(n => n.id === nivelId) ?? null;
   const C = S.config as ConfigLancamento;
-  const R = A.pag[f.id]!;
-  const pavs3D = useMemo(() => S.floors.map((x: any) => ({id: x.id, nome: x.name, repete: x.repeat || 1, R: A.pag[x.id]!, escadas: x.stairs ?? []})), [S, A]);
+  // pavimento novo, ainda sem resultado do worker: paginação só dele, na hora (o resto chega em seguida)
+  const R = useMemo(() => A.pag[f.id] ?? paginate(floorView(S, f)), [A, S, f]);
+  const pavs3D = useMemo(() => S.floors.filter((x: any) => A.pag[x.id]).map((x: any) => ({id: x.id, nome: x.name, repete: x.repeat || 1, R: A.pag[x.id]!, escadas: x.stairs ?? []})), [S, A]);
   const fund3D = useMemo<Fund3D | null>(() => S.fund?.els ? {els: {blocos: [], sapatas: [], baldrames: [], radiers: [], ...S.fund.els}, K: A.fund ?? null, Fp: S.fund} : null, [S, A]);
   /** elemento selecionado no 3D (realce em laranja) */
   const sel3D = sel && sel.tipo !== 'parede' ? chaveElemento3D(sel.tipo, sel.id, ehFundacao(sel.tipo) ? 'fundacao' : pav) : null;
@@ -150,7 +153,7 @@ export function App() {
   const cursor = planta.previa.cursor;
   return (
     <div className="app">
-      <Cabecalho nome={S.meta?.descricao || 'Projeto sem nome'} detalhe={`família ${S.config.family} · ${nPav} pavimento(s) · cálculo ${CALC_VERSION}`}
+      <Cabecalho nome={S.meta?.descricao || 'Projeto sem nome'} detalhe={`família ${S.config.family} · ${nPav} pavimento(s) · cálculo ${CALC_VERSION}${calculando ? ' · calculando…' : ''}`}
         aoAbrir={txt => { try { carregar(JSON.parse(txt)); } catch { setErro('O arquivo não é um projeto válido (JSON).'); } }}
         aoPremissas={() => setPagina(x => x === 'premissas' ? 'trabalho' : 'premissas')} premissas={pagina === 'premissas'}
         aoExemplo={k => k === 'assistente' ? setAssistente(true) : carregar(k === 'vazio' ? {config: S.config, floors: [{id: 'F1', name: 'Térreo', repeat: 1}], meta: {descricao: 'Projeto novo'}} : EXEMPLOS[k])} aoSalvar={salvar} />
@@ -166,7 +169,7 @@ export function App() {
       : pagina !== 'trabalho' ? (
         <main className="pagina-resultado" aria-label={`Resultado: ${pagina}`}>
           {pagina === 'alvenaria' ? <PaginaAlvenaria {...propsPagina} /> : pagina === 'concreto' ? <PaginaConcreto {...propsPagina} />
-            : pagina === 'fundacoes' ? <PaginaFundacoes {...propsPagina} /> : <Entregaveis A={A} S={S} trocar={ed.trocar} aoPendencias={() => setPend({aberta: true, filtro: null})} />}
+            : pagina === 'fundacoes' ? <PaginaFundacoes {...propsPagina} /> : <Entregaveis A={A} S={S} calculando={calculando} trocar={ed.trocar} aoPendencias={() => setPend({aberta: true, filtro: null})} />}
         </main>
       ) :
       <div className="corpo">

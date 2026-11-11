@@ -28,7 +28,7 @@ export function PaginaAlvenaria({A, S, trocar, irPara, aoParede}: PropsPagina) {
   const falha = rows.filter(r => !r.ok), armar = rows.filter(r => r.ok && r.checks.some((c) => c.arm));
   const vergasAj = R.vergas.filter((v) => !v.canaleta && !v.viaViga && ((v.sugereConcreto && v.o.verga !== 'concreto') || (!v.sugereConcreto && v.nSug > (v.o.vergaN || 1))));
   const tom = falha.length ? 'nok' : armar.length || vergasAj.length ? 'arm' : 'ok';
-  const fbks = levels.map(L => eco ? `f_pk ≥ ${f3(L.fbkReq)}` : `${R.fbkAt!(L.i)}`);
+  const fbks = levels.map(L => eco ? `f_pk ≥ ${f3(L.fbkReq)}` : `${R.levels[L.i - 1]!.fbkReq}`);
   // um valor só quando todos os níveis usam o mesmo bloco; senão, de baixo para cima
   const fbkTxt = new Set(fbks).size === 1 ? `${fbks[0]} MPa${levels.length > 1 ? ' em todos os níveis' : ''}` : `${fbks.join(' / ')} MPa (de baixo para cima)`;
   const titulo = falha.length ? `${falha.length} trecho(s) de parede não atendem` : !rows.length ? 'Nenhum trecho de parede estrutural para verificar'
@@ -187,7 +187,7 @@ function MemoParede({r, L, R, eco}: {r: LinhaVerif; L: NivelResultado; R: Result
     <div className="memo">
       <div><b>{p.name}</b>: trecho de {f2(p.a)} a {f2(p.b)} cm do eixo, L = {f2(p.L)} m, t = {f2(p.t * 100)} cm{p.group ? `, grupo ${p.group.name}` : ''}.</div>
       <div>Cargas acumuladas no trecho: G = {f2(r.NG)} kN, Q = {f2(r.NQ)} kN → na base de {L.name}: n_g = {f2(r.nG)} kN/m, n_q = {f2(r.nQ)} kN/m{P.grupos ? ' (homogeneizado no grupo)' : ''}.</div>
-      <div>Compressão: <code>σ_d = 1,4(n_g + n_q)/t = {f3(r.sd)} MPa</code>; <code>λ = {f2(r.h! * 100)}/{f2(p.t * 100)} = {f2(r.lam)}</code>; <code>R = 1 − (λ/40)³ = {f3(r.R)}</code>; <code>f_pk ≥ σ_d·γm/(0,7·R) = {f3(r.fpkReq)} MPa</code>{eco ? '' : ` → f_bk ${r.fbk || '> 24'} MPa; o nível adota f_bk ${R.fbkAt!(L.i)} MPa`}.</div>
+      <div>Compressão: <code>σ_d = 1,4(n_g + n_q)/t = {f3(r.sd)} MPa</code>; <code>λ = {f2(r.h! * 100)}/{f2(p.t * 100)} = {f2(r.lam)}</code>; <code>R = 1 − (λ/40)³ = {f3(r.R)}</code>; <code>f_pk ≥ σ_d·γm/(0,7·R) = {f3(r.fpkReq)} MPa</code>{eco ? '' : ` → f_bk ${r.fbk || '> 24'} MPa; o nível adota f_bk ${R.levels[L.i - 1]!.fbkReq} MPa`}.</div>
       {r.fora && <div>Vento fora do plano (faixa de 1 m biapoiada): <code>w = {f3(r.fora.w)} kN/m²</code>, <code>M_k = w·h²/8 = {f3(r.fora.Mk)} kN·m/m</code>; tração <code>σ_t = {f3(r.fora.tens)} MPa</code> vs <code>f_td = {f3(r.fora.ftd)} MPa</code>{r.foraBar ? ` → armar: ${r.foraBar}` : ''}.</div>}
       {r.plano && <div>Contraventamento{p.lat ? ` (direção ${String(p.lat.dir).toUpperCase()}, ${f2(p.lat.share * 100)}% da rigidez)` : ''}: <code>V_k = {f2(r.plano.V)} kN</code>, <code>M_k = {f2(r.plano.M)} kN·m</code>; <code>τ_vd = {f3(r.plano.tau)} ≤ f_vd = {f3(r.plano.fvd)} MPa</code>{r.plano.As ? `; A_s = ${f2(r.plano.As)} cm² em cada extremidade` : ''}.</div>}
       {r.checks.map((c, i) => <div key={i} className={c.ok ? (c.arm ? 'arm' : 'ok') : 'nok'}>{c.ok ? (c.arm ? '◐' : '✓') : '✗'} <b>{c.k}</b>: {c.txt}</div>)}

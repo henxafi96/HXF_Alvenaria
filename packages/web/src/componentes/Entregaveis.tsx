@@ -32,7 +32,7 @@ function baixar(nome: string, bytes: Uint8Array, tipo: string) {
 }
 const nomeArquivo = (s: string) => (s || 'projeto').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '');
 
-export function Entregaveis({A, S, trocar, aoPendencias}: {A: Analise; S: any; trocar: (N: any) => void; aoPendencias: () => void}) {
+export function Entregaveis({A, S, calculando = false, trocar, aoPendencias}: {A: Analise; S: any; calculando?: boolean; trocar: (N: any) => void; aoPendencias: () => void}) {
   const M = modeloInicial(S);
   const bloqueantes = A.pendencias.filter(p => p.gravidade === 'bloqueia');
   const meta = S.meta || {};
@@ -43,7 +43,8 @@ export function Entregaveis({A, S, trocar, aoPendencias}: {A: Analise; S: any; t
     for (const r of [...(A.conc?.resumo ?? []), ...(A.fund?.resumo ?? [])]) { const k = r.aco + r.phi, o = m.get(k); if (o) { o.m += r.m; o.kg += r.kg; } else m.set(k, {...r}); }
     return [...m.values()].sort((a, b) => a.aco.localeCompare(b.aco) || a.phi - b.phi);
   }, [A]);
-  const E = {S, pag: A.pag, fund: A.fund, conc: A.conc, alv: A.alv, aco};
+  // o projeto que gerou o resultado (com o cálculo em segundo plano, S pode estar um passo à frente)
+  const E = {S: A.S, pag: A.pag, fund: A.fund, conc: A.conc, alv: A.alv, aco};
   const pranchas = useMemo(() => gerarPranchas(E, M, D), [A, JSON.stringify(M), JSON.stringify(D)]); // eslint-disable-line react-hooks/exhaustive-deps
   const [ver, setVer] = useState(0);
   const atual = pranchas[Math.min(ver, pranchas.length - 1)];
@@ -64,10 +65,10 @@ export function Entregaveis({A, S, trocar, aoPendencias}: {A: Analise; S: any; t
         texto={bloqueantes.length ? 'Dá para gerar os arquivos para conferência: eles saem marcados como PRELIMINAR no carimbo.' : 'Confira o carimbo e a prévia; os arquivos usam o modelo de exportação abaixo.'}
         acao={<div className="acoes">
           {bloqueantes.length > 0 && <button type="button" className="bt-secundario" onClick={aoPendencias}>Ver pendências</button>}
-          <button type="button" className="bt-principal" onClick={pdf} disabled={!pranchas.length}>Baixar PDF ({pranchas.length})</button>
-          <button type="button" className="bt-escuro" onClick={dxf} disabled={!pranchas.length}>Baixar DXF</button>
-          <button type="button" className="bt-escuro" onClick={lm} disabled={!A.pag || !S.floors.length}>Lista de materiais (.xlsx)</button>
-          <button type="button" className="bt-escuro" onClick={mem} disabled={!A.alv}>Memorial de cálculo (.docx)</button>
+          <button type="button" className="bt-principal" onClick={pdf} disabled={calculando || !pranchas.length}>Baixar PDF ({pranchas.length})</button>
+          <button type="button" className="bt-escuro" onClick={dxf} disabled={calculando || !pranchas.length}>Baixar DXF</button>
+          <button type="button" className="bt-escuro" onClick={lm} disabled={calculando || !A.pag || !S.floors.length}>Lista de materiais (.xlsx)</button>
+          <button type="button" className="bt-escuro" onClick={mem} disabled={calculando || !A.alv}>Memorial de cálculo (.docx)</button>
         </div>} />
       {avisos.length > 0 && <div className="aviso">{avisos.map(a => <div key={a}>{a}</div>)}</div>}
       <div className="entregaveis-corpo">
