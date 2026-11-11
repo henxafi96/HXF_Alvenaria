@@ -104,7 +104,7 @@ export function levantarPendencias(S: any, pag: Record<string, ResultadoPaginaca
       if (mat.length) out.push({id: `alv-mat-${lv.i}`, gravidade: 'bloqueia', etapa: 'alvenaria', titulo: `Especificação de materiais fora dos limites (${lv.name})`, itens: mat.map((c) => ({rotulo: c.k, valor: c.txt}))});
     }
     const vConc = (alv.vergas ?? []).filter((v) => v.sugereConcreto);
-    if (vConc.length) out.push({id: 'alv-vergas', gravidade: 'decisao', etapa: 'alvenaria', titulo: `${vConc.length} verga(s) não passam em alvenaria armada`, detalhe: 'Use verga de concreto ou aumente o número de fiadas.', itens: vConc.map((v) => ({rotulo: v.name}))});
+    if (vConc.length) out.push({id: 'alv-vergas', gravidade: 'decisao', etapa: 'alvenaria', titulo: `${vConc.length} verga(s) precisam ser de concreto armado`, detalhe: 'Não passam em alvenaria armada dentro do limite de fiadas (2 no sistema de blocos) ou pedem mais fiadas que esse limite. Troque para verga de concreto na etapa Alvenaria.', itens: vConc.map((v) => ({rotulo: v.name}))});
     const cox = (alv.coxins ?? []).filter((c) => !c.ok);
     if (cox.length) out.push({id: 'alv-coxins', gravidade: 'bloqueia', etapa: 'alvenaria', titulo: `${cox.length} apoio(s) de viga com tensão acima do limite`, itens: cox.map((c) => ({rotulo: `${c.beam} em ${c.line}`}))});
     (alv.warnings ?? []).forEach((w: string, i: number) => out.push({id: `alv-w-${i}`, gravidade: /Transição|sem apoio/.test(w) ? 'bloqueia' : 'conferir', etapa: 'alvenaria', titulo: w}));
