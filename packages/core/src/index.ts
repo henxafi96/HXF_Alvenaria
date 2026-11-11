@@ -31,3 +31,5 @@ export * from './exportacao/escada';
 export * from './exportacao/zip';
 export * from './exportacao/xlsx';
 export * from './exportacao/listaMateriais';
+export * from './exportacao/docx';
+export * from './exportacao/memorial';

@@ -1,0 +1,210 @@
+/**
+ * Memorial de cálculo em Word (.docx) editável, para o engenheiro revisar, completar e assinar (pedido do dono em
+ * 10/11/2026). Nada de cálculo novo: o texto é montado com as premissas do projeto e as memórias e verificações que o
+ * motor já registra (calcStructure, concAll, fundAll), na mesma linguagem da tela de resultados.
+ *
+ * Seções: 1 identificação · 2 normas · 3 materiais · 4 ações e combinações · 5 modelo estrutural · 6 paredes ·
+ * 7 vergas e contravergas · 8 lajes · 9 vigas e cintas · 10 escadas · 11 fundação · 12 conclusão e responsabilidade.
+ */
+import {fmt} from '../unidades';
+import {DURABILIDADE} from '../norma/nbr6118';
+import {escreverDocx, trechosDeHtml, type BlocoDoc, type DocumentoDocx, type Trecho} from './docx';
+import type {EntradaEntregaveis} from './entregaveis';
+import {avisosPlacasRadier} from './fundacao';
+import type {DadosProjeto, ModeloExportacao} from './prancha';
+
+type Check = {k: string; ok: boolean; arm?: boolean; txt: string};
+const situacao = (cs: readonly Check[] | undefined, ok?: boolean): string =>
+  ok === false || (cs ?? []).some(c => !c.ok) ? 'não atende' : (cs ?? []).some(c => c.arm) ? 'atende, com armadura' : 'atende';
+
+/** verificações em itens: ✓ atende, ◐ atende armando, ✗ não atende */
+const itensDeChecks = (cs: readonly Check[] | undefined): BlocoDoc[] => (cs ?? []).map(c => ({
+  k: 'p', estilo: !c.ok ? 'nok' : c.arm ? 'arm' : 'ok', r: [{t: `${!c.ok ? '✗' : c.arm ? '◐' : '✓'} `}, {t: c.k, b: true}, {t: ': '}, ...trechosDeHtml(c.txt)]
+}));
+const memos = (ms: readonly string[] | undefined): BlocoDoc[] => (ms ?? []).map(m => ({k: 'p', r: trechosDeHtml(m)}));
+const p = (r: string | Trecho[], estilo?: 'nota' | 'item'): BlocoDoc => ({k: 'p', r, ...(estilo ? {estilo} : {})});
+const f2 = (v: number | undefined) => (v == null || !Number.isFinite(v) ? '—' : fmt(v, 2));
+const f3 = (v: number | undefined) => (v == null || !Number.isFinite(v) ? '—' : fmt(v, 3));
+
+export function memorialDeCalculo(E: EntradaEntregaveis, D: DadosProjeto, M: Pick<ModeloExportacao, 'empresa' | 'responsavel' | 'registro'>): DocumentoDocx {
+  const S: any = E.S, alv: any = E.alv ?? null, conc: any = E.conc ?? null, fund: any = E.fund ?? null, Fp: any = S.fund ?? {};
+  const P: any = alv?.P ?? {}, Pc: any = {fck: 25, fyk: 500, caa: 'II', cLaje: 2.5, cViga: 3, ...(S.conc ?? {}), ...(conc?.Pc ?? {})};
+  const multi = S.floors.length > 1, pre = (f: any) => (multi && f ? f.name + ' · ' : ''), eco = S.config.system === 'ecologico';
+  const B: BlocoDoc[] = [];
+  const h1 = (t: string) => B.push({k: 'h', n: 1, texto: t}), h2 = (t: string) => B.push({k: 'h', n: 2, texto: t}), h3 = (t: string) => B.push({k: 'h', n: 3, texto: t});
+  const tabela = (cab: string[], linhas: string[][], larguras?: number[]) => { if (linhas.length) B.push({k: 'tabela', cab, linhas, ...(larguras ? {larguras} : {})}); };
+
+  // capa e sumário
+  B.push({k: 'titulo', texto: 'MEMORIAL DE CÁLCULO ESTRUTURAL', sub: 'Alvenaria estrutural' + (conc ? ' e elementos de concreto armado' : '')});
+  B.push(p([{t: D.obra || 'Obra', b: true}], undefined));
+  for (const [r, v] of [['Cliente', D.cliente], ['Endereço', D.endereco], ['Responsável técnico', [M.responsavel, M.registro].filter(Boolean).join(' - ')], ['Revisão', `${D.revisao || '0'}${D.data ? ` - ${D.data}` : ''}`]] as const)
+    if (v) B.push(p([{t: `${r}: `, b: true}, {t: v}]));
+  if (D.preliminar) B.push(p('Versão preliminar: há pendências bloqueantes no projeto (ver a seção 12). Não usar para execução.', 'nota'));
+  B.push({k: 'quebra'}, {k: 'sumario'}, {k: 'quebra'});
+
+  // 1 identificação
+  h1('1 IDENTIFICAÇÃO E OBJETO');
+  const nPav = S.floors.reduce((a: number, f: any) => a + Math.max(1, f.repeat ?? 1), 0);
+  B.push(p(`Este memorial apresenta as premissas, os critérios e os resultados do dimensionamento estrutural da edificação "${D.obra || 'sem nome'}"${D.endereco ? `, situada em ${D.endereco}` : ''}, com ${nPav} pavimento(s) em ${eco ? 'tijolo ecológico (solo-cimento)' : 'alvenaria estrutural'}${conc ? ', lajes e demais elementos de concreto armado' : ''}${fund ? ' e fundação' : ''}.`));
+  tabela(['Pavimento', 'Repetições', 'Paredes', 'Lajes', 'Vigas', 'Escadas'], S.floors.map((f: any) => {
+    const R = E.pag[f.id];
+    return [f.name, String(Math.max(1, f.repeat ?? 1)), String(R?.lines.filter((l: any) => l.kind !== 'vedacao').length ?? 0), String(f.slabs?.length ?? 0), String(f.beams?.length ?? 0), String(f.stairs?.length ?? 0)];
+  }), [3, 2, 2, 2, 2, 2]);
+  B.push(p('O dimensionamento foi feito com o programa HXF Alvenaria. Os resultados devem ser conferidos pelo responsável técnico, que pode editar este documento.', 'nota'));
+
+  // 2 normas
+  h1('2 NORMAS TÉCNICAS');
+  const normas = [
+    'ABNT NBR 16868-1:2020 — Alvenaria estrutural. Parte 1: Projeto',
+    'ABNT NBR 16868-2:2020 — Alvenaria estrutural. Parte 2: Execução e controle de obras',
+    S.config.system === 'ceramico' ? 'ABNT NBR 15270-1:2017 — Componentes cerâmicos (blocos e tijolos)' : 'ABNT NBR 6136:2016 — Blocos vazados de concreto simples para alvenaria',
+    'ABNT NBR 6118:2023 — Projeto de estruturas de concreto',
+    'ABNT NBR 6120:2019 — Ações para o cálculo de estruturas de edificações',
+    'ABNT NBR 6123:2023 — Forças devidas ao vento em edificações',
+    'ABNT NBR 8681:2003 — Ações e segurança nas estruturas',
+    'ABNT NBR 7480:2022 — Aço destinado a armaduras para estruturas de concreto armado',
+    ...(fund ? ['ABNT NBR 6122:2019 — Projeto e execução de fundações'] : [])
+  ];
+  for (const n of normas) B.push(p(`• ${n}`, 'item'));
+
+  // 3 materiais
+  h1('3 MATERIAIS');
+  h2('3.1 Alvenaria');
+  const niveis = (alv?.levels ?? []).filter((l: any) => l.spec);
+  tabela(['Nível', 'f_bk (MPa)', 'f_pk (MPa)', 'f_a (MPa)', 'f_gk (MPa)', 'Argamassa'], niveis.map((l: any) => [l.name, f2(l.spec.fbk), f2(l.spec.fpk), f2(l.spec.fa), f2(l.spec.fgk), l.arg?.lab ?? '—']), [3, 2, 2, 2, 2, 3]);
+  B.push(p(`Resistência de prisma f_pk adotada pela relação do programa com o f_bk do bloco (tabelada quando indicado), a confirmar por ensaio de prisma conforme a NBR 16868-2. Coeficiente de ponderação da alvenaria γ_m = ${fmt(alv?.levels?.[0]?.rows?.[0]?.gmW ?? 2)} (ELU, combinações normais). Graute com f_gk mínimo indicado por nível.`));
+  h2('3.2 Concreto e aço');
+  const caa = (Pc.caa ?? 'II') as keyof typeof DURABILIDADE, Du = DURABILIDADE[caa] ?? DURABILIDADE.II;
+  tabela(['Item', 'Valor'], [
+    ['Classe de agressividade ambiental (NBR 6118, Tabela 6.1)', String(caa)],
+    ['f_ck dos elementos de concreto', `${fmt(Pc.fck)} MPa`], ...(fund ? [['f_ck da fundação', `${fmt(Fp.fck ?? Pc.fck)} MPa`]] : []),
+    ['Relação água/cimento máxima e consumo mínimo (Tabela 7.1, NBR 12655)', `${fmt(Du.ac)} · ${Du.consumo} kg/m³`],
+    ['Cobrimento nominal — lajes e escadas (Tabela 7.2)', `${fmt(Pc.cLaje * 10, 0)} mm`], ['Cobrimento nominal — vigas', `${fmt(Pc.cViga * 10, 0)} mm`],
+    ...(fund ? [['Cobrimento nominal — fundação', `${fmt((Fp.cob ?? 4.5) * 10, 0)} mm`]] : []),
+    ['Aço', `CA-50 (f_yk = ${fmt(Pc.fyk ?? 500)} MPa) e CA-60 nas bitolas até 5 mm`],
+    ['Coeficientes de ponderação (NBR 6118, 12.4)', 'γ_c = 1,4; γ_s = 1,15']
+  ], [5, 3]);
+
+  // 4 ações
+  h1('4 AÇÕES E COMBINAÇÕES');
+  h2('4.1 Ações verticais (NBR 6120)');
+  tabela(['Ação', 'Valor'], [
+    ['Peso específico do concreto armado', `${fmt(P.gConc ?? 25)} kN/m³`], ['Peso específico do graute', `${fmt(P.gGraute ?? 22)} kN/m³`],
+    ['Revestimento e piso sobre as lajes', `${fmt(P.gRev ?? 1)} kN/m²`], ['Sobrecarga de uso', `${fmt(P.qUso ?? 1.5)} kN/m²`],
+    ['Sobrecarga de escadas', `${fmt(P.qEscada ?? 2.5)} kN/m²`], ['Paredes (peso por m² de parede)', `${fmt(P.pPar ?? 2.4)} kN/m²`]
+  ], [5, 3]);
+  B.push(p('O peso próprio das paredes é calculado pela geometria (espessura, altura e aberturas) e o das lajes pela espessura e tipo de cada painel.'));
+  if (P.vento) {
+    h2('4.2 Vento (NBR 6123)');
+    tabela(['Parâmetro', 'Valor'], [['Velocidade básica V_0', `${fmt(P.V0)} m/s`], ['Fator topográfico S_1', fmt(P.S1)], ['Categoria de rugosidade e classe (S_2)', `${P.cat} · ${P.classe}`], ['Fator estatístico S_3', fmt(P.S3)], ['Coeficiente de arrasto C_a', fmt(P.Ca)],
+      ...(alv?.wind ? [['Altura total considerada', `${fmt(alv.wind.Htot)} m`], ['Pressão dinâmica q (topo)', `${f3(alv.wind.q)} kN/m²`]] : [])], [5, 3]);
+    if (P.desaprumo && alv?.wind?.theta) B.push(p(`Desaprumo (NBR 16868-1): θ_a = 1/(100·√H) = ${fmt(alv.wind.theta, 5)} rad, aplicado como força horizontal equivalente e combinado com o vento.`));
+    const ms = (alv?.levelsMeta ?? []).filter((l: any) => l.Fx != null);
+    tabela(['Nível', 'F_x (kN)', 'F_y (kN)'], ms.map((l: any) => [l.name, f2(l.Fx), f2(l.Fy)]), [4, 2, 2]);
+  }
+  h2(`4.${P.vento ? 3 : 2} Combinações (NBR 8681)`);
+  B.push(p('Estado-limite último, combinação normal: F_d = γ_g·G + γ_q·(Q_1 + Σψ_0·Q_j), com γ_g = γ_q = 1,4. Na alvenaria, as verificações de compressão usam a combinação das cargas verticais e as de tração e cisalhamento a combinação com o vento como ação principal, com redução da carga permanente favorável (γ_g = 0,9).'));
+  if (conc?.ps) B.push(p(`Concreto armado (NBR 6118, 11.7): ${conc.ps.nome}; ψ_0 = ${fmt(conc.ps.p0)}, ψ_1 = ${fmt(conc.ps.p1)}, ψ_2 = ${fmt(conc.ps.p2)}. ELS de fissuração na combinação frequente e de deformação na quase permanente, com fluência α_f = ${fmt(Pc.alphaF ?? 1.32)}.`));
+
+  // 5 modelo
+  h1('5 MODELO ESTRUTURAL');
+  for (const t of [
+    'As cargas das lajes chegam às paredes pelas áreas de influência (charneiras plásticas) e as cargas das paredes descem pavimento a pavimento até a fundação, acumuladas trecho a trecho.',
+    P.grupos ? 'Paredes ligadas por amarração direta formam grupos; dentro de cada grupo as cargas verticais são uniformizadas a cada pavimento (NBR 16868-1, interação de paredes), o que reduz picos de tensão em paredes pouco carregadas.' : 'As cargas verticais são consideradas em cada parede isolada, sem uniformização entre paredes ligadas (hipótese conservadora).',
+    'As ações horizontais (vento e desaprumo) são distribuídas entre as paredes de contraventamento de cada direção na proporção das rigidezes (inércia das seções, com abas quando há amarração), em lajes consideradas diafragmas rígidos.',
+    'As paredes são verificadas à compressão simples com redução por esbeltez R = 1 − (λ/40)³, à tração por flexão fora do plano (vento sobre a faixa de 1 m biapoiada), ao cisalhamento e à tração no plano.',
+    `As vergas são vigas de alvenaria armada (canaletas grauteadas) biapoiadas sobre as aberturas${P.arco ? ', com o efeito arco quando há altura de parede suficiente acima' : ''}; quando a alvenaria não atende, passam a concreto armado. Contravergas ${P.contraMode === 'minima' ? 'com armadura mínima' : 'dimensionadas'}.`,
+    ...(conc ? ['Lajes maciças e treliçadas calculadas como placas isoladas (coeficientes de Grashof/Marcus nas armadas em cruz), com engaste nas bordas contínuas; vigas aéreas biapoiadas; escadas como lajes inclinadas armadas numa direção.'] : [])
+  ]) B.push(p(t));
+
+  // 6 paredes
+  h1(`6 ${eco ? 'PAREDES (TIJOLO ECOLÓGICO)' : 'PAREDES DE ALVENARIA ESTRUTURAL'}`);
+  if (eco) B.push(p('No modo tijolo ecológico o programa faz só a paginação e o detalhamento padronizado, sem verificação estrutural (decisão de produto).', 'nota'));
+  niveis.forEach((L: any, i: number) => {
+    h2(`6.${i + 1} ${L.name}`);
+    const rows: any[] = L.rows ?? [];
+    tabela(['Trecho', 'L (m)', 'n_k (kN/m)', 'σ_d (MPa)', 'λ', 'R', 'f_pk,nec (MPa)', 'Situação'], rows.map(r => [r.p.name, f2(r.p.L), f2(r.nG + r.nQ), f3(r.sd), f2(r.lam), f3(r.R), f3(r.fpkReq), situacao(r.checks, r.ok)]), [2, 1.4, 1.6, 1.6, 1.2, 1.2, 1.8, 2.4]);
+    B.push(p(`Bloco adotado no nível: f_bk = ${f2(L.spec.fbk)} MPa (exigido pelo trecho mais solicitado, ${typeof L.gov === 'string' ? L.gov : L.gov?.p?.name ?? L.gov?.name ?? '—'}: ${f2(L.fbkReq)} MPa).`));
+    for (const r of rows) {
+      h3(`${r.p.name}${r.p.group ? ` (grupo ${r.p.group.name})` : ''}`);
+      B.push(p(`Trecho de ${f2(r.p.L)} m, t = ${fmt(r.p.t * 100)} cm. Cargas na base: n_g = ${f2(r.nG)} kN/m, n_q = ${f2(r.nQ)} kN/m. σ_d = 1,4·(n_g + n_q)/t = ${f3(r.sd)} MPa; λ = ${f2(r.lam)}; R = ${f3(r.R)}; f_pk ≥ σ_d·γ_m/(0,7·R) = ${f3(r.fpkReq)} MPa.`
+        + (r.fora ? ` Vento fora do plano: w = ${f3(r.fora.w)} kN/m², M_k = ${f3(r.fora.Mk)} kN·m/m, σ_t = ${f3(r.fora.tens)} MPa ≤ f_td = ${f3(r.fora.ftd)} MPa${r.foraBar ? ` → armar ${r.foraBar}` : ''}.` : '')
+        + (r.plano ? ` Contraventamento: V_k = ${f2(r.plano.V)} kN, M_k = ${f2(r.plano.M)} kN·m, τ_vd = ${f3(r.plano.tau)} ≤ f_vd = ${f3(r.plano.fvd)} MPa${r.plano.As ? `; A_s = ${f2(r.plano.As)} cm² em cada extremidade` : ''}.` : '')));
+      B.push(...itensDeChecks(r.checks));
+    }
+    if ((L.matChecks ?? []).length) { h3(`Materiais do nível ${L.name}`); B.push(...itensDeChecks(L.matChecks)); }
+  });
+
+  // 7 vergas
+  h1('7 VERGAS E CONTRAVERGAS');
+  const vergas: any[] = alv?.vergas ?? [];
+  if (!vergas.length) B.push(p('Sem aberturas com verga no projeto.'));
+  tabela(['Abertura', 'Fiadas', 'ℓ_ef (m)', 'q_d (kN/m)', 'M_d (kN·m)', 'Solução', 'Situação'], vergas.map(v => {
+    const r = v.rec ?? {}, best = r.r?.ok ? r.r : r.alt?.ok ? r.alt : r.r;
+    const sol = v.viaViga ? `viga ${v.viaViga}` : v.concreto || v.o?.verga === 'concreto' ? 'concreto armado' : v.canaleta ? 'cinta (canaleta)' : best?.sol?.txt ?? '—';
+    return [pre(v.floor) + v.name, String(r.n ?? '—'), f2(r.lef), f2(r.qd), f2((r.Md ?? NaN) / 100), sol, v.ok === false ? 'não atende' : 'atende'];
+  }), [4, 1.2, 1.4, 1.6, 1.6, 2.4, 1.6]);
+  if (vergas.length) B.push(p(`Vergas em alvenaria armada: flexão com f_d da alvenaria grauteada e A_s ≥ A_s,mín; cisalhamento τ_vd ≤ f_vd; apoio mínimo de ${fmt(S.config.apoio ?? 20)} cm de cada lado do vão.`));
+  const contras: any[] = alv?.contra ?? [];
+  tabela(['Contraverga', 'Comprimento (m)', 'Situação'], contras.map(c => [pre(c.floor) + c.name, f2(c.comp), c.ok === false ? 'não atende' : 'atende']), [5, 2, 2]);
+
+  // 8 lajes
+  h1('8 LAJES');
+  const lajes: any[] = (conc?.slabs ?? []).filter((r: any) => r.dirs);
+  if (!lajes.length) B.push(p('Sem lajes calculadas pelo programa.'));
+  for (const r of lajes) {
+    const tipo = r.tipo === 'macica' ? 'maciça' : r.tipo === 'tre1' ? 'treliçada unidirecional' : r.tipo === 'tre2' ? 'treliçada bidirecional' : r.tipo;
+    h2(`${pre(r.p.f)}${r.p.name} — ${tipo}, h = ${fmt(r.h)} cm, ${f2(r.p.Lx / 100)} × ${f2(r.p.Ly / 100)} m`);
+    B.push(...memos(r.memo), ...itensDeChecks(r.checks));
+  }
+
+  // 9 vigas
+  h1('9 VIGAS, VERGAS DE CONCRETO E CINTAS');
+  const vigas: [string, any][] = [...(conc?.beams ?? []).map((v: any) => [`${pre(v.floor)}${v.name} — viga aérea ${fmt(v.spec?.b)}×${fmt(v.spec?.h)} cm`, v] as [string, any]),
+    ...(conc?.vergas ?? []).map((v: any) => [`${pre(v.floor)}${v.name} — verga de concreto`, v] as [string, any]),
+    ...(conc?.cintas ?? []).map((c: any) => [`${pre(c.floor)}${c.name} — ${c.tipo === 'resp' ? 'viga de respaldo' : 'viga intermediária'} ${fmt(c.b)}×${fmt(c.h)} cm`, c] as [string, any])];
+  if (!vigas.length) B.push(p('Sem vigas de concreto no projeto.'));
+  for (const [t, v] of vigas) { h2(t); B.push(...memos(v.memo), ...itensDeChecks(v.checks)); }
+
+  // 10 escadas
+  h1('10 ESCADAS');
+  const esc: any[] = conc?.stairs ?? [];
+  if (!esc.length) B.push(p('Sem escadas no projeto.'));
+  for (const r of esc) { h2(`${pre(r.rec.f)}${r.name} — laje inclinada h = ${fmt(r.h)} cm`); B.push(...memos(r.memo), ...itensDeChecks(r.checks)); }
+
+  // 11 fundação
+  h1('11 FUNDAÇÃO');
+  if (!fund) B.push(p('Fundação não calculada pelo programa.'));
+  else {
+    const tipoF = ({estaca: 'estacas com blocos de coroamento e vigas baldrame', sapata: 'sapatas', radier: 'radier', corrida: 'sapatas corridas'} as Record<string, string>)[Fp.tipo] ?? String(Fp.tipo ?? '—');
+    B.push(p(`Solução: ${(Fp.els?.radiers?.length ? 'radier' : tipoF)}. Tensão admissível do solo adotada σ_adm = ${fmt(Fp.sigma ?? 150)} kPa${Fp.spt ? ', com base na sondagem SPT informada' : ' (sem sondagem informada: confirmar por investigação do solo, NBR 6122 e NBR 8036)'}.`));
+    const els: [string, any][] = [
+      ...(fund.radiers ?? []).map((r: any) => [`Radier ${r.name}`, r] as [string, any]), ...(fund.blocks ?? []).map((b: any) => [`Bloco ${b.name}`, b] as [string, any]),
+      ...(fund.sapatas ?? []).map((s: any) => [`Sapata ${s.name}`, s] as [string, any]), ...(fund.beams ?? []).map((b: any) => [`Viga baldrame ${b.name}`, b] as [string, any])];
+    for (const [t, x] of els) { h2(t); B.push(...memos(x.memo), ...itensDeChecks(x.checks)); }
+    const w = [...(fund.warn ?? []), ...avisosPlacasRadier(Fp.els?.radiers ?? [])];
+    if (w.length) { h2('Observações da fundação'); for (const x of w) B.push(p(`• ${x}`, 'item')); }
+  }
+
+  // 12 conclusão
+  h1('12 CONCLUSÃO E RESPONSABILIDADE TÉCNICA');
+  const todos: {el: string; cs: Check[]; ok?: boolean}[] = [
+    ...niveis.flatMap((L: any) => (L.rows ?? []).map((r: any) => ({el: `${L.name} · ${r.p.name}`, cs: r.checks, ok: r.ok}))),
+    ...lajes.map(r => ({el: pre(r.p.f) + r.p.name, cs: r.checks})), ...vigas.map(([t, v]) => ({el: t.split(' — ')[0]!, cs: v.checks ?? []})),
+    ...esc.map(r => ({el: pre(r.rec.f) + r.name, cs: r.checks})),
+    ...(fund ? [...(fund.radiers ?? []), ...(fund.blocks ?? []), ...(fund.sapatas ?? []), ...(fund.beams ?? [])].map((x: any) => ({el: x.name, cs: x.checks ?? [], ok: x.ok})) : [])
+  ];
+  const falhas = todos.filter(x => x.ok === false || x.cs.some(c => !c.ok));
+  B.push(p(falhas.length ? `${falhas.length} elemento(s) não atendem a todas as verificações e precisam de revisão antes da emissão final:` : `Todos os ${todos.length} elementos verificados atendem às verificações do programa para as ações e os materiais adotados.`));
+  for (const x of falhas) B.push(p(`• ${x.el}: ${x.cs.filter(c => !c.ok).map(c => c.k).join(', ') || 'não atende'}`, 'item'));
+  const avisos = [...(alv?.warnings ?? []), ...(conc?.warn ?? [])];
+  if (avisos.length) { h2('Avisos do cálculo'); for (const a of avisos) B.push(p(`• ${a}`, 'item')); }
+  B.push(p('As resistências dos materiais adotadas devem ser comprovadas no controle tecnológico da obra (NBR 16868-2 e NBR 12655). Qualquer alteração de arquitetura, uso ou cargas exige a revisão deste dimensionamento.'));
+  B.push(p(''), p(''), p('_______________________________________________'));
+  B.push(p([{t: M.responsavel || 'Responsável técnico', b: true}]), p(M.registro || 'CREA/CAU nº'), p(D.data || ''));
+  return {titulo: `Memorial de cálculo - ${D.obra || 'HXF Alvenaria'}`, rodape: `${D.obra || 'Memorial de cálculo'} - rev. ${D.revisao || '0'}`, blocos: B};
+}
+
+/** arquivo .docx do memorial de cálculo */
+export const docxMemorial = (E: EntradaEntregaveis, D: DadosProjeto, M: Pick<ModeloExportacao, 'empresa' | 'responsavel' | 'registro'>): Uint8Array =>
+  escreverDocx(memorialDeCalculo(E, D, M));

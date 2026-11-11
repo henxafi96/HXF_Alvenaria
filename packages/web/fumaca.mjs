@@ -119,6 +119,9 @@ await passo('entregáveis', async () => {
   const [l] = await Promise.all([pg.waitForEvent('download'), pg.getByRole('button', {name: 'Lista de materiais (.xlsx)'}).click()]);
   const lm = await readFile(await l.path());
   if (lm.readUInt32LE(0) !== 0x04034b50 || !lm.toString('latin1').includes('xl/worksheets/sheet1.xml') || !l.suggestedFilename().endsWith('.xlsx')) throw new Error('lista de materiais inválida');
+  const [m] = await Promise.all([pg.waitForEvent('download'), pg.getByRole('button', {name: 'Memorial de cálculo (.docx)'}).click()]);
+  const mem = (await readFile(await m.path())).toString('utf8');
+  if (!mem.includes('word/document.xml') || !mem.includes('1 IDENTIFICAÇÃO E OBJETO') || !m.suggestedFilename().endsWith('.docx')) throw new Error('memorial inválido');
   await pg.locator('.etapa', {hasText: 'Lançamento'}).click();
 });
 await passo('pendências', async () => { await pg.locator('.bt-pend').click(); await pg.getByRole('dialog').waitFor({timeout: 3000}); await pg.getByRole('button', {name: 'Fechar'}).click(); });

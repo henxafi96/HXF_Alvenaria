@@ -6,7 +6,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {useMemo, useState} from 'react';
 import {
-  gerarPranchas, desenhosDoProjeto, escreverPdf, escreverDxf, xlsxListaMateriais, bytesCp1252, modeloPadrao, limitesNaFolha, FORMATOS, ESCALAS, CAMADAS_PADRAO,
+  gerarPranchas, desenhosDoProjeto, escreverPdf, escreverDxf, xlsxListaMateriais, docxMemorial, bytesCp1252, modeloPadrao, limitesNaFolha, FORMATOS, ESCALAS, CAMADAS_PADRAO,
   type ModeloExportacao, type Prancha, type Primitiva, type DadosProjeto, type CamadaId
 } from '@hxf/core';
 import type {Analise} from '../estado/analise';
@@ -54,6 +54,7 @@ export function Entregaveis({A, S, trocar, aoPendencias}: {A: Analise; S: any; t
   const pdf = () => baixar(`${nomeArquivo(D.obra)}-pranchas.pdf`, bytesCp1252(escreverPdf(pranchas, D.obra || 'HXF Alvenaria')), 'application/pdf');
   const dxf = () => baixar(`${nomeArquivo(D.obra)}-desenhos.dxf`, bytesCp1252(escreverDxf(desenhosDoProjeto(E, M).flatMap(g => g.desenhos), M)), 'application/dxf');
   const lm = () => baixar(`${nomeArquivo(D.obra)}-lista-de-materiais.xlsx`, xlsxListaMateriais(E, D, M), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+  const mem = () => baixar(`${nomeArquivo(D.obra)}-memorial-de-calculo.docx`, docxMemorial(E, D, M), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   const avisos = pranchas.flatMap(p => p.avisos);
 
   return (
@@ -66,6 +67,7 @@ export function Entregaveis({A, S, trocar, aoPendencias}: {A: Analise; S: any; t
           <button type="button" className="bt-principal" onClick={pdf} disabled={!pranchas.length}>Baixar PDF ({pranchas.length})</button>
           <button type="button" className="bt-escuro" onClick={dxf} disabled={!pranchas.length}>Baixar DXF</button>
           <button type="button" className="bt-escuro" onClick={lm} disabled={!A.pag || !S.floors.length}>Lista de materiais (.xlsx)</button>
+          <button type="button" className="bt-escuro" onClick={mem} disabled={!A.alv}>Memorial de cálculo (.docx)</button>
         </div>} />
       {avisos.length > 0 && <div className="aviso">{avisos.map(a => <div key={a}>{a}</div>)}</div>}
       <div className="entregaveis-corpo">
