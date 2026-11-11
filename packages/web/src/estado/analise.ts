@@ -5,7 +5,7 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {migrate, floorView, paginate, calcStructure, concAll, fundAll, nPavs, LIMITE_PAV, type ResultadoPaginacao} from '@hxf/core/motor';
-import {fmt, numerarPavimentos} from '@hxf/core';
+import {avisosPlacasRadier, fmt, numerarPavimentos} from '@hxf/core';
 
 export type Gravidade = 'bloqueia' | 'decisao' | 'conferir';
 export type EtapaId = 'lancamento' | 'paginacao' | 'alvenaria' | 'concreto' | 'fundacoes' | 'entregaveis';
@@ -81,6 +81,7 @@ export function levantarPendencias(S: any, pag: Record<string, ResultadoPaginaca
       const els = [...fund.blocks, ...fund.sapatas, ...fund.beams, ...fund.radiers].filter((x: any) => !x.ok);
       if (els.length) out.push({id: 'fund-falha', gravidade: 'bloqueia', etapa: 'fundacoes', titulo: `${els.length} elemento(s) de fundação não atendem`, itens: els.map((x: any) => ({rotulo: x.name, valor: x.checks.filter((c: any) => !c.ok).map((c: any) => c.k).join(', ')}))});
       fund.warn.filter((w: string) => !/sem fundação embaixo/.test(w)).forEach((w: string, i: number) => out.push({id: `fund-w-${i}`, gravidade: 'conferir', etapa: 'fundacoes', titulo: w}));
+      avisosPlacasRadier(fund.els?.radiers ?? []).forEach((w, i) => out.push({id: `fund-placa-${i}`, gravidade: 'conferir', etapa: 'fundacoes', titulo: w}));
     }
   }
   return out.sort((a, b) => ORDEM[a.gravidade] - ORDEM[b.gravidade]);

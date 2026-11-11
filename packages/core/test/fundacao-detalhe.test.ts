@@ -1,7 +1,7 @@
 /* Detalhamento da fundação: planta de armaduras do radier, seção típica e arranques das paredes do térreo. */
 import {describe, expect, it} from 'vitest';
 import {
-  arranquesDasParedes, embutimentoArranque, malhasDoRadier, desenhoArmaduraRadier, desenhoSecaoRadier, gerarPranchas, modeloPadrao, barrasDoProjeto,
+  arranquesDasParedes, avisosPlacasRadier, embutimentoArranque, malhasDoRadier, desenhoArmaduraRadier, desenhoSecaoRadier, gerarPranchas, modeloPadrao, barrasDoProjeto,
   novaParede, novaLaje, pavimentoVazio, type Primitiva
 } from '../src';
 import {defaultConfig, migrate, paginate, floorView, calcStructure, fundAll, fundAutoEls, hook90} from '../src/motor';
@@ -59,5 +59,22 @@ describe('radier', () => {
     const g = P.find(p => p.titulo.startsWith('Detalhamento do radier'))!;
     expect(g.escalas).toContain(20);
     expect(g.vistas.map(v => v.desenho.titulo)).toContain('Seção típica do radier com o arranque da alvenaria');
+  });
+});
+
+describe('avisos de tamanho das placas do radier (decisão do revisor 11/11/2026)', () => {
+  it('placa 5 × 5 m (25 m², 5 m) não gera aviso', () => {
+    expect(avisosPlacasRadier([{name: 'R1', x1: 0, y1: 0, x2: 500, y2: 500}])).toEqual([]);
+  });
+  it('placa 7 × 3 m: 21 m² mas acima de 6 m', () => {
+    const w = avisosPlacasRadier([{name: 'R1', x1: 0, y1: 0, x2: 700, y2: 300}]);
+    expect(w).toHaveLength(1); expect(w[0]).toMatch(/entre 6 e 8 m/); expect(w[0]).not.toMatch(/área/);
+  });
+  it('placa 9 × 4 m: 36 m² e entre 8 e 10 m', () => {
+    const w = avisosPlacasRadier([{name: 'R2', x1: 0, y1: 0, x2: 900, y2: 400}])[0]!;
+    expect(w).toMatch(/área 36,0 m² > 25 m²/); expect(w).toMatch(/entre 8 e 10 m/); expect(w).toMatch(/9,00 × 4,00 m/);
+  });
+  it('placa 11 × 2 m: acima do máximo', () => {
+    expect(avisosPlacasRadier([{name: 'R3', x1: 0, y1: 0, x2: 200, y2: 1100}])[0]).toMatch(/acima de 10 m/);
   });
 });

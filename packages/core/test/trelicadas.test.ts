@@ -1,7 +1,7 @@
 /* Lajes treliçadas: vigotas, enchimento, áreas e treliças a partir do cálculo das lajes (concAll). */
 import {describe, expect, it} from 'vitest';
 import {
-  nomeVigota, vigotasDosPaineis, desenhoPlantaVigotas, desenhoVigota, desenhoSecaoTrelicada, tabelasTrelicadas, comprimentoBloco, gerarPranchas, modeloPadrao,
+  nomeVigota, vigotasDosPaineis, desenhoPlantaVigotas, desenhoVigota, desenhoSecaoTrelicada, tabelasTrelicadas, comprimentoBloco, telasNegativas, quantidadeTelas, gerarPranchas, modeloPadrao,
   novaParede, novaLaje, pavimentoVazio, type Primitiva
 } from '../src';
 import {defaultConfig, migrate, paginate, floorView, calcStructure, concAll} from '../src/motor';
@@ -61,5 +61,18 @@ describe('quantitativos da laje treliçada', () => {
     expect(g.escalas).toContain(10);
     const q = P.filter(p => p.titulo.startsWith('Quadro de ferros')).flatMap(p => p.papel.filter(x => x.t === 'texto').map(x => (x as {s: string}).s));
     expect(q).toContain('Treliças (+10%, peças de 6 m)');
+    expect(q).toContain('Telas soldadas (+10%, painéis 2,45 x 6,00)');
   });
+});
+
+describe('negativo construtivo Q92 (decisão do revisor 11/11/2026)', () => {
+  it('apoio contínuo em x = 300 com a laje vizinha: faixa de 0,25 × 300 = 75 cm × 450 = 3,375 m²; 1 painel 2,45 × 6,00 = 14,7 × 1,48 = 21,8 kg', () => {
+    const {lajes} = projeto(), t = telasNegativas(lajes);
+    expect(t).toHaveLength(1);
+    expect(t[0]!.x2 - t[0]!.x1).toBeCloseTo(75, 6); expect(t[0]!.x2).toBeCloseTo(300, 6); expect(t[0]!.area).toBeCloseTo(3.375, 6);
+    const q = quantidadeTelas(t[0]!.area);
+    expect(q.paineis).toBe(1); expect(q.kg).toBeCloseTo(21.756, 3);
+    expect(tabelasTrelicadas([], lajes).telas[1]).toEqual(['Q92', '3,38', '1', '21,8']);
+  });
+  it('quantidade: 30 m² × 1,1 = 33 / 14,7 → 3 painéis', () => { expect(quantidadeTelas(30).paineis).toBe(3); expect(quantidadeTelas(0)).toEqual({paineis: 0, kg: 0}); });
 });

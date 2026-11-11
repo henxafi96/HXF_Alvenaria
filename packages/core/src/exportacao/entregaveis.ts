@@ -9,7 +9,7 @@ import {barrasDaParede, barrasHorizontais, desenhoModulacao, type AcoDaParede, f
 import {concretoEForma, decimais, desenhoArmacaoLajes, desenhoFormas, desenhoSecaoViga, desenhoViga, ESCALA_SECAO, linhasQuadroFerros, resumoComPerdas, vigasParaDetalhe} from './estrutura';
 import {floorHeight} from '../motor/paginacao';
 import {arranquesDasParedes, desenhoArmaduraRadier, desenhoSecaoRadier} from './fundacao';
-import {desenhoPlantaVigotas, desenhoSecaoTrelicada, desenhoTabelasTrelicadas, desenhoVigota, tabelasTrelicadas, vigotasDosPaineis} from './trelicadas';
+import {desenhoPlantaVigotas, desenhoSecaoTrelicada, desenhoTabelasTrelicadas, desenhoVigota, quantidadeTelas, tabelasTrelicadas, telasNegativas, TELA_NEGATIVA, vigotasDosPaineis} from './trelicadas';
 import type {Linha, ResultadoPaginacao} from '../motor/paginacao';
 import {quantitativoAlvenaria} from '../resultados/quantitativo';
 import {desenhoFiada, desenhoFundacao, limitesDe, type Desenho, type Primitiva} from './desenho';
@@ -75,7 +75,7 @@ export function desenhosDoProjeto(E: EntradaEntregaveis, M: ModeloExportacao): {
       // lajes treliçadas: planta de vigotas, seção típica (1:10), tabelas e o detalhe de cada tipo de vigota
       const tipos = R ? vigotasDosPaineis(lajes, pre(f), conc.bars ?? []) : [];
       if (R && tipos.length) {
-        const ds: Desenho[] = [desenhoPlantaVigotas(R, tipos, `Planta de vigotas${nome(f)}`), desenhoSecaoTrelicada(tipos[0]!, `Seção típica da laje treliçada${nome(f)}`), desenhoTabelasTrelicadas(tabelasTrelicadas(tipos, lajes), `Quantitativos da laje treliçada${nome(f)}`), ...tipos.map(desenhoVigota)];
+        const ds: Desenho[] = [desenhoPlantaVigotas(R, tipos, `Planta de vigotas${nome(f)}`, telasNegativas(lajes)), desenhoSecaoTrelicada(tipos[0]!, `Seção típica da laje treliçada${nome(f)}`), desenhoTabelasTrelicadas(tabelasTrelicadas(tipos, lajes), `Quantitativos da laje treliçada${nome(f)}`), ...tipos.map(desenhoVigota)];
         out.push({grupo: `Lajes treliçadas${nome(f)}`, escala: M.escalaPlanta, desenhos: ds, escalas: ds.map((_, i) => (i === 1 ? 10 : M.escalaPlanta))});
       }
     }
@@ -160,12 +160,15 @@ export function gerarPranchas(E: EntradaEntregaveis, M: ModeloExportacao, D: Dad
     // treliças das lajes (conc.trel, com as repetições do pavimento tipo): metros e peças de 6 m com +10%
     const tm = new Map<string, number>();
     for (const t of E.conc?.trel ?? []) tm.set(t.nome, (tm.get(t.nome) ?? 0) + t.m);
+    // telas negativas das treliçadas, com as repetições do pavimento tipo
+    const telasA = E.S.floors.reduce((a, f) => a + telasNegativas((E.conc?.slabs ?? []).filter((r: any) => r.p?.f?.id === f.id)).reduce((s2, t) => s2 + t.area, 0) * (f.repeat ?? 1), 0);
     const trel = [['Treliça', 'Comprimento (m)', 'Peças de 6 m'], ...[...tm.entries()].map(([n, m]) => [n, decimais(m, 1), String(Math.ceil(m * 1.1 / 6 - 1e-9))])];
     const obs = (s: string) => (s.length > 44 ? s.slice(0, 43) + '…' : s);
     const folhas = tabelasEmFolhas([
       {titulo: 'Quadro de ferros', linhas: linhasQuadroFerros(rows).map((l, i) => [...l, i ? obs(rows[i - 1]!.obs) : 'Observação']), larguras: [62, 11, 14, 13, 13, 17, 17, 62]},
       {titulo: 'Resumo do aço (+10% de perdas, barras de 12 m)', linhas: [['Aço', 'Ø (mm)', 'Comprimento (m)', 'Com +10% (m)', 'Barras 12 m', 'Peso (kg)'], ...resumo.map(r => [r.aco, fmt(r.phi, 1), decimais(r.m, 1), decimais(r.mPerda, 1), String(r.barras), decimais(r.kg, 1)]), ['Total', '', '', '', String(resumo.reduce((a, r) => a + r.barras, 0)), decimais(tot, 1)]], larguras: [22, 18, 30, 30, 26, 26]},
       ...(trel.length > 1 ? [{titulo: 'Treliças (+10%, peças de 6 m)', linhas: trel, larguras: [40, 40, 40]}] : []),
+      ...(telasA > 0 ? [{titulo: `Telas soldadas (+10%, painéis 2,45 x 6,00)`, linhas: [['Tela', 'Área (m²)', 'Painéis', 'Peso (kg)'], [TELA_NEGATIVA.nome, decimais(telasA, 2), String(quantidadeTelas(telasA).paineis), decimais(quantidadeTelas(telasA).kg, 1)]], larguras: [30, 30, 30, 30]}] : []),
       ...(cf.length ? [{titulo: 'Concreto e forma', linhas: [['Elemento', 'Concreto (m³)', 'Forma (m²)'], ...cf.map(x => [x.item, decimais(x.concreto, 2), decimais(x.forma, 2)])], larguras: [70, 40, 40]}] : [])
     ], M.formato, 2.5, M.leiaute);
     folhas.forEach((fl, i) => { extras.set(base.length, fl); base.push({titulo: folhas.length > 1 ? `Quadro de ferros (${i + 1}/${folhas.length})` : 'Quadro de ferros', formato: M.formato, vistas: [], escalas: [], avisos: []}); });
