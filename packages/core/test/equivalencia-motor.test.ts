@@ -110,3 +110,47 @@ describe('motor/alvenaria.ts ≡ calc.js 0.11.0', () => {
     });
   }
 });
+
+describe('motor/fundacoes.ts ≡ fund.js 0.11.0', () => {
+  const fx = (n: string) => JSON.parse(readFileSync(new URL(`../../../prototipo/test/fixtures/${n}.json`, import.meta.url), 'utf8'));
+  const base = (E: any, S0: any) => {
+    const S = E.migrate(JSON.parse(JSON.stringify(S0))), RES: any = {};
+    for (const f of S.floors) RES[f.id] = E.paginate(E.floorView(S, f));
+    return {S, RES, C: E.calcStructure(S, RES)};
+  };
+  const semIds = (els: any) => JSON.parse(JSON.stringify(els, (k, v) => (k === 'id' ? undefined : v)));
+  const casos: [string, string, string | undefined, (F: any, els: any) => void][] = [
+    ['casa-29', 'estaca', undefined, () => {}],
+    ['casa-29', 'estaca', undefined, (F, els) => { els.blocos.forEach((b: any, i: number) => { b.n = 1 + (i % 4); }); F.estacas[0].Padm = null; }],
+    ['casa-29', 'estaca', undefined, (F, els) => { els.blocos.forEach((b: any, i: number) => { b.n = 3 + (i % 2); b.dir = i % 2 ? 'y' : 'x'; }); F.estacas.push({id: 'e2', nome: 'E2', tipo: 'helice', D: 40, L: 10, Padm: 600}); els.blocos.forEach((b: any, i: number) => { if (i % 3 === 0) b.est = 'e2'; }); }],
+    ['sobrado-blb39', 'sapata', 'isolada', () => {}],
+    ['sobrado-blb39', 'sapata', 'isolada', (F, els) => { F.Es = 12; F.nu = 0.35; F.wlim = 15; F.blim = 600; els.sapatas.forEach((s: any, i: number) => { if (i % 2) { s.B = 120; s.h = 40; } }); }],
+    ['sobrado-blb39', 'sapata', 'corrida', () => {}],
+    ['sobrado-blb39', 'sapata', 'corrida', (F, els) => { F.Es = 8; els.baldrames.forEach((b: any, i: number) => { if (i % 2) b.Bc = 70; }); }],
+    ['escada-patamar', 'radier', undefined, () => {}],
+    ['escada-patamar', 'radier', undefined, F => { F.Es = 15; }],
+    ['escada-patamar', 'radier', undefined, F => { F.kv = 20000; F.radBb = 20; F.radHb = 40; }],
+    ['casa-29', 'sapata', 'isolada', (F, els) => { els.baldrames.splice(0, 2); els.sapatas.splice(0, 1); }] // apoios faltando
+  ];
+  casos.forEach(([nome, tipo, modo, mod], k) => {
+    it(`caso ${k + 1}: ${nome} · ${tipo}${modo ? ' ' + modo : ''}`, () => {
+      const S0 = fx(nome), a = base(O, S0), b = base(N, S0);
+      // lançamento automático: mesmos elementos (os ids são aleatórios)
+      const elsO = O.fundAutoEls(a.S, a.RES, a.C, tipo, modo), elsN = (N as any).fundAutoEls(b.S, b.RES, b.C, tipo, modo);
+      expect(semIds(elsN)).toEqual(semIds(elsO));
+      for (const [S] of [[a.S], [b.S]] as any[]) { S.fund = O.normFund({...S.fund, tipo, sapModo: modo || S.fund.sapModo}); S.fund.els = JSON.parse(JSON.stringify(elsO)); mod(S.fund, S.fund.els); }
+      const ra = O.fundAll(a.S, a.RES, a.C);
+      expect(diferenca(plano((N as any).fundAll(b.S, b.RES, b.C)), plano(ra))).toBeNull();
+      expect(ra.blocks.length + ra.sapatas.length + ra.beams.length + ra.radiers.length).toBeGreaterThan(0);
+    });
+  });
+  it('rotinas isoladas: viga contínua, Décourt, recalque', () => {
+    for (const L of [300, 600, 950]) for (const sups of [[0, L], [0, L / 2, L], [40, L / 3, 0.8 * L]]) {
+      const segs = [{a: 0, b: L, w: 0.12}, {a: L / 4, b: L / 4 + 10, w: 3}];
+      expect(diferenca(plano((N as any).contBeam(L, sups, segs)), plano(O.contBeam(L, sups, segs)))).toBeNull();
+    }
+    const N_ = [3, 5, 8, 12, 15, 20, 25, 30];
+    for (const solo of ['argila', 'silte_arg', 'areia']) for (const t of ['escavada', 'helice', 'premoldada']) for (const L of [3, 5, 7, 9]) expect((N as any).decourt(N_, solo, t, 30, L)).toEqual(O.decourt(N_, solo, t, 30, L));
+    for (const LB of [0.5, 1, 1.7, 4, 50, 200]) expect((N as any).iwRigid(LB)).toBe(O.iwRigid(LB));
+  });
+});
