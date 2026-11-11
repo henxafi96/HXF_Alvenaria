@@ -2,12 +2,12 @@
  * Parâmetros normativos comuns do motor (NBR 6118:2023): classe de agressividade, fatores ψ, fissuração,
  * ancoragem, emendas e quadro de ferros. Primeiro módulo do motor convertido para TypeScript estrito.
  *
- * Mantém a interface do protótipo (materiais em kN/cm², momentos em kN·cm) e delega o cálculo às funções
- * de packages/core/src (MPa, kN·m), que têm os testes de referência.
+ * Mantém a interface do protótipo (materiais em kN/cm², momentos em kN·cm). Tabelas e fórmulas sem conversão de
+ * unidade vêm do core; as que passariam por conversão ficam aqui com a conta original, para resultado idêntico.
  */
 import {fmt} from '../unidades';
 import {CAA as CAA_CORE, PSI as PSI_CORE, PSI_VENTO as PSI_VENTO_CORE, type ClasseAgressividade, type GrupoUso, type MateriaisConcreto} from '../norma/nbr6118';
-import {aberturaFissura, alfa0t, ancoragemBasica, ancoragemNecessaria, tensaoAcoEstadioII, traspasse} from '../concreto/detalhamento';
+import {aberturaFissura, alfa0t} from '../concreto/detalhamento';
 import {BARR, dstr, KGM} from '../concreto/barras';
 
 /** Materiais no formato do motor herdado: resistências e módulos em kN/cm². */
@@ -44,8 +44,15 @@ export const combTxt = (ps: Psi): string => `ELU: F_d = 1,4·G + 1,4·Q · ELS-F
 
 /** abertura de fissuras (17.3.3.2). φ em mm, σs em MPa, ρr adim., fctm em MPa → mm */
 export const crackW = (phi: number, sig: number, rhoR: number, fctm: number) => aberturaFissura(phi, sig, rhoR, fctm);
-/** tensão na armadura no estádio II (αe = 15) para o momento de serviço Ms em kN·cm → MPa */
-export const sigmaII = (Ms: number, b: number, d: number, As: number): number => tensaoAcoEstadioII(Ms / 100, b, d, As);
+/**
+ * tensão na armadura no estádio II (αe = 15) para o momento de serviço Ms em kN·cm → MPa.
+ * Mesma conta de tensaoAcoEstadioII (core, em kN·m), mantida aqui em kN·cm para o resultado ser idêntico bit a bit.
+ */
+export function sigmaII(Ms: number, b: number, d: number, As: number): number {
+  if (Ms <= 0 || As <= 0) return 0;
+  const ae = 15, A = ae * As, x = (-A + Math.sqrt(A * A + 2 * b * A * d)) / b, I = b * x ** 3 / 3 + A * (d - x) ** 2;
+  return ae * Ms * (d - x) / I * 10;
+}
 
 export interface SecaoFis { b: number; h: number; d: number; As: number; phi: number; n?: number; s?: number; /** ignorado: em vigas T usa-se só a alma (conservador) */ bc?: number; }
 /** verificação de fissuração de uma face tracionada (Ms em kN·cm) */
@@ -64,13 +71,18 @@ export function skin(b: number, h: number) {
 }
 
 // ancoragem (9.4.2.4) e traspasse (9.5.2.2). φ em mm → cm
-export const lbBasic = (phi: number, M: MatMotor, boa = true): number => ancoragemBasica(phi, matCore(M), boa);
-export function lbNec(phi: number, M: MatMotor, AsCalc: number, AsEf: number, hook: boolean, boa = true) {
-  const r = ancoragemNecessaria(phi, matCore(M), AsCalc, AsEf, hook, boa);
-  return {lb: r.lb, lbn: r.lbNec, lmin: r.lMin};
+// Mesmas contas de ancoragemBasica/ancoragemNecessaria/traspasse (core, em MPa), mantidas em kN/cm² para que o
+// arredondamento para cima nunca mude por diferença de última casa binária.
+export function lbBasic(phi: number, M: MatMotor, boa = true): number { const fbd = 2.25 * (boa ? 1 : 0.7) * M.fctd; return Math.ceil(phi / 10 / 4 * M.fyd / fbd); }
+export function lbNec(phi: number, M: MatMotor, AsCalc: number, AsEf: number, hook: boolean, boa = true): {lb: number; lbn: number; lmin: number} {
+  const lb = lbBasic(phi, M, boa), a = hook ? 0.7 : 1, lmin = Math.max(0.3 * lb, 10 * phi / 10, 10);
+  return {lb, lbn: Math.ceil(Math.max(a * lb * Math.min(1, AsCalc / Math.max(AsEf, 1e-9)), lmin)), lmin};
 }
 export const A0T = alfa0t;
-export const l0t = (phi: number, M: MatMotor, AsCalc: number, AsEf: number, pct = 100, boa = true): number => traspasse(phi, matCore(M), AsCalc, AsEf, pct, boa);
+export function l0t(phi: number, M: MatMotor, AsCalc: number, AsEf: number, pct = 100, boa = true): number {
+  const {lb, lbn} = lbNec(phi, M, AsCalc, AsEf, false, boa), a = A0T(pct);
+  return Math.ceil(Math.max(a * lbn, 0.3 * a * lb, 15 * phi / 10, 20));
+}
 /** gancho de 90°: ponta reta 8φ + curva */
 export const hook90 = (phi: number): number => Math.ceil(Math.max(8 * phi / 10, 8) + 2 * phi / 10);
 export const stirrupLen = (b: number, h: number, c: number, phi: number): number => Math.ceil(2 * (b - 2 * c) + 2 * (h - 2 * c) + 2 * Math.max(5 * phi / 10, 5) + 3 * phi / 10 * 2);
