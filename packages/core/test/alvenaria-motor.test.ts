@@ -65,37 +65,65 @@ describe('motor/alvenaria: verga armada (designBeam)', () => {
   });
 });
 
-describe('motor/alvenaria: verga com número de fiadas pedido pelo usuário (vergaN)', () => {
-  // casa-29, porta P3 91×220 (sill 0): acima do vão H_f − (peitoril + h) = 290 − 220 = 70 cm → ⌊70/20⌋ = 3 fiadas.
-  // Regra (dono do produto, 11/11/2026): alvenaria armada até vergaMax = 2 fiadas; acima disso, verga de concreto.
-  function verga(vergaN: number, verga?: string) {
+describe('motor/alvenaria e concreto: verga acima de 2 fiadas vai a concreto, com altura de uma em uma fiada', () => {
+  // casa-29, porta P3 (sill 0, h 220): acima do vão H_f − (peitoril + h) = 290 − 220 = 70 cm → ⌊70/20⌋ = 3 fiadas cabem.
+  // Regra (dono do produto, 11/11/2026): alvenaria armada até vergaMax = 2 fiadas; acima disso a verga precisa ser de
+  // concreto, e a altura sai da busca de 1 em 1 fiada (h = 20n − 1) até o dimensionamento de concreto atender.
+  function verga(o7: {vergaN: number; verga?: string; w?: number; pos?: number}) {
     const S = migrate(JSON.parse(readFileSync(new URL('../../../prototipo/test/fixtures/casa-29.json', import.meta.url), 'utf8')));
-    const f = S.floors[0], o = f.openings.find((x: any) => x.id === 'o7');
-    o.vergaN = vergaN; if (verga) o.verga = verga;
-    const pag = {[f.id]: paginate(floorView(S, f))}, alv = calcStructure(S, pag);
-    return {v: alv.vergas.find(x => x.o.id === 'o7')!, avisos: alv.warnings, vergaMax: alv.P.vergaMax, conc: concAll(S, pag, alv)};
+    const f = S.floors[0];
+    Object.assign(f.openings.find((x: any) => x.id === 'o7'), o7);
+    const pag = {[f.id]: paginate(floorView(S, f))}, alv = calcStructure(S, pag), conc = concAll(S, pag, alv);
+    return {v: alv.vergas.find(x => x.o.id === 'o7')!, vc: conc.vergas.find(x => x.v.o.id === 'o7'), avisos: alv.warnings, avisosConc: conc.warn, vergaMax: alv.P.vergaMax};
   }
-  it('vergaN = 1 e 2: alvenaria armada, busca automática como antes (1 fiada atende)', () => {
+  it('vergaN = 1 e 2: alvenaria armada, busca automática como antes (1 fiada atende), sem tentativa em concreto', () => {
     for (const n of [1, 2]) {
-      const {v} = verga(n);
-      expect(v.rec.n).toBe(n); expect(v.trial.map(t => t.n)).toEqual([n]); expect(v.concreto).toBe(false); expect(v.sugereConcreto).toBe(false);
+      const {v, vc} = verga({vergaN: n});
+      expect([v.rec.n, v.concreto, v.sugereConcreto, v.trialConc]).toEqual([n, false, false, undefined]); expect(vc).toBeUndefined();
     }
   });
-  it('vergaN = 3 acima de vergaMax = 2: verga de concreto com 3 fiadas (h = 3 × 20 − 1 = 59 cm), sugere a troca e avisa', () => {
-    const {v, avisos, vergaMax, conc} = verga(3);
+  it('vergaN = 3 acima de vergaMax = 2: avisa que precisa ser de concreto e sugere a troca', () => {
+    const {v, avisos, vergaMax} = verga({vergaN: 3});
     expect(vergaMax).toBe(2);
-    expect([v.rec.n, v.rec.hv, v.concreto, v.sugereConcreto, v.ok]).toEqual([3, 59, true, true, true]);
-    expect(avisos).toContain('P3: a verga da porta em 97 cm pede 3 fiadas; acima de 2 a verga é de concreto armado, calculada com 3 fiada(s).');
-    const vc = conc.vergas.find(x => x.v.o.id === 'o7')!;
-    expect([vc.spec.b, vc.spec.h]).toEqual([14, 59]);
+    expect([v.concreto, v.sugereConcreto, v.trial.length]).toEqual([true, true, 0]);
+    expect(avisos).toContain('P3: a verga da porta em 97 cm pede 3 fiadas; acima de 2 ela precisa ser de concreto armado. A altura necessária é recalculada na etapa Concreto.');
   });
-  it('vergaN = 3 já marcada como concreto: não sugere de novo', () => {
-    const {v} = verga(3, 'concreto');
-    expect([v.concreto, v.sugereConcreto]).toEqual([true, false]);
+  it('tentativas em concreto de 1 a 3 fiadas; a de 1 fiada: ℓ_ef = (91 + 2·9,5)/100 = 1,10 m, g_pp = 25·0,14·0,19 = 0,665, parede 2,4·0,50 = 1,2 kN/m', () => {
+    const {v} = verga({vergaN: 3}), t = v.trialConc!;
+    expect(t.map(x => [x.n, x.hv])).toEqual([[1, 19], [2, 39], [3, 59]]);
+    expect(t[0]!.lef).toBeCloseTo(1.10, 9); expect(t[0]!.qSelf).toBeCloseTo(0.665, 9); expect(t[0]!.qWall).toBeCloseTo(1.2, 9);
+    expect(t[0]!.qd).toBeCloseTo(1.4 * (0.665 + 1.2 + t[0]!.qSlab), 9);
   });
-  it('vergaN = 40: concreto com as 3 fiadas que cabem acima do vão', () => {
-    const {v, avisos} = verga(40);
-    expect([v.rec.n, v.concreto]).toEqual([3, true]);
-    expect(avisos).toContain('P3: a verga da porta em 97 cm pede 40 fiadas; acima de 2 a verga é de concreto armado, calculada com 3 fiada(s) (só 3 cabem acima do vão).');
+  it('vão de 91 cm: 1 fiada de concreto (14 × 19) atende', () => {
+    const {vc} = verga({vergaN: 3});
+    expect([vc!.nFiadas, vc!.spec.b, vc!.spec.h, vc!.ok]).toEqual([1, 14, 19, true]);
+    expect(vc!.memo).toContain('Altura pela menor quantidade de fiadas que atende, subindo de uma em uma: 1 fiada(s), h = 19 cm.');
+  });
+  it('vão de 300 cm: com 1 fiada a flecha passa de L/250 = 319/250 = 12,76 mm; sobe para 2 fiadas (h = 39 cm), que atende', () => {
+    const {v, vc} = verga({vergaN: 3, w: 300, pos: 100});
+    expect([vc!.nFiadas, vc!.spec.h, vc!.ok]).toEqual([2, 39, true]);
+    // a mesma conta só com a tentativa de 1 fiada reprova na flecha
+    const S = migrate(JSON.parse(readFileSync(new URL('../../../prototipo/test/fixtures/casa-29.json', import.meta.url), 'utf8'))), f = S.floors[0];
+    Object.assign(f.openings.find((x: any) => x.id === 'o7'), {vergaN: 3, w: 300, pos: 100});
+    const pag = {[f.id]: paginate(floorView(S, f))}, alv = calcStructure(S, pag);
+    alv.vergas.find(x => x.o.id === 'o7')!.trialConc = [v.trialConc![0]!];
+    const um = concAll(S, pag, alv).vergas.find(x => x.v.o.id === 'o7')!;
+    expect(um.ok).toBe(false); expect(um.fle.lim).toBeCloseTo(319 / 250, 9); // cm
+    expect(um.checks.filter(c => !c.ok).map(c => c.k)).toEqual(['flecha total', 'flecha após a parede']);
+  });
+  it('verga já marcada como concreto com 1 fiada lançada e vão de 300 cm: avisa que precisa de 2 fiadas', () => {
+    const {v, vc, avisosConc} = verga({vergaN: 1, verga: 'concreto', w: 300, pos: 100});
+    expect(v.trialConc![0]!.n).toBe(1); expect(vc!.nFiadas).toBe(2);
+    expect(avisosConc).toContain('P 300×220 · P3 x=100: a verga de concreto precisa de 2 fiada(s) (h = 39 cm), e estão lançadas 1. Aumente as fiadas da verga.');
+  });
+  it('verga já marcada como concreto com 2 fiadas: a busca parte das 2 lançadas e não sugere de novo', () => {
+    const {v, vc, avisosConc} = verga({vergaN: 2, verga: 'concreto'});
+    expect(v.trialConc!.map(x => x.n)).toEqual([2, 3]); expect(vc!.nFiadas).toBe(2); expect(v.sugereConcreto).toBe(false);
+    expect(avisosConc.filter(w => w.includes('verga de concreto precisa'))).toEqual([]);
+  });
+  it('vergaN = 40: avisa e calcula em concreto com 1 fiada (a que atende), sem erro', () => {
+    const {vc, avisos} = verga({vergaN: 40});
+    expect(vc!.nFiadas).toBe(1);
+    expect(avisos.some(w => w.includes('pede 40 fiadas'))).toBe(true);
   });
 });

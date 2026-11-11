@@ -238,6 +238,8 @@ export interface TentativaVerga {
 export interface VergaAlvenaria {
   o: AberturaLinha; l: LinhaPag; floor: Pavimento; name: string; trial: TentativaVerga[]; rec: TentativaVerga; ok: boolean;
   concreto: boolean; viaViga?: string; canaleta?: boolean; sugereConcreto: boolean; nSug: number;
+  /** verga que vai a concreto: tentativas de 1 em 1 fiada (cargas com γ do concreto); concAll escolhe a primeira que atende */
+  trialConc?: TentativaVerga[];
 }
 export interface ContravergaAlvenaria {
   o: AberturaLinha; l: LinhaPag; floor: Pavimento; name: string; /** comprimento (m) */ comp: number;
@@ -672,35 +674,43 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
           if (!prev || item.rec.Md > prev.rec.Md) vmap.set(key, item);
         }
         // verga de alvenaria armada: menor número de fiadas que atende, a partir do pedido pelo usuário (vergaN) e até
-        // P.vergaMax (2 fiadas no sistema de blocos). Pedido acima desse limite, ou acima das fiadas que cabem sobre o
-        // vão: a verga passa a ser de concreto armado, com a altura das fiadas pedidas limitada às que cabem
-        // (decisão do dono do produto, 11/11/2026). Antes, esse caso deixava a lista de tentativas vazia e dava erro.
+        // P.vergaMax (2 fiadas no sistema de blocos). Regra do dono do produto (11/11/2026): pedido acima desse limite
+        // não é atendido em alvenaria; a verga precisa ser de concreto armado, e a altura de concreto é recalculada em
+        // concAll subindo de uma em uma fiada (trialConc) até atender. O mesmo vale quando a alvenaria não atende e
+        // quando o usuário já marcou a verga como de concreto (aí a busca parte das fiadas lançadas).
         const nFis = Math.max(1, Math.floor(above / ch)), nPed = Math.max(1, o.vergaN || 1);
-        const maxN = Math.max(1, Math.min(P.vergaMax, nFis)), acima = !o.vBeam && nPed > maxN;
-        const n0 = acima ? Math.min(nPed, nFis) : nPed, n1 = acima ? n0 : maxN;
-        if (acima && !eco) W(`${l.label}: a verga ${o.type === 'porta' ? 'da porta' : 'da janela'} em ${fmt(o.pos)} cm pede ${nPed} fiadas; acima de ${maxN} a verga é de concreto armado, calculada com ${n0} fiada(s)${nPed > nFis ? ` (só ${nFis} cabem acima do vão)` : ''}.`);
-        const trial: TentativaVerga[] = []; let chosen: TentativaVerga | null = null;
-        for (let n = n0; !o.vBeam && n <= n1; n++) {
+        const maxN = Math.max(1, Math.min(P.vergaMax, nFis)), acima = !o.vBeam && !eco && nPed > maxN;
+        const tentativa = (n: number, concreto: boolean): TentativaVerga => {
           const hv = n * ch - C.joint, lef = (o.w + 2 * Math.min(hv / 2, C.apoio / 2)) / 100;
           const wallAbove = Math.max(0, above - n * ch) / 100;
           let qWall = P.pPar * wallAbove, qSlab = gSl + qSl + gUp + qUp, arch = false;
           if (P.arco && wallAbove >= 0.866 * lef) { qWall = P.pPar * 0.433 * lef * (8 / 6); qSlab = 0; arch = true; }
-          const qSelf = P.gGraute * (l.t / 100) * (hv / 100);
+          const qSelf = (concreto ? P.gConc : P.gGraute) * (l.t / 100) * (hv / 100);
           const qd = g * (qSelf + qWall + qSlab);
           const Md = qd * lef * lef / 8 * 100, dcm = hv - P.cob, Vd = qd * Math.max(0, wcl / 2 - dcm / 200);
+          if (concreto) return {n, hv, lef, qd, qWall, qSlab, qSelf, arch, Md, Vd, r: {ok: true, As: 0, AsMin: 0, sol: {txt: 'viga de concreto'}}, alt: null, tipo: 'concreto', gUp: gUp + qUp};
           const tipo = P.armPref === 'trelica' ? 'trelica' : 'barras';
           const r = designBeam(Md, Vd, l.t, hv, tipo === 'trelica' ? fdH : fdG, tipo, P.cob, arg);
           const alt = tipo === 'barras' ? designBeam(Md, Vd, l.t, hv, fdH, 'trelica', P.cob, arg) : designBeam(Md, Vd, l.t, hv, fdG, 'barras', P.cob, arg);
-          const rec = {n, hv, lef, qd, qWall, qSlab, qSelf, arch, Md, Vd, r, alt, tipo, gUp: gUp + qUp};
+          return {n, hv, lef, qd, qWall, qSlab, qSelf, arch, Md, Vd, r, alt, tipo, gUp: gUp + qUp};
+        };
+        const trial: TentativaVerga[] = []; let chosen: TentativaVerga | null = null;
+        // no ecológico (canaleta de concreto) o pedido acima do limite fica no limite
+        for (let n = eco ? Math.min(nPed, maxN) : nPed; !o.vBeam && !acima && n <= maxN; n++) {
+          const rec = tentativa(n, false);
           trial.push(rec);
-          if (acima || (eco ? n === maxN : (r.ok || alt.ok))) { chosen = rec; break; }
+          if (eco ? n === maxN : (rec.r.ok || rec.alt!.ok)) { chosen = rec; break; }
         }
         if (!o.vBeam) {
-          const last = (chosen || trial[trial.length - 1])!; // trial nunca fica vazio: n0 ≤ n1
+          const emConcreto = !eco && (acima || !chosen || o.verga === 'concreto');
+          const trialConc: TentativaVerga[] = [];
+          if (emConcreto) for (let n = o.verga === 'concreto' ? Math.min(nPed, nFis) : 1; n <= nFis; n++) trialConc.push(tentativa(n, true));
+          if (acima) W(`${l.label}: a verga ${o.type === 'porta' ? 'da porta' : 'da janela'} em ${fmt(o.pos)} cm pede ${nPed} fiadas; acima de ${maxN} ela precisa ser de concreto armado. A altura necessária é recalculada na etapa Concreto.`);
+          const last = (acima ? trialConc[0] : chosen || trial[trial.length - 1])!; // nunca vazio: maxN ≥ 1 e nFis ≥ 1
           const name = `${o.type === 'porta' ? 'P' : 'J'} ${fmt(o.w)}×${fmt(o.h)} · ${l.label} x=${fmt(o.pos)}`;
-          const item = eco ? {o, l, floor: L.f, name, trial, rec: last, ok: true, concreto: true, canaleta: true, sugereConcreto: false, nSug: last.n}
-            : acima ? {o, l, floor: L.f, name, trial, rec: last, ok: true, concreto: true, sugereConcreto: o.verga !== 'concreto', nSug: last.n}
-            : {o, l, floor: L.f, name, trial, rec: last, ok: !!chosen, concreto: o.verga === 'concreto' || !chosen, sugereConcreto: !chosen, nSug: last.n};
+          const item: VergaAlvenaria = eco ? {o, l, floor: L.f, name, trial, rec: last, ok: true, concreto: true, canaleta: true, sugereConcreto: false, nSug: last.n}
+            : acima ? {o, l, floor: L.f, name, trial, rec: last, ok: true, concreto: true, sugereConcreto: o.verga !== 'concreto', nSug: last.n, trialConc}
+            : {o, l, floor: L.f, name, trial, rec: last, ok: !!chosen, concreto: o.verga === 'concreto' || !chosen, sugereConcreto: !chosen, nSug: last.n, ...(emConcreto ? {trialConc} : {})};
           const key = L.f.id + o.id, prev = vmap.get(key);
           if (!prev || (prev.ok && !item.ok) || (prev.ok === item.ok && (item.nSug > prev.nSug || (item.nSug === prev.nSug && item.rec.Md > prev.rec.Md)))) vmap.set(key, item);
         }

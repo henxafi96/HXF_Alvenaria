@@ -145,7 +145,8 @@ export function memorialDeCalculo(E: EntradaEntregaveis, D: DadosProjeto, M: Pic
   tabela(['Abertura', 'Fiadas', 'ℓ_ef (m)', 'q_d (kN/m)', 'M_d (kN·m)', 'Solução', 'Situação'], vergas.map(v => {
     const r: Partial<TentativaVerga> = v.rec ?? {}, best = r.r?.ok ? r.r : r.alt?.ok ? r.alt : r.r;
     const sol = v.viaViga ? `viga ${v.viaViga}` : v.concreto || v.o?.verga === 'concreto' ? 'concreto armado' : v.canaleta ? 'cinta (canaleta)' : best?.sol?.txt ?? '—';
-    return [pre(v.floor) + v.name, String(r.n ?? '—'), f2(r.lef), f2(r.qd), f2((r.Md ?? NaN) / 100), sol, v.ok === false ? 'não atende' : 'atende'];
+    const nConc = conc?.vergas.find(x => x.v === v)?.nFiadas; // verga a concreto: fiadas da busca da etapa Concreto
+    return [pre(v.floor) + v.name, String(nConc ?? r.n ?? '—'), f2(r.lef), f2(r.qd), f2((r.Md ?? NaN) / 100), sol, v.ok === false ? 'não atende' : 'atende'];
   }), [4, 1.2, 1.4, 1.6, 1.6, 2.4, 1.6]);
   if (vergas.length) B.push(p(`Vergas em alvenaria armada: flexão com f_d da alvenaria grauteada e A_s ≥ A_s,mín; cisalhamento τ_vd ≤ f_vd; apoio mínimo de ${fmt(S.config.apoio ?? 20)} cm de cada lado do vão.`));
   const contras = alv?.contra ?? [];
