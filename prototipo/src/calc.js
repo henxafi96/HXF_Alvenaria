@@ -1,0 +1,541 @@
+// ============================================================================
+// HXF Alvenaria — dimensionamento (NBR 16868-1:2020, NBR 6120, NBR 6123)
+// Unidades internas: comprimentos em cm na geometria, m nos esforços; forças em kN; tensões em MPa.
+// ============================================================================
+const FBK_LIST = [3, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24];
+// relação fpk/fbk (blocos de concreto, ref. ABCP/Parsekian conforme NBR 16868:2020)
+// Tabela 3.2 de Parsekian & Medeiros, "Parâmetros de projeto de alvenaria estrutural com blocos de concreto", 2ª ed.
+// (incorporada ao Anexo da ABNT NBR 16868-1:2020) — blocos de concreto 14×19×39, valores indicativos a confirmar por ensaio.
+// [fbk, fa, fgk, fpk, fpk*] em MPa
+const TAB32 = [[3, 4, 15, 2.4, 4.8], [4, 4, 15, 3.2, 6.4], [6, 6, 15, 4.5, 7.9], [8, 6, 20, 6.0, 10.5], [10, 8, 20, 7.0, 12.3], [12, 8, 25, 8.4, 13.4],
+  [14, 12, 25, 9.8, 15.7], [16, 12, 30, 10.4, 16.6], [18, 14, 30, 11.7, 18.7], [20, 14, 35, 12.0, 19.2], [22, 18, 35, 12.1, 19.4], [24, 18, 40, 13.2, 21.1]];
+function matSpec(fbk){
+  const T = TAB32, r = T.find(x => Math.abs(x[0] - fbk) < 1e-9);
+  if (r) return {fbk, fa:r[1], fgk:r[2], fpk:r[3], fpks:r[4], tab:true};
+  const i = Math.max(1, Math.min(T.length - 1, T.findIndex(x => x[0] > fbk))), a = T[i - 1], b = T[i], u = (fbk - a[0]) / (b[0] - a[0]);
+  return {fbk, fa:a[1], fgk:a[2], fpk:a[3] + u * (b[3] - a[3]), fpks:a[4] + u * (b[4] - a[4]), tab:false};
+}
+const fpkRatio = fbk => matSpec(fbk).fpk / fbk;
+const argOf = fa => (fa < 3.5 ? 0 : fa <= 7 ? 1 : 2); // faixa da argamassa (Tabela de f_vk e f_tk da NBR 16868-1)
+const ARG = [ // faixa de resistência da argamassa
+  {lab:'1,5 a 3,4 MPa', fv0:0.10, fvMax:1.0, ftN:0.10, ftP:0.20},
+  {lab:'3,5 a 7,0 MPa', fv0:0.15, fvMax:1.4, ftN:0.20, ftP:0.40},
+  {lab:'acima de 7,0 MPa', fv0:0.35, fvMax:1.7, ftN:0.25, ftP:0.50}
+];
+const BARS = [ // CA-50
+  {d:6.3, A:0.312}, {d:8, A:0.503}, {d:10, A:0.785}, {d:12.5, A:1.227}, {d:16, A:2.011}
+];
+const TRELICAS = [ // treliça plana de junta (CA-60), 2 fios longitudinais
+  {nome:'treliça plana Ø4,2', d:4.2, A:2 * 0.139}, {nome:'treliça plana Ø5,0', d:5.0, A:2 * 0.196}, {nome:'treliça plana Ø6,0', d:6.0, A:2 * 0.283}
+];
+const S2TAB = { // NBR 6123 — b, p por categoria e classe; Fr da categoria II
+  I:{A:[1.10, 0.06], B:[1.11, 0.065], C:[1.12, 0.07]}, II:{A:[1.00, 0.085], B:[1.00, 0.09], C:[1.00, 0.10]},
+  III:{A:[0.94, 0.10], B:[0.94, 0.105], C:[0.93, 0.115]}, IV:{A:[0.86, 0.12], B:[0.85, 0.125], C:[0.84, 0.135]},
+  V:{A:[0.74, 0.15], B:[0.73, 0.16], C:[0.71, 0.175]}
+};
+const FR = {A:1.00, B:0.98, C:0.95};
+
+const USOS = [ // NBR 6120:2019 — cargas variáveis (kN/m²); conferir a Tabela 10 para outros usos
+  {k:'', lab:'Padrão do projeto', q:null},
+  {k:'res', lab:'Residencial: dormitório, sala, cozinha (1,5)', q:1.5},
+  {k:'serv', lab:'Banheiro, área de serviço, lavanderia (2,0)', q:2.0},
+  {k:'corr', lab:'Corredor / escada de uso comum (3,0)', q:3.0},
+  {k:'cob', lab:'Cobertura só com acesso para manutenção (1,0)', q:1.0},
+  {k:'gar', lab:'Garagem de veículos leves (3,0)', q:3.0}
+];
+const ALV_PP = {15:2.4, 20:3.0, 26.5:3.8, 32:4.4}; // kN/m² típicos de painel alveolar — conferir catálogo
+const ONEWAY = ['tre1', 'prelaje', 'alveolar', 'premoldada'];
+function slabPP(sl, P){
+  const t = sl.tipo || 'macica', h = sl.esp;
+  if (sl.pp != null && t !== 'macica' && t !== 'prelaje') return sl.pp;
+  if (t === 'premoldada') return 2.0;
+  if (t === 'tre1' || t === 'tre2') {
+    const hf = sl.capa ?? 4, e = sl.ie ?? 42, bw = sl.bw ?? 9, hn = Math.max(0, h - hf);
+    const fr = t === 'tre1' ? bw / e : (2 * bw / e - bw * bw / (e * e));
+    const ench = (sl.ench === 'ceramica' ? 0.08 : 0.003) * hn * (1 - fr);
+    return P.gConc * (hf + hn * fr) / 100 + ench;
+  }
+  if (t === 'alveolar') return (ALV_PP[h] ?? 0.155 * h) + P.gConc * (sl.capa ?? 0) / 100;
+  return P.gConc * h / 100;
+}
+function slabDir(sl){
+  if (sl.dir === 'x' || sl.dir === 'y') return sl.dir;
+  if (ONEWAY.includes(sl.tipo)) return Math.abs(sl.x2 - sl.x1) <= Math.abs(sl.y2 - sl.y1) ? 'x' : 'y';
+  return 'bi';
+}
+function slabLoads(sl, P){
+  const pp = slabPP(sl, P);
+  const g = sl.g ?? P.gRev;
+  const u = USOS.find(x => x.k === sl.uso);
+  const q = sl.q ?? (u && u.q != null ? u.q : P.qUso);
+  return {pp, g, G:pp + g, Q:q};
+}
+function defaultCalc(sys){
+  return { gRev:1.0, qUso:1.5, pPar: sys === 'ecologico' ? 2.1 : 2.4,
+           grupos:true, vento:true, V0:35, S1:1.0, S3:1.0, cat:'IV', classe:'A', Ca:1.3, cp:1.0,
+           arco:false, contraMode:'minima', armPref:'barras', cob:4, arg:'auto', argLateral:false, aliq:0.5, grautComp:true, matLv:{}, gConc:25, gGraute:22,
+           fpkEco:1.5, fbkMin:4, qEscada:2.5, vergaMax: sys === 'ecologico' ? 3 : 2, desaprumo:true };
+}
+
+// um apoio (parede ou viga) só sustenta a laje se estiver na altura dela: parede que chega ao nível da laje; viga com topo nesse nível
+const supOK = (s, sl) => s.type === 'beam' ? Math.abs(s.b.top - sl.level) <= 1.5 : s.l.top >= sl.level - 1.5;
+function calcStructure(S, RESALL){
+  const C = S.config, P = {...defaultCalc(C.system), ...(S.calc || {})};
+  const eco = C.system === 'ecologico';
+  const ch = C.bh + C.joint, g = 1.4, gm = 2.0, gs = 1.15;
+  let arg = ARG[P.arg] || ARG[1]; // trocada por nível quando P.arg = 'auto' (pela f_a especificada)
+  const kArg = P.argLateral ? 0.8 : 1; // argamassa só em cordões laterais: −20% na resistência (manual, item 3.2)
+  const nPav = (S.floors || []).reduce((a, f) => a + Math.max(1, f.repeat || 1), 0);
+  const BIN = 5, CELL = 10;
+  const out = {P, levels:[], floors:[], panels:[], vergas:[], contra:[], coxins:[], warnings:[], infl:{}, prep:{}, found:null, stairs:[]};
+  const W = (msg) => { if (!out.warnings.includes(msg)) out.warnings.push(msg); };
+
+  // ------------------------------------------------------------------
+  // preparação por pavimento (geometria e cargas próprias por faixa de 5 cm)
+  const prep = f => {
+    if (out.prep[f.id]) return out.prep[f.id];
+    const res = RESALL[f.id];
+    const lines = res.lines.filter(l => l.kind !== 'vedacao');
+    const Hf = floorHeight(res, C);
+    const mk = n => ({G:new Float64Array(n), Q:new Float64Array(n)});
+    const sup = [];
+    for (const l of lines) { const n = Math.ceil((l.L + l.t) / BIN) + 2; sup.push({type:'line', l, o:l.o, x1:l.x1, y1:l.y1, x2:l.x2, y2:l.y2, L:l.L, off:l.t / 2, slab:mk(n)}); }
+    for (const b of res.beams) {
+      const bm = b.bm, x1 = Math.min(bm.x1, bm.x2), x2 = Math.max(bm.x1, bm.x2), y1 = Math.min(bm.y1, bm.y2), y2 = Math.max(bm.y1, bm.y2);
+      const L = (x2 - x1) + (y2 - y1);
+      sup.push({type:'beam', b, o:b.bo, x1, y1, x2, y2, L, off:0, slab:mk(Math.ceil(L / BIN) + 2)});
+    }
+    // escadas: laje inclinada biapoiada nas bordas de saída e de chegada; cada borda descarrega em
+    // paredes/vigas colineares (na altura certa), numa laje de patamar ou no piso do pavimento
+    const slabExtra = new Map();
+    for (const st of (f.stairs || [])) {
+      const si = stairInfo(st, C), r = si.r, rise = st.top - st.base, hz = st.dir === '+x' || st.dir === '-x';
+      const width = (hz ? r.y2 - r.y1 : r.x2 - r.x1) / 100, Lh = si.along / 100, cosA = si.along / Math.hypot(si.along, rise);
+      const pp = P.gConc * (st.esp / 100) / cosA + P.gConc * (si.espelho / 100) / 2, G = pp + P.gRev, Q = P.qEscada;
+      const rec = {f, st, si, Lh, width, cosA, pp, G, Q, edges:[]};
+      for (const [eg, lev, nm] of [[si.botEdge, st.base, 'saída'], [si.topEdge, st.top, 'chegada']]) {
+        const [ex1, ey1, ex2, ey2] = eg, eo = ex1 === ex2 ? 'V' : 'H', c = eo === 'V' ? ex1 : ey1, e0 = eo === 'V' ? Math.min(ey1, ey2) : Math.min(ex1, ex2), e1 = eo === 'V' ? Math.max(ey1, ey2) : Math.max(ex1, ex2);
+        const Gk = G * width * Lh / 2, Qk = Q * width * Lh / 2, ed = {nm, lev, Gk, Qk, apoio:null};
+        const sl0 = lev - st.esp; // face inferior da laje da escada na borda
+        const hits = sup.filter(s => s.o === eo && Math.abs((eo === 'V' ? s.x1 : s.y1) - c) <= (s.type === 'beam' ? s.b.bm.b : s.l.t) / 2 + 10)
+          .filter(s => s.type === 'beam' ? Math.abs(s.b.top - sl0) <= 30 : s.l.top >= sl0 - 2 && lev > 1)
+          .map(s => { const a0 = Math.max(e0, eo === 'V' ? s.y1 : s.x1), a1 = Math.min(e1, eo === 'V' ? s.y2 : s.x2); return {s, a0, a1}; }).filter(h => h.a1 - h.a0 > 1);
+        const tot = hits.reduce((a, h) => a + h.a1 - h.a0, 0);
+        if (tot > 0.5 * (e1 - e0)) {
+          for (const h of hits) { const share = (h.a1 - h.a0) / tot, n = Math.max(1, Math.ceil((h.a1 - h.a0) / BIN));
+            for (let k = 0; k < n; k++) { const pos = h.a0 + (k + 0.5) * (h.a1 - h.a0) / n, a = pos - (eo === 'V' ? h.s.y1 : h.s.x1), bi = Math.max(0, Math.min(h.s.slab.G.length - 1, Math.floor((a + h.s.off) / BIN))); h.s.slab.G[bi] += Gk * share / n; h.s.slab.Q[bi] += Qk * share / n; } }
+          ed.apoio = hits.map(h => h.s.type === 'beam' ? 'viga ' + h.s.b.bm.name : h.s.l.label).join(', ');
+        } else {
+          const mx = (ex1 + ex2) / 2, my = (ey1 + ey2) / 2;
+          const pat = res.slabs.find(sl => Math.abs(sl.level + sl.esp - lev) <= 3 && mx >= sl.x1 - 2 && mx <= sl.x2 + 2 && my >= sl.y1 - 2 && my <= sl.y2 + 2);
+          if (pat) { const A = (pat.x2 - pat.x1) * (pat.y2 - pat.y1) / 1e4, x = slabExtra.get(pat.id) || {G:0, Q:0}; x.G += Gk / A; x.Q += Qk / A; slabExtra.set(pat.id, x); ed.apoio = 'laje ' + pat.name; }
+          else if (lev <= 1) ed.apoio = 'piso do pavimento';
+          else W(`${f.name}: escada ${st.name} — borda de ${nm} (+${fmt(lev)} cm) sem apoio: lance parede, viga ou laje de patamar no nível ${fmt(sl0)} cm.`);
+        }
+        rec.edges.push(ed);
+      }
+      out.stairs.push(rec);
+    }
+    const cellsOut = [];
+    for (const sl of res.slabs) {
+      const ld0 = slabLoads(sl, P), ex = slabExtra.get(sl.id), ld = ex ? {...ld0, G:ld0.G + ex.G, Q:ld0.Q + ex.Q, escada:ex} : ld0;
+      const cand = sup.filter(s => supOK(s, sl)).filter(s => s.type === 'beam' ? (s.x2 >= sl.x1 - 1 && s.x1 <= sl.x2 + 1 && s.y2 >= sl.y1 - 1 && s.y1 <= sl.y2 + 1) : s.l.sup.some(x => x.s.id === sl.id));
+      if (!cand.length) { W(`${f.name}: laje ${sl.name} sem apoio em parede estrutural ou viga.`); continue; }
+      for (let x = sl.x1 + CELL / 2; x < sl.x2; x += CELL) for (let y = sl.y1 + CELL / 2; y < sl.y2; y += CELL) {
+        let best = null, bd = Infinity, ba = 0;
+        const sdir = slabDir(sl), one = sdir !== 'bi';
+        const pool = one ? cand.filter(s => (sdir === 'x' ? s.o === 'V' && y >= s.y1 - 1 && y <= s.y2 + 1 : s.o === 'H' && x >= s.x1 - 1 && x <= s.x2 + 1)) : cand;
+        for (const s of (pool.length ? pool : cand)) {
+          let a, d;
+          if (s.o === 'H') { a = Math.max(s.x1, Math.min(s.x2, x)); d = Math.hypot(x - a, y - s.y1); a -= s.x1; }
+          else { a = Math.max(s.y1, Math.min(s.y2, y)); d = Math.hypot(x - s.x1, y - a); a -= s.y1; }
+          if (d < bd - 1e-9) { bd = d; best = s; ba = a; }
+        }
+        const A = (Math.min(CELL, sl.x2 - (x - CELL / 2)) * Math.min(CELL, sl.y2 - (y - CELL / 2))) / 1e4;
+        const bi = Math.max(0, Math.min(best.slab.G.length - 1, Math.floor((ba + best.off) / BIN)));
+        best.slab.G[bi] += A * ld.G; best.slab.Q[bi] += A * ld.Q;
+        cellsOut.push([x, y, sup.indexOf(best)]);
+      }
+    }
+    out.infl[f.id] = {cells:cellsOut, cell:CELL};
+    // reações das vigas → cargas concentradas (por pavimento)
+    const pts = [];
+    for (const s of sup.filter(s => s.type === 'beam')) {
+      const b = s.b, bm = b.bm, L = s.L / 100, self = P.gConc * bm.b * bm.h / 1e4;
+      const R = arr => { let t = 0, m = 0; arr.forEach((v, i) => { t += v; m += v * (i + 0.5) * BIN / 100; }); return [t - m / L, m / L]; };
+      const [g0, g1] = R(s.slab.G), [q0, q1] = R(s.slab.Q);
+      b.loads = {self, G:[g0, g1], Q:[q0, q1], L};
+      s.ends = [[], []];
+      [[[s.x1, s.y1], g0, q0], [[s.x2, s.y2], g1, q1]].forEach(([p, G, Q], ei) => {
+        const sl = lines.filter(l => onLine(l, p[0], p[1]) !== null);
+        if (!sl.length) { W(`${f.name}: viga ${bm.name} com apoio em (${fmt(p[0])}, ${fmt(p[1])}) sem parede.`); return; }
+        sl.forEach(l => { const d = onLine(l, p[0], p[1]); s.ends[ei].push({l, d, share:1 / sl.length}); pts.push({l, d, G:(G + self * L / 2) / sl.length, Q:Q / sl.length, beam:bm, b:bm.b}); });
+      });
+    }
+    // faixas próprias por linha: laje + parede + vigas
+    const own = new Map();
+    for (const l of lines) {
+      const s = sup.find(x => x.l === l), n = s.slab.G.length, G = Float64Array.from(s.slab.G), Q = Float64Array.from(s.slab.Q), Wl = new Float64Array(n);
+      for (let i = 0; i < n; i++) {
+        const c = (i + 0.5) * BIN - l.t / 2; if (c < -l.t / 2 || c > l.L + l.t / 2) continue;
+        const o = l.ops.find(o => c >= o.pos && c < o.pos + o.w);
+        Wl[i] = P.pPar * (o ? Math.max(0, Hf - o.h) : Hf) / 100 * BIN / 100;
+      }
+      for (const p of pts.filter(p => p.l === l)) { const i = Math.max(0, Math.min(n - 1, Math.floor((p.d + l.t / 2) / BIN))); G[i] += p.G; Q[i] += p.Q; }
+      own.set(l, {G, Q, Wl, n});
+      // painéis (trechos entre aberturas)
+      const ops = [...l.ops].sort((a, b) => a.pos - b.pos), bounds = []; let cur = -l.t / 2;
+      for (const o of ops) { if (o.pos > cur + 1) bounds.push([cur, o.pos]); cur = Math.max(cur, o.pos + o.w); }
+      if (cur < l.L + l.t / 2 - 1) bounds.push([cur, l.L + l.t / 2]);
+      l.cpanels = bounds.map(([a, b], i) => ({key:l.key + '#' + i, l, a, b, L:(b - a) / 100, t:l.t / 100, name: bounds.length > 1 ? `${l.label}·${i + 1}` : l.label}));
+    }
+    // grupos (por encontros amarrados)
+    const parent = new Map(), find = x => { while (parent.get(x) !== x) x = parent.get(x); return x; };
+    const allP = lines.flatMap(l => l.cpanels); allP.forEach(p => parent.set(p, p));
+    const at = (l, d) => l.cpanels.find(p => d >= p.a - 1 && d <= p.b + 1);
+    if (P.grupos) for (const l of lines) {
+      const join = (d, others) => others.filter(o => o.kind !== 'vedacao').forEach(o => { const [x, y] = lineAt(l, d, 0), d2 = onLine(o, x, y); const a = at(l, d), b = d2 !== null && o.cpanels ? at(o, d2) : null; if (a && b) parent.set(find(a), find(b)); });
+      join(0, l.startO); join(l.L, l.endO); l.nodes.forEach(n => join(n.d, n.others));
+    }
+    const gm_ = new Map(); allP.forEach(p => { const r = find(p); if (!gm_.has(r)) gm_.set(r, []); gm_.get(r).push(p); });
+    const groups = []; let gi = 0; gm_.forEach(ps => { gi++; const G = {name:'G' + gi, panels:ps}; ps.forEach(p => p.group = G); groups.push(G); });
+    // externos e contraventamento
+    for (const p of allP) { const mid = (p.a + p.b) / 2, off = p.l.t / 2 + 5, inS = (x, y) => res.slabs.some(s => inRect(s, x, y)); p.ext = !inS(...lineAt(p.l, mid, off)) || !inS(...lineAt(p.l, mid, -off)); }
+    const xs = [], ys = []; lines.forEach(l => { xs.push(l.x1, l.x2); ys.push(l.y1, l.y2); });
+    const Bx = xs.length ? (Math.max(...xs) - Math.min(...xs)) / 100 : 0, By = ys.length ? (Math.max(...ys) - Math.min(...ys)) / 100 : 0;
+    const I = p => p.t * Math.pow(p.L, 3) / 12;
+    const lat = {x:{B:By, ps:allP.filter(p => p.l.o === 'H')}, y:{B:Bx, ps:allP.filter(p => p.l.o === 'V')}};
+    for (const d of ['x', 'y']) { lat[d].sumI = lat[d].ps.reduce((a, p) => a + I(p), 0); lat[d].ps.forEach(p => { p.lat = {dir:d, share: lat[d].sumI ? I(p) / lat[d].sumI : 0}; }); }
+    const Gself = [...own.values()].reduce((a, o) => a + o.G.reduce((x, y) => x + y, 0) + o.Wl.reduce((x, y) => x + y, 0), 0);
+    return (out.prep[f.id] = {f, res, lines, Hf, own, pts, allP, groups, lat, Gself, sup});
+  };
+
+  // ------------------------------------------------------------------
+  // níveis (de baixo para cima; pavimentos tipo expandidos)
+  const levels = [];
+  let z = 0;
+  for (const f of S.floors) {
+    const F = prep(f);
+    for (let r = 0; r < f.repeat; r++) {
+      levels.push({i:levels.length + 1, f, F, r, name: f.repeat > 1 ? `${f.name} (${r + 1}/${f.repeat})` : f.name, z0:z, z1:z + F.Hf / 100});
+      z += F.Hf / 100;
+    }
+  }
+  const Htot = z;
+  if (!levels.some(L => L.F.lines.length)) { W('Nenhuma parede estrutural lançada.'); return out; }
+  const [bS2, pS2] = (S2TAB[P.cat] || S2TAB.IV)[P.classe] || [0.86, 0.12];
+  const qz = zz => { const S2 = bS2 * FR[P.classe] * Math.pow(Math.max(zz, 1) / 10, pS2); return 0.613 * Math.pow(P.V0 * P.S1 * S2 * P.S3, 2) / 1000; };
+  const theta = P.desaprumo ? 1 / (100 * Math.sqrt(Math.max(Htot, 1))) : 0;
+  for (const L of levels) for (const d of ['x', 'y']) L['F' + d] = (P.vento ? qz(L.z1) * P.Ca * L.F.lat[d].B * (L.z1 - L.z0) : 0) + theta * L.F.Gself;
+  out.wind = {Htot, theta, q:qz(Htot)};
+
+  const fbkFor = fpkReq => { for (const f of FBK_LIST) if (f >= (P.fbkMin || 4) && kArg * matSpec(f).fpk >= fpkReq - 1e-9) return f; return null; };
+  const fbkForG = fpkReq => { for (const f of FBK_LIST) if (f >= (P.fbkMin || 4) && matSpec(f).fpks >= fpkReq - 1e-9) return f; return null; };
+  const fyd50 = 50 / gs, fyd60 = 60 / gs;
+
+  // ------------------------------------------------------------------
+  // descida de cargas: do topo para a base
+  let carry = new Map(); // linha (do pavimento atual) → {G,Q} faixas vindas de cima
+  let carryB = new Map(); // viga (do pavimento atual) → {G,Q,walls} paredes de cima apoiadas nela
+  const beamRes = new Map();
+  out.info = [];
+  const vergaLoads = []; // por nível
+  for (let li = levels.length - 1; li >= 0; li--) {
+    const L = levels[li], F = L.F;
+    const lvl = {i:L.i, name:L.name, f:L.f, rows:[], fbkReq:0, gov:null};
+    // totais por faixa
+    const tot = new Map();
+    for (const l of F.lines) {
+      const o = F.own.get(l), c = carry.get(l), n = o.n;
+      const G = new Float64Array(n), Q = new Float64Array(n), Cg = new Float64Array(n), Cq = new Float64Array(n);
+      for (let i = 0; i < n; i++) { Cg[i] = c ? c.G[i] : 0; Cq[i] = c ? c.Q[i] : 0; G[i] = o.G[i] + o.Wl[i] + Cg[i]; Q[i] = o.Q[i] + Cq[i]; }
+      tot.set(l, {G, Q, Cg, Cq});
+    }
+    // vigas: paredes de cima + cargas manuais → reações extras nas paredes de apoio; registro para o dimensionamento
+    for (const sb of F.sup.filter(x => x.type === 'beam')) {
+      const bm = sb.b.bm, n = sb.slab.G.length, Lc = sb.L, Lm = Lc / 100;
+      const eG = new Float64Array(n), eQ = new Float64Array(n), cb = carryB.get(sb);
+      if (cb) for (let i = 0; i < n; i++) { eG[i] += cb.G[i]; eQ[i] += cb.Q[i]; }
+      const P_ = [];
+      for (const c of (bm.cargas || [])) {
+        if (c.tipo === 'conc') { P_.push({a:Math.max(0, Math.min(Lc, +c.a || 0)), G:+c.g || 0, Q:+c.q || 0}); continue; }
+        const a = Math.max(0, Math.min(Lc, +c.a || 0)), b = Math.max(a, Math.min(Lc, c.b == null || c.b === '' ? Lc : +c.b));
+        for (let i = 0; i < n; i++) { const x0 = i * BIN, x1 = Math.min(Lc, x0 + BIN), ov = Math.max(0, Math.min(b, x1) - Math.max(a, x0)) / 100; eG[i] += (+c.g || 0) * ov; eQ[i] += (+c.q || 0) * ov; }
+      }
+      const R = (arr) => { let t = 0, m = 0; arr.forEach((v, i) => { t += v; m += v * (i + 0.5) * BIN / 100; }); return [t - m / Lm, m / Lm]; };
+      const [g0, g1] = R(eG), [q0, q1] = R(eQ);
+      let pg0 = 0, pg1 = 0, pq0 = 0, pq1 = 0;
+      P_.forEach(p => { const r1 = p.a / Lc; pg1 += p.G * r1; pg0 += p.G * (1 - r1); pq1 += p.Q * r1; pq0 += p.Q * (1 - r1); });
+      const ext = [[g0 + pg0, q0 + pq0], [g1 + pg1, q1 + pq1]];
+      (sb.ends || [[], []]).forEach((list, ei) => list.forEach(e => {
+        const t = tot.get(e.l); if (!t) return;
+        const i = Math.max(0, Math.min(t.G.length - 1, Math.floor((e.d + e.l.t / 2) / BIN)));
+        t.G[i] += ext[ei][0] * e.share; t.Q[i] += ext[ei][1] * e.share;
+      }));
+      const G = new Float64Array(n), Q = new Float64Array(n);
+      for (let i = 0; i < n; i++) { G[i] = sb.slab.G[i] + eG[i]; Q[i] = sb.slab.Q[i] + eQ[i]; }
+      const total = G.reduce((a, v) => a + v, 0) + Q.reduce((a, v) => a + v, 0) + P_.reduce((a, p) => a + p.G + p.Q, 0);
+      const key = L.f.id + bm.id, prev = beamRes.get(key);
+      if (!prev || total > prev.total) beamRes.set(key, {floor:L.f, level:L.name, bm, sb, Lc, BIN, G, Q, P:P_, self:sb.b.loads ? sb.b.loads.self : P.gConc * bm.b * bm.h / 1e4, walls: cb ? [...cb.walls] : [], total,
+        hasWalls: !!(cb && cb.G.some(v => v > 0)), R:[0, 1].map(e => [sb.b.loads.G[e] + ext[e][0] + sb.b.loads.self * Lm / 2, sb.b.loads.Q[e] + ext[e][1]])});
+    }
+    // painéis: soma das faixas + metade das faixas sobre vãos vizinhos
+    const binsIn = (l, a, b, arr) => { let v = 0; arr.forEach((x, i) => { const c = (i + 0.5) * BIN - l.t / 2; if (c >= a && c < b) v += x; }); return v; };
+    const rows = [];
+    for (const p of F.allP) {
+      const t = tot.get(p.l);
+      let NG = binsIn(p.l, p.a, p.b, t.G), NQ = binsIn(p.l, p.a, p.b, t.Q);
+      for (const o of p.l.ops) {
+        const adj = p.l.cpanels.filter(q => Math.abs(q.b - o.pos) < 1 || Math.abs(q.a - (o.pos + o.w)) < 1);
+        if (!adj.includes(p)) continue;
+        NG += binsIn(p.l, o.pos, o.pos + o.w, t.G) / adj.length; NQ += binsIn(p.l, o.pos, o.pos + o.w, t.Q) / adj.length;
+      }
+      rows.push({p, NG, NQ});
+    }
+    if (P.grupos) for (const Gp of F.groups) {
+      const rs = rows.filter(r => r.p.group === Gp), Lg = rs.reduce((a, r) => a + r.p.L, 0);
+      const nG = rs.reduce((a, r) => a + r.NG, 0) / Lg, nQ = rs.reduce((a, r) => a + r.NQ, 0) / Lg;
+      rs.forEach(r => { r.nG = nG; r.nQ = nQ; });
+    } else rows.forEach(r => { r.nG = r.NG / r.p.L; r.nQ = r.NQ / r.p.L; });
+    // ações horizontais acumuladas no nível
+    const latAt = d => { let V = 0, M = 0; for (let j = li; j < levels.length; j++) { const Fj = levels[j]['F' + d]; V += Fj; M += Fj * (levels[j].z1 - L.z0); } return {V, M}; };
+    const latL = {x:latAt('x'), y:latAt('y')};
+    // verificações (repetidas se a faixa da argamassa mudar com a f_a especificada do nível)
+    const verify = arg => { for (const r of rows) {
+      const p = r.p, t = p.t, Lp = p.L, A = t * Lp;
+      const h = p.l.top / 100, lam = h / t, R = 1 - Math.pow(lam / 40, 3);
+      // casa térrea com alvenaria de 9 cm: γm = 3,0 e λ ≤ 30 (NBR 16868-1; manual, item 3.1)
+      const terrea9 = nPav === 1 && t <= 0.095, gmW = terrea9 ? 3.0 : gm, lamMax = terrea9 ? 30 : 24;
+      Object.assign(r, {h, lam, R, gmW, checks:[]});
+      const nd1 = g * (r.nG + r.nQ), nd2 = g * r.nG + g * 0.5 * r.nQ;
+      r.sd = nd1 / t / 1000;
+      let fpkReq = r.sd * gmW / (0.7 * R);
+      r.checks.push({k:'esbeltez', ok: lam <= lamMax + 1e-9, txt:`λ = ${fmt(h * 100)}/${fmt(t * 100)} = ${fmt(lam)} ≤ ${lamMax}${terrea9 ? ' (casa térrea, alvenaria de 9 cm, γ_m = 3,0)' : ''}`});
+      if (nPav > 2 && t < 0.14 - 1e-6) r.checks.push({k:'espessura efetiva', ok:false, txt:`t = ${fmt(t * 100)} cm < 14 cm (mínimo para edificações com mais de 2 pavimentos)`});
+      r.fora = null;
+      if (P.vento && p.ext) {
+        const w = qz(L.z1) * P.cp, Mk = w * h * h / 8, Wm = t * t / 6, K = 1.5;
+        const comp = (nd, md) => nd / (t * R) / 1000 + md / (Wm * K) / 1000;
+        const sc = Math.max(comp(nd1, g * 0.6 * Mk), comp(nd2, g * Mk));
+        const tens = (g * Mk / Wm - 0.9 * r.nG / t) / 1000, ftd = arg.ftN / gm;
+        let AsM = 0, sp = null;
+        if (tens > ftd) {
+          AsM = Math.max(0, (g * Mk * 100 / (0.85 * t * 50) - 0.9 * r.nG) / fyd50);
+          const bar = BARS.find(b => AsM <= 0 || b.A / AsM * 100 >= 40) || BARS[BARS.length - 1];
+          sp = AsM > 0 ? Math.min(120, Math.floor(bar.A / AsM * 100 / 5) * 5) : 120;
+          r.foraBar = `Ø${String(bar.d).replace('.', ',')} a cada ${sp} cm`;
+        }
+        r.fora = {w, Mk, sc, tens, ftd, AsM, sp};
+        fpkReq = Math.max(fpkReq, sc * gmW / 0.7);
+        r.checks.push({k:'tração (vento fora do plano)', ok:true, arm:tens > ftd, txt: tens <= ftd ? `σ_t = ${fmt3(tens)} ≤ f_td = ${fmt3(ftd)} MPa` : `σ_t = ${fmt3(tens)} > ${fmt3(ftd)} MPa → armar: ${r.foraBar}`});
+      }
+      r.plano = null;
+      if (p.lat && p.lat.share > 0) {
+        const LL = latL[p.lat.dir], V = LL.V * p.lat.share, M = LL.M * p.lat.share;
+        if (V > 1e-6) {
+          const Wp = t * Lp * Lp / 6, K = 1.5, sgv = 0.9 * r.nG / t / 1000;
+          const fvk = Math.min(arg.fv0 + 0.5 * sgv, arg.fvMax), fvd = fvk / gm, tau = g * V / A / 1000;
+          const sc = nd2 / (t * R) / 1000 + g * M / (Wp * K) / 1000;
+          const st = (g * M / Wp - 0.9 * r.nG / t) / 1000, ftd = arg.ftN / gm;
+          let As = 0;
+          if (st > ftd) { const sc0 = (0.9 * r.nG / t + g * M / Wp) / 1000, xt = Lp * st / (st + sc0); As = 0.5 * st * 1000 * xt * t / fyd50; }
+          r.plano = {V, M, tau, fvd, fvk, sc, st, ftd, As};
+          fpkReq = Math.max(fpkReq, sc * gmW / 0.7);
+          r.checks.push({k:'cisalhamento', ok: tau <= fvd + 1e-9, txt:`τ_vd = ${fmt3(tau)} ≤ f_vd = ${fmt3(fvd)} MPa`});
+          r.checks.push({k:'tração no plano', ok:true, arm:As > 0, txt: As > 0 ? `σ_t = ${fmt3(st)} > ${fmt3(ftd)} MPa → A_s = ${fmt(As)} cm² por borda` : `σ_t = ${fmt3(st)} ≤ ${fmt3(ftd)} MPa`});
+        }
+      }
+      r.fpkReq = fpkReq;
+    } };
+    verify(arg);
+    // especificação de materiais do nível: f_bk automático (prisma oco) ou fixado pelo projetista, demais pela Tabela 3.2, com ajustes
+    const lkey = L.f.id + '#' + L.r, ov = (P.matLv || {})[lkey] || {};
+    const reqMax = Math.max(0, ...rows.map(r => r.fpkReq)), gov = rows.find(r => r.fpkReq === reqMax);
+    const fbkAuto = Math.max(P.fbkMin || 4, ...rows.map(r => fbkFor(r.fpkReq) ?? 24));
+    const fbkL = eco ? null : (+ov.fbk > 0 ? +ov.fbk : fbkAuto);
+    const spec = eco ? {fpk:P.fpkEco, fpks:P.fpkEco} : {...matSpec(fbkL)};
+    if (!eco) for (const k of ['fpk', 'fpks', 'fgk', 'fa']) if (+ov[k] > 0) { spec[k] = +ov[k]; spec['ov_' + k] = true; }
+    const argL = P.arg === 'auto' || P.arg == null || ARG[P.arg] == null ? ARG[argOf(eco ? 4 : spec.fa)] : ARG[P.arg];
+    if (argL !== arg) verify(argL);
+    const fpkH = kArg * spec.fpk;
+    for (const r of rows) {
+      const p = r.p, fpkReq = r.fpkReq;
+      if (eco) { r.fbk = null; r.okC = fpkReq <= P.fpkEco + 1e-9; }
+      else {
+        r.fbk = fbkFor(fpkReq); r.graute = 0;
+        if (fpkReq <= fpkH + 1e-9) r.okC = true;
+        else if (P.grautComp !== false && fpkReq <= spec.fpks + 1e-9) {
+          // grauteamento para aumento da resistência: interpolação linear entre prisma oco e cheio (Tabela 20.1 do manual)
+          const eta = (fpkReq - fpkH) / Math.max(1e-9, spec.fpks - fpkH);
+          r.graute = eta <= 0.5 + 1e-9 ? 0.5 : 1; r.okC = true;
+        } else r.okC = false;
+      }
+      const fe = r.graute ? fpkH + r.graute * (spec.fpks - fpkH) : fpkH;
+      r.fpkEf = fe;
+      r.checks.unshift({k:'compressão', ok:r.okC, txt: eco ? `f_pk necessário = ${fmt3(fpkReq)} MPa (informado ${fmt(P.fpkEco)} MPa)` : `σ_d = ${fmt3(r.sd)} MPa → f_pk,nec = ${fmt3(fpkReq)} MPa ${r.okC ? '≤' : '>'} ${r.graute ? `f_pk,ef = ${fmt3(fe)} MPa com graute ${r.graute === 1 ? 'em todos os furos' : 'a cada dois furos'} (f_pk = ${fmt3(fpkH)}, f_pk* = ${fmt3(spec.fpks)})` : `f_pk = ${fmt3(fpkH)} MPa (f_bk ${fmt(fbkL)}${kArg < 1 ? ', argamassa lateral −20%' : ''})`}${!r.okC && P.grautComp !== false ? ` — nem com graute em todos os furos (f_pk* = ${fmt3(spec.fpks)})` : ''}`});
+      r.ok = r.checks.every(c => c.ok);
+    }
+    Object.assign(lvl, {fbkReq: eco ? reqMax : fbkL, gov: gov ? gov.p.name : null, fbkAuto, override:+ov.fbk > 0, spec, arg:argL, lkey, nGraute:rows.filter(r => r.graute).length});
+    if (!eco) {
+      lvl.fbkGraute = Math.max(P.fbkMin || 4, ...rows.map(r => fbkForG(r.fpkReq) ?? 99)); if (!(lvl.fbkGraute < fbkL)) lvl.fbkGraute = null;
+      // conferência das resistências especificadas (NBR 16868-1 e recomendações do manual, item 3.1)
+      const sp = spec, fbl = fbkL / (P.aliq || 0.5), T = matSpec(fbkL), mc = [];
+      mc.push({k:'argamassa mínima', ok:sp.fa >= 4 - 1e-9, txt:`f_a = ${fmt(sp.fa)} MPa ≥ 4,0 MPa (valor mínimo sugerido)`});
+      mc.push({k:'argamassa máxima (norma)', ok:sp.fa <= 1.5 * fbkL + 1e-9, txt:`f_a = ${fmt(sp.fa)} ≤ 1,5·f_bk = ${fmt(1.5 * fbkL)} MPa (NBR 16868-1, risco de fissuras)`});
+      mc.push({k:'argamassa máxima (sugestão)', ok:sp.fa <= 0.7 * fbl + 1e-9, warnOnly:true, txt:`f_a = ${fmt(sp.fa)} ≤ 0,7·f_bk,líq = ${fmt(0.7 * fbl)} MPa (área líquida = ${fmt((P.aliq || 0.5) * 100)}% da bruta)`});
+      mc.push({k:'graute mínimo', ok:sp.fgk >= 15 - 1e-9, txt:`f_gk = ${fmt(sp.fgk)} ≥ 15 MPa (aderência da armadura)`});
+      mc.push({k:'graute máximo (sugestão)', ok:sp.fgk <= 15 + 1e-9 || sp.fgk <= 1.5 * fbl + 1e-9, warnOnly:true, txt:`f_gk = ${fmt(sp.fgk)} ≤ 1,5·f_bk,líq = ${fmt(1.5 * fbl)} MPa (acima disso o graute não aumenta o prisma)`});
+      if (sp.ov_fpk || sp.ov_fpks || !T.tab) mc.push({k:'prisma', ok:true, warnOnly:true, txt:`f_pk/f_bk = ${fmt3(sp.fpk / fbkL)} e f_pk*/f_pk = ${fmt3(sp.fpks / sp.fpk)} (tabela: ${fmt3(T.fpk / fbkL)} e ${fmt3(T.fpks / T.fpk)}) — confirmar por ensaio de prisma (NBR 16868-3)`});
+      lvl.matChecks = mc;
+    }
+    lvl.rows = rows;
+    out.levels[li] = lvl;
+    vergaLoads[li] = tot;
+    // transferência para o nível de baixo
+    const next = new Map(), nextB = new Map();
+    if (li > 0) {
+      const Fb = levels[li - 1].F;
+      let lost = 0;
+      const lostWalls = new Set();
+      for (const r of rows) {
+        const p = r.p, l = p.l;
+        for (let c = p.a + BIN / 2; c < p.b; c += BIN) {
+          const [x, y] = lineAt(l, c, 0);
+          const dG = r.nG * BIN / 100, dQ = r.nQ * BIN / 100;
+          const lb = Fb.lines.find(o => onLine(o, x, y) !== null) || Fb.lines.find(o => o.o === l.o && (o.o === 'H' ? Math.abs(o.y1 - y) <= 1 && x >= o.x1 - o.t / 2 && x <= o.x2 + o.t / 2 : Math.abs(o.x1 - x) <= 1 && y >= o.y1 - o.t / 2 && y <= o.y2 + o.t / 2));
+          if (!lb) {
+            const sb = Fb.sup.find(q => q.type === 'beam' && (q.o === 'H' ? Math.abs(q.y1 - y) <= 1 && x >= q.x1 - l.t && x <= q.x2 + l.t : Math.abs(q.x1 - x) <= 1 && y >= q.y1 - l.t && y <= q.y2 + l.t));
+            if (sb) {
+              if (!nextB.has(sb)) nextB.set(sb, {G:new Float64Array(sb.slab.G.length), Q:new Float64Array(sb.slab.G.length), walls:new Set()});
+              const nb = nextB.get(sb), ia = Math.max(0, Math.min(nb.G.length - 1, Math.floor((sb.o === 'H' ? x - sb.x1 : y - sb.y1) / BIN)));
+              nb.G[ia] += dG; nb.Q[ia] += dQ; nb.walls.add(p.name);
+              const msg = `${p.name} (${L.name}) apoiada na viga ${sb.b.bm.name} de ${levels[li - 1].name}.`;
+              if (!out.info.includes(msg)) out.info.push(msg);
+              continue;
+            }
+            lost += dG + dQ; lostWalls.add(p.name); continue;
+          }
+          const d = lb.o === 'H' ? x - lb.x1 : y - lb.y1;
+          if (!next.has(lb)) { const n = Fb.own.get(lb).n; next.set(lb, {G:new Float64Array(n), Q:new Float64Array(n)}); }
+          const arr = next.get(lb), i = Math.max(0, Math.min(arr.G.length - 1, Math.floor((d + lb.t / 2) / BIN)));
+          arr.G[i] += dG; arr.Q[i] += dQ;
+        }
+      }
+      if (lost > 0.01) W(`Transição: ${fmt(lost)} kN de ${[...lostWalls].join(', ')} (${L.name}) sem parede estrutural embaixo em ${levels[li - 1].name} — prever viga de transição.`);
+    } else {
+      out.found = rows.map(r => ({line:r.p.l.label, a:r.p.a, b:r.p.b, nG:r.nG, nQ:r.nQ, l:r.p.l}));
+    }
+    carry = next; carryB = nextB;
+  }
+  out.beams = [...beamRes.values()];
+  out.floors = out.levels;
+  const fbkAt = i => eco ? null : out.levels[i - 1].fbkReq;
+  const fpkAt = i => eco ? P.fpkEco : kArg * out.levels[i - 1].spec.fpk;
+  const specAt = i => out.levels[i - 1].spec;
+  out.fbkAt = fbkAt; out.fpkAt = fpkAt; out.specAt = specAt; out.kArg = kArg;
+  out.panels = levels.flatMap(L => L.F.allP);
+
+  // ------------------------------------------------------------------
+  // vergas, contravergas e coxins: pior caso entre os níveis do pavimento
+  const designBeam = (Md, Vd, b, h, fd, tipo) => {
+    const d = h - P.cob, res = {b, h, d, Md, Vd, fd};
+    if (d <= 2) return {...res, ok:false, why:'altura útil insuficiente'};
+    const Mmax = 0.3 * fd * b * d * d; res.Mmax = Mmax;
+    if (Md > Mmax) return {...res, ok:false, why:`M_d > M_Rd,máx = 0,3·f_d·b·d² = ${fmt(Mmax / 100)} kN·m`};
+    const x = 1.25 * d * (1 - Math.sqrt(Math.max(0, 1 - Md / (0.5 * b * d * d * fd)))), z = Math.min(d - 0.4 * x, 0.95 * d);
+    const fyd = tipo === 'trelica' ? fyd60 : fyd50, AsCalc = Md / (fyd * z), AsMin = 0.0015 * b * d, As = Math.max(AsCalc, AsMin);
+    Object.assign(res, {x, z, fyd, AsCalc, AsMin, As});
+    let sol = null;
+    if (tipo === 'trelica') { tl: for (let n = 1; n <= 2; n++) for (const tr of TRELICAS) if (n * tr.A >= As - 1e-9) { sol = {txt:`${n} ${tr.nome} (CA-60)${n > 1 ? ' em juntas consecutivas' : ''}`, A:n * tr.A}; break tl; } }
+    else { ob: for (const n of [1, 2]) for (const bb of BARS) if (n * bb.A >= As - 1e-9 && (n === 1 || bb.d >= 8)) { sol = {txt:`${n}Ø${String(bb.d).replace('.', ',')} CA-50`, A:n * bb.A}; break ob; } }
+    if (!sol) return {...res, ok:false, why:'armadura necessária acima do que cabe na peça'};
+    res.sol = sol;
+    const rho = Math.min(sol.A / (b * d), 0.02), fvk = tipo === 'trelica' ? arg.fv0 : Math.min(0.35 + 17.5 * rho, 0.7), tau = Vd / (b * d) * 10;
+    Object.assign(res, {rho, fvk, tau, fvd:fvk / gm});
+    if (tau > fvk / gm + 1e-9) return {...res, ok:false, why:`τ_vd = ${fmt3(tau)} > f_vd = ${fmt3(fvk / gm)} MPa`};
+    res.ok = true; return res;
+  };
+  const vmap = new Map(), cmap = new Map(), xmap = new Map();
+  for (let li = 0; li < levels.length; li++) {
+    const L = levels[li], F = L.F, tot = vergaLoads[li];
+    const fbkL = fbkAt(L.i), fpkL = fpkAt(L.i), fpkG = eco ? fpkL : specAt(L.i).fpks; arg = out.levels[L.i - 1].arg || arg;
+    const fdG = 0.7 * fpkG / gm / 10, fdH = 0.7 * fpkL / gm / 10;
+    // coxins
+    for (const pl of F.pts) {
+      const t = tot.get(pl.l), carried = 0; // reação da viga do próprio pavimento
+      const Rd = g * (pl.G + pl.Q), A1 = (pl.b / 100) * (pl.l.t / 100), sd = Rd / A1 / 1000, lim = 1.2 * fpkG / gm;
+      const key = L.f.id + pl.beam.id + pl.l.key;
+      const prev = xmap.get(key);
+      const item = {floor:L.f.name, beam:pl.beam.name, line:pl.l.label, Rk:pl.G + pl.Q, Rd, sd, lim, ok:sd <= lim + 1e-9};
+      if (!prev || item.sd / item.lim > prev.sd / prev.lim) xmap.set(key, item);
+    }
+    for (const l of F.lines) {
+      const t = tot.get(l), own = F.own.get(l);
+      for (const o of l.ops) {
+        const wcl = o.w / 100, above = Math.max(0, F.Hf - (o.sill + o.h));
+        const sumIn = arr => { let v = 0; arr.forEach((x, i) => { const c = (i + 0.5) * BIN - l.t / 2; if (c >= o.pos && c < o.pos + o.w) v += x; }); return v / wcl; };
+        const gSl = sumIn(own.G), qSl = sumIn(own.Q), gUp = sumIn(t.Cg), qUp = sumIn(t.Cq); // laje + vigas do pavimento; cargas de cima
+        if (o.vBeam) { // viga de respaldo/intermediária de concreto faz a verga
+          const hv = o.vBeamH, lef = (o.w + 2 * Math.min(hv / 2, C.apoio / 2)) / 100;
+          const wallAbove = Math.max(0, above - o.vBeamGap - hv) / 100;
+          let qWall = P.pPar * wallAbove, qSlab = gSl + qSl + gUp + qUp, arch = false;
+          if (P.arco && wallAbove >= 0.866 * lef) { qWall = P.pPar * 0.433 * lef * (8 / 6); qSlab = 0; arch = true; }
+          const qSelf = P.gConc * (l.t / 100) * (hv / 100), qd = g * (qSelf + qWall + qSlab);
+          const Md = qd * lef * lef / 8 * 100, Vd = qd * Math.max(0, wcl / 2 - (hv - P.cob) / 200);
+          const rec = {n:0, hv, lef, qd, qWall, qSlab, qSelf, arch, Md, Vd, r:{ok:true, As:0, AsMin:0, sol:{txt:'viga de concreto'}}, alt:null, tipo:'concreto', gUp:gUp + qUp};
+          const name = `${o.type === 'porta' ? 'P' : 'J'} ${fmt(o.w)}×${fmt(o.h)} · ${o.vBeam}`;
+          const item = {o, l, floor:L.f, name, trial:[rec], rec, ok:true, concreto:true, viaViga:o.vBeam, sugereConcreto:false, nSug:0};
+          const key = L.f.id + o.id, prev = vmap.get(key);
+          if (!prev || item.rec.Md > prev.rec.Md) vmap.set(key, item);
+        }
+        const maxN = Math.max(1, Math.min(P.vergaMax, Math.floor(above / ch)));
+        const trial = []; let chosen = null;
+        for (let n = Math.max(1, o.vergaN || 1); !o.vBeam && n <= maxN; n++) {
+          const hv = n * ch - C.joint, lef = (o.w + 2 * Math.min(hv / 2, C.apoio / 2)) / 100;
+          const wallAbove = Math.max(0, above - n * ch) / 100;
+          let qWall = P.pPar * wallAbove, qSlab = gSl + qSl + gUp + qUp, arch = false;
+          if (P.arco && wallAbove >= 0.866 * lef) { qWall = P.pPar * 0.433 * lef * (8 / 6); qSlab = 0; arch = true; }
+          const qSelf = P.gGraute * (l.t / 100) * (hv / 100);
+          const qd = g * (qSelf + qWall + qSlab);
+          const Md = qd * lef * lef / 8 * 100, dcm = hv - P.cob, Vd = qd * Math.max(0, wcl / 2 - dcm / 200);
+          const tipo = P.armPref === 'trelica' ? 'trelica' : 'barras';
+          const r = designBeam(Md, Vd, l.t, hv, tipo === 'trelica' ? fdH : fdG, tipo);
+          const alt = tipo === 'barras' ? designBeam(Md, Vd, l.t, hv, fdH, 'trelica') : designBeam(Md, Vd, l.t, hv, fdG, 'barras');
+          const rec = {n, hv, lef, qd, qWall, qSlab, qSelf, arch, Md, Vd, r, alt, tipo, gUp:gUp + qUp};
+          trial.push(rec);
+          if (eco ? n === maxN : (r.ok || alt.ok)) { chosen = rec; break; }
+        }
+        if (!o.vBeam) {
+        const last = chosen || trial[trial.length - 1];
+        const name = `${o.type === 'porta' ? 'P' : 'J'} ${fmt(o.w)}×${fmt(o.h)} · ${l.label} x=${fmt(o.pos)}`;
+        const item = eco ? {o, l, floor:L.f, name, trial, rec:last, ok:true, concreto:true, canaleta:true, sugereConcreto:false, nSug:last.n}
+          : {o, l, floor:L.f, name, trial, rec:last, ok:!!chosen, concreto: o.verga === 'concreto' || !chosen, sugereConcreto:!chosen, nSug:last.n};
+        const key = L.f.id + o.id, prev = vmap.get(key);
+        if (!prev || (prev.ok && !item.ok) || (prev.ok === item.ok && (item.nSug > prev.nSug || (item.nSug === prev.nSug && item.rec.Md > prev.rec.Md)))) vmap.set(key, item);
+        }
+        // contraverga
+        if (o.type === 'janela' && o.sill > 0 && !o.cBeam) {
+          const hv = ch - C.joint, d = hv - P.cob, b = l.t;
+          let rec;
+          if (P.contraMode === 'invertida') {
+            const lvl = out.levels[li], adj = lvl.rows.filter(r => r.p.l === l && (Math.abs(r.p.b - o.pos) < 1 || Math.abs(r.p.a - (o.pos + o.w)) < 1));
+            const q = adj.length ? Math.max(...adj.map(r => r.nG + r.nQ)) : 0, lef = (o.w + 2 * Math.min(hv / 2, C.apoio / 2)) / 100;
+            const qd = g * q, Md = qd * lef * lef / 8 * 100, Vd = qd * Math.max(0, wcl / 2 - d / 200);
+            rec = {mode:'invertida', Md, r:designBeam(Md, Vd, b, hv, fdG, P.armPref === 'trelica' ? 'trelica' : 'barras')};
+          } else {
+            const AsMin = 0.0015 * b * d;
+            const bar = P.armPref === 'trelica' ? (TRELICAS.find(t => t.A >= AsMin) || TRELICAS[0]) : (BARS.find(x => x.d >= 8 && x.A >= AsMin) || BARS[1]);
+            rec = {mode:'minima', Md:0, r:{ok:true, As:AsMin, AsMin, sol:{txt: P.armPref === 'trelica' ? `1 ${bar.nome} (CA-60)` : `1Ø${String(bar.d).replace('.', ',')} CA-50`, A:bar.A}}};
+          }
+          const key = L.f.id + o.id, cprev = cmap.get(key);
+          if (!cprev || rec.Md > cprev.rec.Md) cmap.set(key, {o, l, floor:L.f, name:`${o.type === 'porta' ? 'P' : 'J'} ${fmt(o.w)}×${fmt(o.h)} · ${l.label} x=${fmt(o.pos)}`, comp:(o.w + 2 * C.apoio) / 100, rec, ok:rec.r.ok});
+        }
+      }
+    }
+  }
+  out.vergas = [...vmap.values()]; out.contra = [...cmap.values()]; out.coxins = [...xmap.values()];
+  out.levelsMeta = levels.map(L => ({i:L.i, name:L.name, f:L.f, z0:L.z0, z1:L.z1, Fx:L.Fx, Fy:L.Fy, B:{x:L.F.lat.x.B, y:L.F.lat.y.B}, sumI:{x:L.F.lat.x.sumI, y:L.F.lat.y.sumI}, n:{x:L.F.lat.x.ps.length, y:L.F.lat.y.ps.length}}));
+  return out;
+}
+const fmt3 = n => String(Math.round(n * 1000) / 1000).replace('.', ',');
+if (typeof module !== 'undefined') module.exports = {matSpec, TAB32, argOf, slabPP, slabDir, ONEWAY, ALV_PP, calcStructure, defaultCalc, fpkRatio, FBK_LIST, ARG, USOS, slabLoads};

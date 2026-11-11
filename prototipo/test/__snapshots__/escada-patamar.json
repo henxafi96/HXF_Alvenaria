@@ -1,0 +1,63 @@
+{
+  "paginacao": {
+    "Térreo": {
+      "paredes": 5,
+      "fiadas": 14,
+      "pecas": {
+        "14×14": 50,
+        "14×29": 968,
+        "14×44": 55,
+        "J 14×29": 48,
+        "J 14×44": 4,
+        "U 14×14": 3,
+        "U 14×29": 44,
+        "U 14×44": 4
+      },
+      "juntasAPrumo": 0,
+      "grauteL": 151.71,
+      "avisos": 0
+    }
+  },
+  "alvenaria": {
+    "niveis": [
+      {
+        "nivel": "Térreo",
+        "fbk": 4,
+        "governa": "P1",
+        "grauteTrechos": 0,
+        "sigmaMax": 0.12,
+        "naoAtende": []
+      }
+    ],
+    "cargaBase_kN": 315.21,
+    "vergas": [],
+    "avisos": []
+  },
+  "concreto": {
+    "lajes": [
+      "L1 macica 360x450: x Ø6,3 c/11; y Ø6,3 c/15 ok",
+      "LP1 macica 240x120: x Ø5 c/19; y Ø5 c/19 ok"
+    ],
+    "vigas": [
+      "VP1: M_d 12.96 kN·m, 2Ø8, Ø5 c/21 NÃO ATENDE"
+    ],
+    "escadas": [
+      "E1: M_d 11.5, Ø6,3 c/10, apoios piso do pavimento / viga VP1 ok",
+      "E2: M_d 2.59, Ø5 c/10, apoios laje LP1 / P5 ok"
+    ],
+    "acoKg": 97.31
+  },
+  "fundacao": {
+    "tipo": "radier",
+    "cargaParedes_kN": 306.79,
+    "semFundacao": 2,
+    "blocos": [],
+    "sapatas": [],
+    "baldrames": [],
+    "radiers": [
+      "R1: h 12, σ_méd 16.96 ok",
+      "R2: h 12, σ_méd 17.93 ok"
+    ],
+    "acoKg": 0
+  }
+}

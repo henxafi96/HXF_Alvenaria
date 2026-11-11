@@ -1,0 +1,468 @@
+{
+ "config": {
+  "system": "ecologico",
+  "family": "e125",
+  "joint": 0,
+  "t": 12.5,
+  "bh": 7,
+  "wallH": 280,
+  "grid": 12.5,
+  "respaldoL": false,
+  "cintasCorridas": true,
+  "pilMax": 100,
+  "grampoEsp": 50,
+  "cola": 0.53,
+  "canalCada": 0,
+  "respaldo": true,
+  "apoio": 30,
+  "flip": false,
+  "folgaVed": 1,
+  "apoioViga": 20,
+  "coximL": 45,
+  "coximF": 1,
+  "autoGraute": true,
+  "barra": "1Ø10",
+  "espelho": 17.5,
+  "blocks": [
+   {
+    "name": "12,5×25",
+    "L": 25,
+    "kind": "inteiro",
+    "active": true
+   },
+   {
+    "name": "12,5×12,5",
+    "L": 12.5,
+    "kind": "meio",
+    "active": true
+   }
+  ],
+  "lines": null,
+  "alt9": null
+ },
+ "floors": [
+  {
+   "id": "F1",
+   "name": "Térreo",
+   "repeat": 1,
+   "walls": [
+    {
+     "kind": "estrutural",
+     "t": null,
+     "h": null,
+     "id": "w36",
+     "name": "P1",
+     "x1": 0,
+     "y1": 0,
+     "x2": 637.5,
+     "y2": 0
+    },
+    {
+     "kind": "estrutural",
+     "t": null,
+     "h": null,
+     "id": "w37",
+     "name": "P2",
+     "x1": 637.5,
+     "y1": 0,
+     "x2": 637.5,
+     "y2": 462.5
+    },
+    {
+     "kind": "estrutural",
+     "t": null,
+     "h": null,
+     "id": "w38",
+     "name": "P3",
+     "x1": 0,
+     "y1": 462.5,
+     "x2": 637.5,
+     "y2": 462.5
+    },
+    {
+     "kind": "estrutural",
+     "t": null,
+     "h": null,
+     "id": "w39",
+     "name": "P4",
+     "x1": 0,
+     "y1": 0,
+     "x2": 0,
+     "y2": 462.5
+    },
+    {
+     "kind": "estrutural",
+     "t": null,
+     "h": null,
+     "id": "w40",
+     "name": "P5",
+     "x1": 325,
+     "y1": 0,
+     "x2": 325,
+     "y2": 462.5
+    },
+    {
+     "kind": "estrutural",
+     "t": null,
+     "h": null,
+     "id": "w41",
+     "name": "P6",
+     "x1": 325,
+     "y1": 237.5,
+     "x2": 637.5,
+     "y2": 237.5
+    }
+   ],
+   "openings": [
+    {
+     "id": "o42",
+     "wallId": "w38",
+     "type": "porta",
+     "pos": 93.75,
+     "w": 100,
+     "sill": 0,
+     "h": 210
+    },
+    {
+     "id": "o43",
+     "wallId": "w38",
+     "type": "janela",
+     "pos": 418.75,
+     "w": 125,
+     "sill": 98,
+     "h": 112
+    },
+    {
+     "id": "o44",
+     "wallId": "w36",
+     "type": "janela",
+     "pos": 93.75,
+     "w": 125,
+     "sill": 98,
+     "h": 112
+    },
+    {
+     "id": "o45",
+     "wallId": "w36",
+     "type": "janela",
+     "pos": 431.25,
+     "w": 100,
+     "sill": 98,
+     "h": 112
+    },
+    {
+     "id": "o46",
+     "wallId": "w40",
+     "type": "porta",
+     "pos": 56.25,
+     "w": 75,
+     "sill": 0,
+     "h": 210
+    },
+    {
+     "id": "o47",
+     "wallId": "w41",
+     "type": "porta",
+     "pos": 118.75,
+     "w": 75,
+     "sill": 0,
+     "h": 210
+    },
+    {
+     "id": "o48",
+     "wallId": "w37",
+     "type": "janela",
+     "pos": 68.75,
+     "w": 100,
+     "sill": 98,
+     "h": 112
+    },
+    {
+     "id": "o49",
+     "wallId": "w39",
+     "type": "janela",
+     "pos": 143.75,
+     "w": 125,
+     "sill": 98,
+     "h": 112
+    }
+   ],
+   "slabs": [
+    {
+     "tipo": "macica",
+     "g": null,
+     "q": null,
+     "uso": "",
+     "dir": "bi",
+     "pp": null,
+     "id": "L1",
+     "name": "L1",
+     "x1": 0,
+     "y1": 0,
+     "x2": 637.5,
+     "y2": 462.5,
+     "esp": 10,
+     "level": 280
+    }
+   ],
+   "beams": [],
+   "stairs": [],
+   "grout": [],
+   "pillars": [],
+   "niveis": []
+  }
+ ],
+ "active": "F1",
+ "walls": [
+  {
+   "kind": "estrutural",
+   "t": null,
+   "h": null,
+   "id": "w36",
+   "name": "P1",
+   "x1": 0,
+   "y1": 0,
+   "x2": 637.5,
+   "y2": 0
+  },
+  {
+   "kind": "estrutural",
+   "t": null,
+   "h": null,
+   "id": "w37",
+   "name": "P2",
+   "x1": 637.5,
+   "y1": 0,
+   "x2": 637.5,
+   "y2": 462.5
+  },
+  {
+   "kind": "estrutural",
+   "t": null,
+   "h": null,
+   "id": "w38",
+   "name": "P3",
+   "x1": 0,
+   "y1": 462.5,
+   "x2": 637.5,
+   "y2": 462.5
+  },
+  {
+   "kind": "estrutural",
+   "t": null,
+   "h": null,
+   "id": "w39",
+   "name": "P4",
+   "x1": 0,
+   "y1": 0,
+   "x2": 0,
+   "y2": 462.5
+  },
+  {
+   "kind": "estrutural",
+   "t": null,
+   "h": null,
+   "id": "w40",
+   "name": "P5",
+   "x1": 325,
+   "y1": 0,
+   "x2": 325,
+   "y2": 462.5
+  },
+  {
+   "kind": "estrutural",
+   "t": null,
+   "h": null,
+   "id": "w41",
+   "name": "P6",
+   "x1": 325,
+   "y1": 237.5,
+   "x2": 637.5,
+   "y2": 237.5
+  }
+ ],
+ "openings": [
+  {
+   "id": "o42",
+   "wallId": "w38",
+   "type": "porta",
+   "pos": 93.75,
+   "w": 100,
+   "sill": 0,
+   "h": 210
+  },
+  {
+   "id": "o43",
+   "wallId": "w38",
+   "type": "janela",
+   "pos": 418.75,
+   "w": 125,
+   "sill": 98,
+   "h": 112
+  },
+  {
+   "id": "o44",
+   "wallId": "w36",
+   "type": "janela",
+   "pos": 93.75,
+   "w": 125,
+   "sill": 98,
+   "h": 112
+  },
+  {
+   "id": "o45",
+   "wallId": "w36",
+   "type": "janela",
+   "pos": 431.25,
+   "w": 100,
+   "sill": 98,
+   "h": 112
+  },
+  {
+   "id": "o46",
+   "wallId": "w40",
+   "type": "porta",
+   "pos": 56.25,
+   "w": 75,
+   "sill": 0,
+   "h": 210
+  },
+  {
+   "id": "o47",
+   "wallId": "w41",
+   "type": "porta",
+   "pos": 118.75,
+   "w": 75,
+   "sill": 0,
+   "h": 210
+  },
+  {
+   "id": "o48",
+   "wallId": "w37",
+   "type": "janela",
+   "pos": 68.75,
+   "w": 100,
+   "sill": 98,
+   "h": 112
+  },
+  {
+   "id": "o49",
+   "wallId": "w39",
+   "type": "janela",
+   "pos": 143.75,
+   "w": 125,
+   "sill": 98,
+   "h": 112
+  }
+ ],
+ "slabs": [
+  {
+   "tipo": "macica",
+   "g": null,
+   "q": null,
+   "uso": "",
+   "dir": "bi",
+   "pp": null,
+   "id": "L1",
+   "name": "L1",
+   "x1": 0,
+   "y1": 0,
+   "x2": 637.5,
+   "y2": 462.5,
+   "esp": 10,
+   "level": 280
+  }
+ ],
+ "beams": [],
+ "stairs": [],
+ "grout": [],
+ "pillars": [],
+ "niveis": [],
+ "calc": {
+  "gRev": 1,
+  "qUso": 1.5,
+  "pPar": 2.1,
+  "grupos": true,
+  "vento": true,
+  "V0": 35,
+  "S1": 1,
+  "S3": 1,
+  "cat": "IV",
+  "classe": "A",
+  "Ca": 1.3,
+  "cp": 1,
+  "arco": false,
+  "contraMode": "minima",
+  "armPref": "barras",
+  "cob": 4,
+  "arg": "auto",
+  "argLateral": false,
+  "aliq": 0.5,
+  "grautComp": true,
+  "matLv": {},
+  "gConc": 25,
+  "gGraute": 22,
+  "fpkEco": 1.5,
+  "fbkMin": 4,
+  "qEscada": 2.5,
+  "vergaMax": 3,
+  "desaprumo": true
+ },
+ "conc": {
+  "fck": 25,
+  "fyk": 500,
+  "caa": "II",
+  "grupo": "res",
+  "cLaje": 2.5,
+  "cViga": 3,
+  "alphaF": 1.32,
+  "contMacica": true
+ },
+ "fund": {
+  "tipo": "estaca",
+  "fck": 25,
+  "cob": 4.5,
+  "bB": 15,
+  "hB": 30,
+  "spt": "",
+  "solo": "argila",
+  "estTipo": "escavada",
+  "estD": 25,
+  "estL": 6,
+  "estPadm": null,
+  "estSmax": 300,
+  "sapModo": "isolada",
+  "sigma": 150,
+  "sapHmin": 25,
+  "sapSmax": 300,
+  "radH": 12,
+  "radBb": 25,
+  "radHb": 30,
+  "radBal": 10,
+  "els": {
+   "blocos": [],
+   "sapatas": [],
+   "baldrames": [],
+   "radiers": []
+  },
+  "estacas": [
+   {
+    "id": "est1",
+    "nome": "E1",
+    "tipo": "escavada",
+    "D": 25,
+    "L": 6,
+    "Padm": null
+   }
+  ],
+  "estDef": "est1",
+  "Es": null,
+  "nu": 0.3,
+  "kv": null,
+  "wlim": 25,
+  "blim": 500
+ },
+ "meta": {
+  "descricao": "Tijolo ecológico 12,5×25: paginação, pilaretes e cintas corridas"
+ }
+}

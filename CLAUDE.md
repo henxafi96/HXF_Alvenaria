@@ -1,0 +1,11 @@
+# Instruções para agentes
+
+- Idioma do código, comentários, mensagens e documentação: português (pt-BR). Números exibidos com vírgula decimal.
+- Lógica de cálculo nova vai em `packages/core` (TypeScript estrito), nunca na interface. Cite o item da norma ou do
+  manual no comentário da função.
+- Respeite a convenção de unidades de `packages/core/src/unidades.ts`.
+- Toda função de cálculo precisa de teste com valor de referência (conta à mão, tabela de norma ou livro). Ao portar
+  do protótipo, inclua teste de equivalência contra `loadLegacy()`.
+- Não atualize snapshots de caracterização sem explicar no PR qual resultado mudou e por quê.
+- Rode `npm run check` antes de commitar. Trabalhe em branch; `main` só por PR.
+- O revisor técnico (engenheiro civil responsável) aprova qualquer mudança de critério normativo.

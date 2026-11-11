@@ -1,0 +1,21 @@
+{
+  "name": "hxf-alvenaria",
+  "private": true,
+  "version": "0.11.0",
+  "description": "HXF Alvenaria — paginação, dimensionamento e detalhamento de alvenaria estrutural",
+  "type": "module",
+  "workspaces": ["packages/*"],
+  "engines": {"node": ">=20"},
+  "scripts": {
+    "build:prototipo": "node prototipo/scripts/build.mjs",
+    "typecheck": "tsc -p packages/core --noEmit && tsc -p packages/core/tsconfig.test.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run typecheck && npm test && npm run build:prototipo"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0",
+    "@types/node": "^22.0.0"
+  }
+}
