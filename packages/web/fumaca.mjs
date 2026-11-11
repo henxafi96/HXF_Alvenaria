@@ -13,7 +13,7 @@ const srv = createServer(async (req, res) => {
 }).listen(0);
 const url = `http://localhost:${srv.address().port}/`;
 const b = await chromium.launch({channel: 'chrome', args: ['--no-sandbox', '--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']});
-const pg = await b.newPage({viewport: {width: 1440, height: 900}}), erros = [];
+const pg = await b.newPage({viewport: {width: 1440, height: 900}, acceptDownloads: true}), erros = [];
 pg.on('pageerror', e => erros.push(String(e)));
 pg.on('console', m => { if (m.type() === 'error') erros.push('console: ' + m.text()); });
 await pg.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
@@ -97,9 +97,21 @@ await passo('resultados e elevação', async () => {
   await pg.locator('[aria-label="Elevação da parede P1"]').waitFor({timeout: 3000});
   await pg.keyboard.press('1');
 });
+await passo('entregáveis', async () => {
+  await pg.locator('.etapa', {hasText: 'Entregáveis'}).click();
+  await pg.getByRole('heading', {name: /impedem a emissão final|Pronto para emitir/}).waitFor({timeout: 5000});
+  await pg.locator('[aria-label^="Prévia da prancha 1"]').waitFor({timeout: 5000});
+  const [d] = await Promise.all([pg.waitForEvent('download'), pg.getByRole('button', {name: /^Baixar PDF/}).click()]);
+  const {readFile} = await import('node:fs/promises'), pdf = await readFile(await d.path());
+  if (!pdf.subarray(0, 8).toString('latin1').startsWith('%PDF-1.4')) throw new Error('PDF inválido');
+  const [x] = await Promise.all([pg.waitForEvent('download'), pg.getByRole('button', {name: 'Baixar DXF'}).click()]);
+  const dxf = (await readFile(await x.path())).toString('latin1');
+  if (!dxf.includes('HXF-BLOCO') || !dxf.trimEnd().endsWith('EOF')) throw new Error('DXF inválido');
+  await pg.locator('.etapa', {hasText: 'Lançamento'}).click();
+});
 await passo('pendências', async () => { await pg.locator('.bt-pend').click(); await pg.getByRole('dialog').waitFor({timeout: 3000}); await pg.getByRole('button', {name: 'Fechar'}).click(); });
 await passo('exemplo', async () => { await pg.selectOption('select[aria-label="Abrir um exemplo"]', 'sobrado-blb39'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 5000}).catch(async () => { await pg.keyboard.press('1'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 3000}); }); });
 await b.close(); srv.close();
 const reais = erros.filter(e => !/fonts\.googleapis|ERR_FAILED/.test(e));
 if (reais.length) { console.error('falhou:\n' + reais.join('\n')); process.exit(1); }
-console.log('fumaça do frontend: ok (planta, lançamento, fundação, nível, fiadas, 3D, assistente, premissas, resultados, elevação, pendências, exemplo)');
+console.log('fumaça do frontend: ok (planta, lançamento, fundação, nível, fiadas, 3D, assistente, premissas, resultados, elevação, entregáveis, pendências, exemplo)');
