@@ -4,6 +4,7 @@
  */
 export * from './unidades';
 export * from './versao';
+export * from './criterios';
 export type * from './tipos';
 export * from './validacao';
 export * from './norma/nbr6118';

@@ -14,7 +14,8 @@ describe('modelo e validação', () => {
   }
   it('mesmos erros que validateProject para arquivo ruim', () => {
     const ruim = {config: {t: 2, bh: 0}, floors: [{name: 'T', walls: [{name: 'P1', x1: 0, y1: 0, x2: 10, y2: 10}, {x1: 'a'}], slabs: [{name: 'L1', esp: 0}], openings: [{w: 0, h: 1}]}], meta: {schema: 9}};
-    expect(validarProjeto(ruim)).toEqual(L.validateProject(structuredClone(ruim)));
+    // única diferença: o esquema lido subiu de 2 para 3 (calc.cob 4 → 5, atualizarCriterios, 11/11/2026)
+    expect(validarProjeto(ruim)).toEqual(L.validateProject(structuredClone(ruim)).map((m: string) => m.replace('lê até 2)', 'lê até 3)')));
     expect(validarProjeto(null)).toEqual(['arquivo vazio']);
   });
 });

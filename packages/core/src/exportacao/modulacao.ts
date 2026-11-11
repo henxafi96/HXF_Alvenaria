@@ -76,7 +76,7 @@ export function trechosDeCanaleta(l: Linha, k: number): [number, number][] {
  * vergas/contras: itens de calcStructure (alv.vergas, alv.contra) desta parede e pavimento.
  */
 export function barrasHorizontais(l: Linha, el: string, opc: {inicio: number; esperaPhi?: number; barraCinta?: string; cob?: number; apoio: number; rep?: number; vergas: VergaAlvenaria[]; contras: ContravergaAlvenaria[]}): {linhas: LinhaFerro[]; barras: BarraHorizontal[]; notas: string[]} {
-  const rep = opc.rep ?? 1, cob = opc.cob ?? 4, bc = lerBarra(opc.barraCinta ?? BARRA_CINTA_PADRAO) ?? {n: 1, phi: 10};
+  const rep = opc.rep ?? 1, cob = opc.cob ?? 5, bc = lerBarra(opc.barraCinta ?? BARRA_CINTA_PADRAO) ?? {n: 1, phi: 10};
   const ancora = (phi: number) => Math.ceil((opc.esperaPhi ?? ESPERA_PADRAO_PHI) * phi / 10);
   const brutas: Omit<BarraHorizontal, 'pos'>[] = [], notas: string[] = [];
   const vergaDe = (k: number, a: number, b: number) => l.ops.find(o => o.kVerga != null && k >= o.kVerga && k < o.kVerga + Math.max(1, o.vN ?? 1) && a >= o.pos - opc.apoio - 16 && b <= o.pos + o.w + opc.apoio + 16);
@@ -352,35 +352,59 @@ export function fiadaDeCanaleta(R: Pick<ResultadoPaginacao, 'lines' | 'maxC'>): 
 /** paredes e fundo típicos da canaleta U de concreto (cm): o catálogo do fabricante não traz as medidas internas */
 export const CANALETA_TIPICA = {parede: 2.5, fundo: 3};
 
+/** tipo de peça da canaleta detalhada na seção */
+export type TipoSecaoCanaleta = 'U' | 'J' | 'U-forma';
+
 /**
- * Seção típica da canaleta, ao lado da modulação das paredes (como no projeto de referência), a 1:5:
- * - canaleta U com t × h_bloco e paredes e fundo típicos (CANALETA_TIPICA, a conferir com o fabricante);
- * - graute de preenchimento, com o f_gk do nível quando informado;
- * - barra da cinta (config.barraCinta, padrão 1Ø10) com o centro a `cob` da face inferior, a mesma hipótese do
- *   dimensionamento das vergas armadas (d = h − cob, motor/alvenaria.ts, designBeam);
- * - cotas da largura, da altura e do cobrimento até o centro da barra.
- * Vergas e contravergas têm a barra própria, indicada na modulação de cada parede.
+ * Seção da canaleta ao lado da modulação das paredes (como no projeto de referência), a 1:5, com o bloco realmente
+ * usado (pedido do dono, 11/11/2026):
+ * - 'U': canaleta U (vergas, contravergas, cintas e respaldo sem laje de um lado só), cheia de graute;
+ * - 'J': respaldo com laje de um lado só (paginação: peça `lb`). A aba do lado oposto à laje sobe a espessura da
+ *   laje e serve de fôrma; a lateral do lado da laje fica no topo da fiada. A laje se apoia na parede e é
+ *   concretada junto com a cinta (mesma geometria da vista 3D);
+ * - 'U-forma': mesma situação do J numa família sem bloco J no catálogo (peça `semJ`): canaleta U com fôrma lateral.
+ * Paredes e fundo com as medidas típicas (CANALETA_TIPICA, a conferir com o fabricante). Barra da cinta
+ * (config.barraCinta) com o centro a `cob` da face inferior, a mesma hipótese do dimensionamento das vergas armadas
+ * (d = h − cob, motor/alvenaria.ts, designBeam). Vergas e contravergas têm a barra própria, indicada na modulação.
  */
-export function desenhoSecaoCanaleta(o: {t: number; bh: number; cob: number; barra: {n: number; phi: number}; fgk?: number}, titulo: string): Desenho {
-  const {t, bh, cob, barra} = o, e = CANALETA_TIPICA.parede, f = CANALETA_TIPICA.fundo, r = barra.phi / 20, h = 1.3;
+export function desenhoSecaoCanaleta(o: {t: number; bh: number; cob: number; barra: {n: number; phi: number}; fgk?: number; tipo?: TipoSecaoCanaleta; laje?: {nome: string; esp: number}}, titulo: string): Desenho {
+  const {t, bh, cob, barra} = o, tipo = o.tipo ?? 'U', e = CANALETA_TIPICA.parede, f = CANALETA_TIPICA.fundo, r = barra.phi / 20, h = 1.3;
+  const esp = o.laje?.esp ?? 10, comLaje = tipo !== 'U', CONCRETO: Cor = [0.8, 0.82, 0.81], aba = bh + esp;
   const prims: Primitiva[] = [];
-  prims.push({t: 'poli', c: 'canaleta', pts: [0, 0, t, 0, t, bh, t - e, bh, t - e, f, e, f, e, bh, 0, bh], fechada: true, fundo: CORES.canaleta});
-  prims.push(ret('graute', e, f, t - e, bh, [0.86, 0.88, 0.86]));
+  // peça: no J a aba da esquerda (lado oposto à laje) sobe até o topo da laje
+  if (tipo === 'J') prims.push({t: 'poli', c: 'canaleta', pts: [0, 0, t, 0, t, bh, t - e, bh, t - e, f, e, f, e, aba, 0, aba], fechada: true, fundo: CORES.j});
+  else prims.push({t: 'poli', c: 'canaleta', pts: [0, 0, t, 0, t, bh, t - e, bh, t - e, f, e, f, e, bh, 0, bh], fechada: true, fundo: CORES.canaleta});
+  if (!comLaje) prims.push(ret('graute', e, f, t - e, bh, [0.86, 0.88, 0.86]));
+  else {
+    // concreto da laje e da cinta, concretados juntos: miolo da canaleta + laje apoiada na parede (25 cm desenhados)
+    const x0 = tipo === 'J' ? e : 0, xL = t + 25;
+    prims.push({t: 'poli', c: 'concreto', pts: [e, f, t - e, f, t - e, bh, xL, bh, xL, aba, x0, aba, x0, bh, e, bh], fechada: true, fundo: CONCRETO});
+    prims.push({t: 'linha', c: 'concreto', x1: xL, y1: bh, x2: xL, y2: aba, tracejado: true});
+    if (tipo === 'U-forma') prims.push(ret('referencia', -2, bh - 4, 0, aba, [0.93, 0.86, 0.72]), T(-2.6, aba - 1, h * 0.85, 'fôrma lateral', 'dir'));
+  }
   // barras espaçadas igualmente na largura interna, centro a `cob` da face inferior
   const xs = Array.from({length: barra.n}, (_, i) => e + (t - 2 * e) * (i + 1) / (barra.n + 1));
   for (const x of xs) prims.push({t: 'circulo', c: 'armadura', x, y: cob, r, fundo: CORES.grf});
   // cotas: largura (embaixo), altura (à esquerda), cobrimento até o centro da barra (à direita)
   prims.push({t: 'linha', c: 'cota', x1: 0, y1: -3, x2: t, y2: -3}, T(t / 2, -5.2, h, fmt(t), 'centro', false, undefined, 'cota'));
-  prims.push({t: 'linha', c: 'cota', x1: -3, y1: 0, x2: -3, y2: bh}, T(-3.8, bh / 2 - 0.5, h, fmt(bh), 'dir', false, undefined, 'cota'));
+  const xc = tipo === 'U-forma' ? -9 : -3;
+  prims.push({t: 'linha', c: 'cota', x1: xc, y1: 0, x2: xc, y2: bh}, T(xc - 0.8, bh / 2 - 0.5, h, fmt(bh), 'dir', false, undefined, 'cota'));
+  if (comLaje) prims.push({t: 'linha', c: 'cota', x1: xc, y1: bh, x2: xc, y2: aba}, T(xc - 0.8, bh + esp / 2 - 0.5, h, fmt(esp), 'dir', false, undefined, 'cota'));
   prims.push({t: 'linha', c: 'cota', x1: t + 2, y1: 0, x2: t + 2, y2: cob}, T(t + 2.8, cob / 2 - 0.5, h, `${fmt(cob)} (cob)`, 'esq', false, undefined, 'cota'));
   // chamadas
-  const xT = t + 10;
+  const xT = t + (comLaje ? 30 : 10);
   prims.push({t: 'linha', c: 'texto', x1: xs[xs.length - 1]! + r, y1: cob, x2: xT - 1, y2: cob + 3});
   prims.push(T(xT, cob + 2.5, h, `${barra.n} Ø${fmt(barra.phi, 1)} (cinta)`, 'esq', true, undefined, 'armadura'));
-  prims.push({t: 'linha', c: 'texto', x1: t / 2, y1: bh - 3, x2: xT - 1, y2: bh - 1});
-  prims.push(T(xT, bh - 1.5, h, `Graute${o.fgk ? ` f_gk ≥ ${fmt(o.fgk)} MPa` : ''}`, 'esq'));
-  prims.push(T(xT, bh / 2, h, `Canaleta ${fmt(t)}×${fmt(bh)}`, 'esq'));
+  const peca = tipo === 'J' ? `Bloco J: aba até o topo da laje (h = ${fmt(aba)} cm)` : tipo === 'U-forma' ? `Canaleta U ${fmt(t)}×${fmt(bh)} com fôrma lateral` : `Canaleta U ${fmt(t)}×${fmt(bh)}`;
+  if (comLaje) {
+    prims.push({t: 'linha', c: 'texto', x1: t + 12, y1: bh + esp / 2, x2: xT - 1, y2: aba + 2});
+    prims.push(T(xT, aba + 1.5, h, `${o.laje?.nome ?? 'Laje'} h = ${fmt(esp)}: concretada junto com a cinta`, 'esq'));
+  } else {
+    prims.push({t: 'linha', c: 'texto', x1: t / 2, y1: bh - 3, x2: xT - 1, y2: bh - 1});
+    prims.push(T(xT, bh - 1.5, h, `Graute${o.fgk ? ` f_gk ≥ ${fmt(o.fgk)} MPa` : ''}`, 'esq'));
+  }
+  prims.push(T(xT, bh / 2, h, peca, 'esq'));
   prims.push(T(0, -9, h * 0.85, `Paredes de ${fmt(e)} cm e fundo de ${fmt(f)} cm típicos: conferir com o fabricante.`, 'esq'));
-  prims.push(T(0, -11.2, h * 0.85, 'Vergas e contravergas: barras indicadas na modulação de cada parede.', 'esq'));
+  prims.push(T(0, -11.2, h * 0.85, tipo === 'U' ? 'Vergas e contravergas: barras indicadas na modulação de cada parede.' : 'Respaldo com laje de um lado só.', 'esq'));
   return {titulo, prims, limites: limitesDe(prims)};
 }

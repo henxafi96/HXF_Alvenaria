@@ -41,15 +41,15 @@ describe('pranchas', () => {
     expect(escalaQueCabe({x0: 0, y0: 0, x1: 3000, y1: 450}, 50, 'A3', true)).toEqual({escala: 100, cabe: true});
     expect(escalaQueCabe({x0: 0, y0: 0, x1: 3000, y1: 450}, 50, 'A3', false)).toEqual({escala: 50, cabe: false});
   });
-  it('leiaute NBR em A3: uma folha por grupo (fiadas, modulação das 4 paredes a 1:25 e seção da canaleta a 1:5, formas, quadro de ferros e quantitativo), numeradas 01/N … N/N', () => {
+  it('leiaute NBR em A3: uma folha por grupo (fiadas, modulação das 4 paredes a 1:25 e seções da canaleta a 1:5, formas, quadro de ferros e quantitativo), numeradas 01/N … N/N', () => {
     // sem o resultado do concreto não há armação; a laje lançada dá a planta de formas e as barras verticais das paredes, o quadro de ferros
     const {S, pag} = casa(), P = gerarPranchas({S, pag}, {...modeloPadrao(), formato: 'A3', leiaute: 'nbr'}, D);
     const t = P.map(p => p.titulo), mod = P.filter(p => p.titulo.startsWith('Modulação das paredes'));
     expect(t.slice(0, 2)).toEqual(['Planta da 1ª fiada (marcação)', 'Plantas das fiadas']);
     expect(t.slice(-3)).toEqual(['Planta de formas', 'Quadro de ferros', 'Quantitativo de materiais']);
     expect(mod.length).toBe(P.length - 5);
-    // 4 paredes + a seção típica da canaleta (1:5)
-    expect(mod.reduce((a, p) => a + p.vistas.length, 0)).toBe(5);
+    // 4 paredes + as seções da canaleta (1:5): bloco J no respaldo (laje de um lado só) e canaleta U
+    expect(mod.reduce((a, p) => a + p.vistas.length, 0)).toBe(6);
     // a 1:25 a modulação com a armadura horizontal pode não caber na altura útil da A3: o ajuste automático sobe para 1:50
     expect(mod.every(p => p.escalas.every(e => e === 25 || e === 50 || e === 5))).toBe(true);
     const folha = (i: number) => P[i]!.papel.find(p => p.t === 'texto' && /^\d\d\/\d\d$/.test(p.s));

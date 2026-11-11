@@ -3,7 +3,7 @@ import {describe, expect, it} from 'vitest';
 import {
   lerBarra, barrasDaParede, materiaisDaParede, desenhoModulacao, eixosDaPlanta, leituraDaPlanta, fiadaDeCanaleta, desenhoFiada, lajeNoTopo,
   novaParede, novaLaje, novaAbertura, pavimentoVazio, ESPERA_PADRAO_PHI, premissa, padraoDe, type Primitiva,
-  trechosDeCanaleta, acoDasParedes, BARRA_CINTA_PADRAO, desenhoSecaoCanaleta, desenhosDoProjeto, modeloPadrao
+  trechosDeCanaleta, acoDasParedes, BARRA_CINTA_PADRAO, desenhoSecaoCanaleta, desenhosDoProjeto, modeloPadrao, secoesDeCanaleta, atualizarCriterios, SCHEMA_VERSION
 } from '../src';
 import {defaultConfig, migrate, paginate, floorView, calcStructure} from '../src/motor';
 
@@ -100,10 +100,11 @@ describe('armadura horizontal e quinas sem barra repetida', () => {
     expect(trechosDeCanaleta(l, top)).toEqual([[-7, 457]]);
     expect(a.linhas.find(r => r.obs.startsWith('horizontal na cinta'))).toMatchObject({phi: 10, n: 1, comp: 574});
   });
-  it('respaldo da parede com encontro no meio: dois trechos iguais (280 + 55) na mesma posição, 2 barras', () => {
+  it('respaldo da parede com encontro no meio: dois trechos iguais (279 + 55) na mesma posição, 2 barras', () => {
+    // ponta livre com cobrimento cob = 5 cm (padrão desde 11/11/2026; antes 4 cm e 280 + 55 = 335)
     const {R, A} = montar(), l = R.lines.find(x => x.label === 'PAR001')!, cintas = A.get('F1|' + l.key)!.linhas.filter(r => r.obs.startsWith('horizontal na cinta'));
     expect(cintas).toHaveLength(1);
-    expect(cintas[0]).toMatchObject({n: 2, comp: 335});
+    expect(cintas[0]).toMatchObject({n: 2, comp: 334});
   });
   it('verga e contraverga de alvenaria armada com a barra dimensionada e o comprimento do motor (vão + 2 × 30)', () => {
     const {S, R, alv, A} = montar(), l = R.lines.find(x => x.label === 'PAR001')!, o = l.ops[0]!, rows = A.get('F1|' + l.key)!.linhas;
@@ -142,30 +143,65 @@ describe('armadura horizontal e quinas sem barra repetida', () => {
   });
 });
 
-describe('seção típica da canaleta (ao lado da modulação)', () => {
-  it('canaleta 14×19 com paredes de 2,5 e fundo de 3: 1Ø10 no centro (x = 14/2 = 7), a cob = 4 da face inferior, r = 1,0/2 = 0,5 cm', () => {
-    const d = desenhoSecaoCanaleta({t: 14, bh: 19, cob: 4, barra: {n: 1, phi: 10}, fgk: 15}, 'Seção típica da canaleta');
-    const barras = d.prims.filter((p): p is Extract<Primitiva, {t: 'circulo'}> => p.t === 'circulo');
-    expect(barras.map(b => [b.x, b.y, b.r])).toEqual([[7, 4, 0.5]]);
-    const u = d.prims.find(p => p.t === 'poli' && p.c === 'canaleta') as Extract<Primitiva, {t: 'poli'}>;
-    expect(u.pts).toEqual([0, 0, 14, 0, 14, 19, 11.5, 19, 11.5, 3, 2.5, 3, 2.5, 19, 0, 19]);
-    const t = textos(d.prims).map(x => x.s);
-    expect(t).toEqual(expect.arrayContaining(['1 Ø10 (cinta)', 'Graute f_gk ≥ 15 MPa', 'Canaleta 14×19', '14', '19', '4 (cob)']));
+describe('seções da canaleta ao lado da modulação (peça usada: U, J ou U com fôrma)', () => {
+  const circulos = (ps: Primitiva[]) => ps.filter((p): p is Extract<Primitiva, {t: 'circulo'}> => p.t === 'circulo');
+  const poli = (ps: Primitiva[], c: string) => ps.find(p => p.t === 'poli' && p.c === c) as Extract<Primitiva, {t: 'poli'}>;
+  it('U 14×19 com paredes de 2,5 e fundo de 3: 1Ø10 no centro (x = 14/2 = 7), a cob = 5 da face inferior, r = 1,0/2 = 0,5 cm', () => {
+    const d = desenhoSecaoCanaleta({t: 14, bh: 19, cob: 5, barra: {n: 1, phi: 10}, fgk: 15}, 'Seção da canaleta U');
+    expect(circulos(d.prims).map(b => [b.x, b.y, b.r])).toEqual([[7, 5, 0.5]]);
+    expect(poli(d.prims, 'canaleta').pts).toEqual([0, 0, 14, 0, 14, 19, 11.5, 19, 11.5, 3, 2.5, 3, 2.5, 19, 0, 19]);
+    expect(textos(d.prims).map(x => x.s)).toEqual(expect.arrayContaining(['1 Ø10 (cinta)', 'Graute f_gk ≥ 15 MPa', 'Canaleta U 14×19', '14', '19', '5 (cob)']));
   });
   it('2Ø8: barras em terços da largura interna (2,5 + 9/3 = 5,5 e 2,5 + 2·9/3 = 8,5), r = 0,4 cm; sem f_gk, só "Graute"', () => {
-    const d = desenhoSecaoCanaleta({t: 14, bh: 19, cob: 4, barra: {n: 2, phi: 8}}, 'x');
-    expect(d.prims.filter(p => p.t === 'circulo').map(b => [(b as {x: number}).x, (b as {r: number}).r])).toEqual([[5.5, 0.4], [8.5, 0.4]]);
+    const d = desenhoSecaoCanaleta({t: 14, bh: 19, cob: 5, barra: {n: 2, phi: 8}}, 'x');
+    expect(circulos(d.prims).map(b => [b.x, b.r])).toEqual([[5.5, 0.4], [8.5, 0.4]]);
     expect(textos(d.prims).map(x => x.s)).toContain('Graute');
   });
-  it('nas pranchas: última vista do grupo da modulação, a 1:5, com o f_gk do nível; não sai no tijolo ecológico', () => {
-    const {S, R} = casa(), alv = calcStructure(S, {F1: R});
-    const g = desenhosDoProjeto({S, pag: {F1: R}, alv}, modeloPadrao()).find(x => x.grupo.startsWith('Modulação das paredes'))!;
-    expect(g.desenhos.at(-1)!.titulo).toBe('Seção típica da canaleta');
-    expect(g.escalas).toEqual([...R.lines.map(() => modeloPadrao().escalaElevacao), 5]);
+  it('J com laje de 10 cm: aba do lado oposto à laje até 19 + 10 = 29; laje concretada com a cinta; cota da laje', () => {
+    const d = desenhoSecaoCanaleta({t: 14, bh: 19, cob: 5, barra: {n: 1, phi: 10}, tipo: 'J', laje: {nome: 'L1', esp: 10}}, 'Seção do respaldo com bloco J');
+    expect(poli(d.prims, 'canaleta').pts).toEqual([0, 0, 14, 0, 14, 19, 11.5, 19, 11.5, 3, 2.5, 3, 2.5, 29, 0, 29]);
+    const c = poli(d.prims, 'concreto').pts, ys = c.filter((_, i) => i % 2 === 1);
+    expect([Math.min(...ys), Math.max(...ys)]).toEqual([3, 29]); // do fundo da canaleta ao topo da laje
+    expect(d.prims.some(p => p.t === 'poli' && p.c === 'graute')).toBe(false);
+    expect(textos(d.prims).map(x => x.s)).toEqual(expect.arrayContaining(['Bloco J: aba até o topo da laje (h = 29 cm)', 'L1 h = 10: concretada junto com a cinta', '10', '5 (cob)']));
+  });
+  it('U com fôrma lateral (família sem J): canaleta U comum, fôrma do lado oposto à laje até o topo da laje', () => {
+    const d = desenhoSecaoCanaleta({t: 14, bh: 19, cob: 5, barra: {n: 1, phi: 10}, tipo: 'U-forma', laje: {nome: 'L1', esp: 12}}, 'x');
+    expect(poli(d.prims, 'canaleta').pts).toEqual([0, 0, 14, 0, 14, 19, 11.5, 19, 11.5, 3, 2.5, 3, 2.5, 19, 0, 19]);
+    const f = d.prims.find(p => p.t === 'poli' && p.c === 'referencia') as Extract<Primitiva, {t: 'poli'}>;
+    expect(Math.max(...f.pts.filter((_, i) => i % 2 === 1))).toBe(31);
+    expect(textos(d.prims).map(x => x.s)).toEqual(expect.arrayContaining(['fôrma lateral', 'Canaleta U 14×19 com fôrma lateral', 'L1 h = 12: concretada junto com a cinta']));
+  });
+  it('peças do pavimento: a casa com laje sobre a parede tem J no respaldo (laje do respaldo) e U nas vergas', () => {
+    const {R} = casa(), s = secoesDeCanaleta(R);
+    expect(s.U).toBe(true); expect(s.forma).toBeNull();
+    expect(s.J).toEqual({nome: R.slabs[0]!.name, esp: R.slabs[0]!.esp});
+  });
+  it('nas pranchas: seções J e U no fim do grupo da modulação, a 1:5, com o f_gk do nível; nada no tijolo ecológico', () => {
+    const {S, R} = casa(), alv = calcStructure(S, {F1: R}), M = modeloPadrao();
+    const g = desenhosDoProjeto({S, pag: {F1: R}, alv}, M).find(x => x.grupo.startsWith('Modulação das paredes'))!;
+    expect(g.desenhos.slice(R.lines.length).map(d => d.titulo)).toEqual(['Seção do respaldo com bloco J', 'Seção da canaleta U']);
+    expect(g.escalas).toEqual([...R.lines.map(() => M.escalaElevacao), 5, 5]);
     const fgk = alv.levels[0]!.spec!.fgk;
     expect(textos(g.desenhos.at(-1)!.prims).map(x => x.s)).toContain(`Graute f_gk ≥ ${String(fgk).replace('.', ',')} MPa`);
+    // cobrimento: o do projeto (S.calc.cob), aqui o padrão novo de 5 cm
+    expect(S.calc.cob).toBe(5); expect(circulos(g.desenhos.at(-1)!.prims)[0]!.y).toBe(5);
     const eco = {...S, config: {...S.config, system: 'ecologico'}};
-    const ge = desenhosDoProjeto({S: eco, pag: {F1: R}, alv}, modeloPadrao()).find(x => x.grupo.startsWith('Modulação das paredes'))!;
-    expect(ge.desenhos.some(d => d.titulo.startsWith('Seção típica da canaleta'))).toBe(false);
+    const ge = desenhosDoProjeto({S: eco, pag: {F1: R}, alv}, M).find(x => x.grupo.startsWith('Modulação das paredes'))!;
+    expect(ge.desenhos.some(d => d.titulo.startsWith('Seção'))).toBe(false);
+  });
+});
+
+describe('critério do revisor em arquivos antigos: calc.cob 4 → 5 (atualizarCriterios)', () => {
+  it('esquema anterior com 4 (padrão antigo gravado): vira 5, avisa e grava o esquema novo', () => {
+    const S = {calc: {cob: 4}, meta: {descricao: 'x'}}, m = atualizarCriterios(S);
+    expect(S.calc.cob).toBe(5); expect(m).toHaveLength(1); expect(S.meta).toEqual({descricao: 'x', schema: SCHEMA_VERSION});
+  });
+  it('valor escolhido pelo usuário (≠ 4) fica; arquivo já no esquema novo não muda, nem com 4', () => {
+    const a = {calc: {cob: 4.5}}; atualizarCriterios(a); expect(a.calc.cob).toBe(4.5);
+    const b = {calc: {cob: 4}, meta: {schema: SCHEMA_VERSION}}; expect(atualizarCriterios(b)).toEqual([]); expect(b.calc.cob).toBe(4);
+  });
+  it('padrão do motor para projetos novos: 5 cm', () => {
+    expect(migrate({config: defaultConfig('29'), floors: []}).calc.cob).toBe(5);
   });
 });

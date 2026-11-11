@@ -127,7 +127,7 @@ export type ParamAlvenaria = ParamCalc;
 export function defaultCalc(sys?: string): ParamCalc {
   return {gRev: 1.0, qUso: 1.5, pPar: sys === 'ecologico' ? 2.1 : 2.4,
     grupos: true, vento: true, V0: 35, S1: 1.0, S3: 1.0, cat: 'IV', classe: 'A', Ca: 1.3, cp: 1.0,
-    arco: false, contraMode: 'minima', armPref: 'barras', cob: 4, arg: 'auto', argLateral: false, aliq: 0.5, grautComp: true, matLv: {}, gConc: 25, gGraute: 22,
+    arco: false, contraMode: 'minima', armPref: 'barras', cob: 5, arg: 'auto', argLateral: false, aliq: 0.5, grautComp: true, matLv: {}, gConc: 25, gGraute: 22,
     fpkEco: 1.5, fbkMin: 4, qEscada: 2.5, vergaMax: sys === 'ecologico' ? 3 : 2, desaprumo: true};
 }
 
