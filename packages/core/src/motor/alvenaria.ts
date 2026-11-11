@@ -5,15 +5,15 @@
  *
  * Convertido de motor/alvenaria.js (protótipo 0.11.0) para TypeScript estrito, com as mesmas contas na mesma ordem
  * (resultado idêntico, conferido em teste). Unidades do motor: geometria em cm, esforços em m e kN, tensões em MPa.
- * As estruturas da paginação (paredes, aberturas, encontros) ficam como `any` até paginacao.js migrar.
+ * As paredes vêm tipadas da paginação (Linha); o arquivo de projeto e alguns resultados intermediários seguem como `any`.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {fmt} from '../unidades';
 import {FBK_COMERCIAIS, TABELA_3_2, especificacao, faixaArgamassa} from '../alvenaria/materiais';
-import {floorHeight, inRect, lineAt, onLine, stairInfo} from './paginacao';
+import {floorHeight, inRect, lineAt, onLine, stairInfo, type Linha} from './paginacao';
 
 /** Linha (parede) produzida pela paginação. */
-type LinhaPag = any;
+type LinhaPag = Linha;
 /** Pavimento do arquivo de projeto. */
 type Pav = any;
 
@@ -141,7 +141,7 @@ export interface ApoioLaje {
   /** extremidades da viga: paredes de apoio */ ends?: {l: LinhaPag; d: number; share: number}[][];
 }
 /** um apoio só sustenta a laje se estiver na altura dela: parede que chega ao nível da laje; viga com topo nesse nível */
-export const supOK = (s: Pick<ApoioLaje, 'type' | 'b' | 'l'>, sl: {level: number}): boolean => s.type === 'beam' ? Math.abs(s.b.top - sl.level) <= 1.5 : s.l.top >= sl.level - 1.5;
+export const supOK = (s: Pick<ApoioLaje, 'type' | 'b' | 'l'>, sl: {level: number}): boolean => s.type === 'beam' ? Math.abs(s.b.top - sl.level) <= 1.5 : s.l!.top >= sl.level - 1.5;
 
 export const fmt3 = (n: number): string => String(Math.round(n * 1000) / 1000).replace('.', ',');
 
@@ -273,8 +273,8 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
         const [ex1, ey1, ex2, ey2] = eg as [number, number, number, number], eo = ex1 === ex2 ? 'V' : 'H', c = eo === 'V' ? ex1 : ey1, e0 = eo === 'V' ? Math.min(ey1, ey2) : Math.min(ex1, ex2), e1 = eo === 'V' ? Math.max(ey1, ey2) : Math.max(ex1, ex2);
         const Gk = G * width * Lh / 2, Qk = Q * width * Lh / 2, ed: EscadaCargas['edges'][number] = {nm, lev, Gk, Qk, apoio: null};
         const sl0 = lev - st.esp; // face inferior da laje da escada na borda
-        const hits = sup.filter(s => s.o === eo && Math.abs((eo === 'V' ? s.x1 : s.y1) - c) <= (s.type === 'beam' ? s.b.bm.b : s.l.t) / 2 + 10)
-          .filter(s => s.type === 'beam' ? Math.abs(s.b.top - sl0) <= 30 : s.l.top >= sl0 - 2 && lev > 1)
+        const hits = sup.filter(s => s.o === eo && Math.abs((eo === 'V' ? s.x1 : s.y1) - c) <= (s.type === 'beam' ? s.b.bm.b : s.l!.t) / 2 + 10)
+          .filter(s => s.type === 'beam' ? Math.abs(s.b.top - sl0) <= 30 : s.l!.top >= sl0 - 2 && lev > 1)
           .map(s => { const a0 = Math.max(e0, eo === 'V' ? s.y1 : s.x1), a1 = Math.min(e1, eo === 'V' ? s.y2 : s.x2); return {s, a0, a1}; }).filter(h => h.a1 - h.a0 > 1);
         const tot = hits.reduce((a, h) => a + h.a1 - h.a0, 0);
         if (tot > 0.5 * (e1 - e0)) {
@@ -285,7 +285,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
               h.s.slab.G[bi]! += Gk * share / n; h.s.slab.Q[bi]! += Qk * share / n;
             }
           }
-          ed.apoio = hits.map(h => h.s.type === 'beam' ? 'viga ' + h.s.b.bm.name : h.s.l.label).join(', ');
+          ed.apoio = hits.map(h => h.s.type === 'beam' ? 'viga ' + h.s.b.bm.name : h.s.l!.label).join(', ');
         } else {
           const mx = (ex1 + ex2) / 2, my = (ey1 + ey2) / 2;
           const pat = (res.slabs as LajeMotor[]).find(sl => Math.abs(sl.level + sl.esp - lev) <= 3 && mx >= sl.x1 - 2 && mx <= sl.x2 + 2 && my >= sl.y1 - 2 && my <= sl.y2 + 2);
@@ -301,7 +301,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
     const cellsOut: [number, number, number][] = [];
     for (const sl of res.slabs as LajeMotor[]) {
       const ld0 = slabLoads(sl, P), ex = slabExtra.get(sl.id), ld = ex ? {...ld0, G: ld0.G + ex.G, Q: ld0.Q + ex.Q, escada: ex} : ld0;
-      const cand = sup.filter(s => supOK(s, sl)).filter(s => s.type === 'beam' ? (s.x2 >= sl.x1 - 1 && s.x1 <= sl.x2 + 1 && s.y2 >= sl.y1 - 1 && s.y1 <= sl.y2 + 1) : s.l.sup.some((x: any) => x.s.id === sl.id));
+      const cand = sup.filter(s => supOK(s, sl)).filter(s => s.type === 'beam' ? (s.x2 >= sl.x1 - 1 && s.x1 <= sl.x2 + 1 && s.y2 >= sl.y1 - 1 && s.y1 <= sl.y2 + 1) : s.l!.sup.some((x: any) => x.s.id === sl.id));
       if (!cand.length) { W(`${f.name}: laje ${sl.name} sem apoio em parede estrutural ou viga.`); continue; }
       for (let x = sl.x1 + CELL / 2; x < sl.x2; x += CELL) for (let y = sl.y1 + CELL / 2; y < sl.y2; y += CELL) {
         let best: ApoioLaje | null = null, bd = Infinity, ba = 0;
@@ -354,8 +354,8 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
     }
     // grupos de paredes (por encontros amarrados)
     const parent = new Map<PainelCalc, PainelCalc>(), find = (x: PainelCalc) => { while (parent.get(x) !== x) x = parent.get(x)!; return x; };
-    const allP: PainelCalc[] = lines.flatMap(l => l.cpanels); allP.forEach(p => parent.set(p, p));
-    const at = (l: LinhaPag, d: number): PainelCalc | undefined => l.cpanels.find((p: PainelCalc) => d >= p.a - 1 && d <= p.b + 1);
+    const allP: PainelCalc[] = lines.flatMap(l => l.cpanels!); allP.forEach(p => parent.set(p, p));
+    const at = (l: LinhaPag, d: number): PainelCalc | undefined => l.cpanels!.find((p: PainelCalc) => d >= p.a - 1 && d <= p.b + 1);
     if (P.grupos) for (const l of lines) {
       const join = (d: number, others: LinhaPag[]) => others.filter(o => o.kind !== 'vedacao').forEach(o => {
         const [x, y] = lineAt(l, d, 0), d2 = onLine(o, x, y); const a = at(l, d), b = d2 !== null && o.cpanels ? at(o, d2) : null;
@@ -454,7 +454,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
       const t = tot.get(p.l)!;
       let NG = binsIn(p.l, p.a, p.b, t.G), NQ = binsIn(p.l, p.a, p.b, t.Q);
       for (const o of p.l.ops) {
-        const adj = p.l.cpanels.filter((q: PainelCalc) => Math.abs(q.b - o.pos) < 1 || Math.abs(q.a - (o.pos + o.w)) < 1);
+        const adj = p.l.cpanels!.filter((q: PainelCalc) => Math.abs(q.b - o.pos) < 1 || Math.abs(q.a - (o.pos + o.w)) < 1);
         if (!adj.includes(p)) continue;
         NG += binsIn(p.l, o.pos, o.pos + o.w, t.G) / adj.length; NQ += binsIn(p.l, o.pos, o.pos + o.w, t.Q) / adj.length;
       }
@@ -629,8 +629,8 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
         const sumIn = (arr: Float64Array) => { let v = 0; arr.forEach((x, i) => { const c = (i + 0.5) * BIN - l.t / 2; if (c >= o.pos && c < o.pos + o.w) v += x; }); return v / wcl; };
         const gSl = sumIn(own.G), qSl = sumIn(own.Q), gUp = sumIn(t.Cg), qUp = sumIn(t.Cq); // laje + vigas do pavimento; cargas de cima
         if (o.vBeam) { // viga de respaldo/intermediária de concreto faz a verga
-          const hv = o.vBeamH, lef = (o.w + 2 * Math.min(hv / 2, C.apoio / 2)) / 100;
-          const wallAbove = Math.max(0, above - o.vBeamGap - hv) / 100;
+          const hv = o.vBeamH!, lef = (o.w + 2 * Math.min(hv / 2, C.apoio / 2)) / 100;
+          const wallAbove = Math.max(0, above - o.vBeamGap! - hv) / 100;
           let qWall = P.pPar * wallAbove, qSlab = gSl + qSl + gUp + qUp, arch = false;
           if (P.arco && wallAbove >= 0.866 * lef) { qWall = P.pPar * 0.433 * lef * (8 / 6); qSlab = 0; arch = true; }
           const qSelf = P.gConc * (l.t / 100) * (hv / 100), qd = g * (qSelf + qWall + qSlab);
@@ -684,7 +684,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
             rec = {mode: 'minima', Md: 0, r: {ok: true, As: AsMin, AsMin, sol: txt}};
           }
           const key = L.f.id + o.id, cprev = cmap.get(key);
-          if (!cprev || rec.Md > cprev.rec.Md) cmap.set(key, {o, l, floor: L.f, name: `${o.type === 'porta' ? 'P' : 'J'} ${fmt(o.w)}×${fmt(o.h)} · ${l.label} x=${fmt(o.pos)}`, comp: (o.w + 2 * C.apoio) / 100, rec, ok: rec.r.ok});
+          if (!cprev || rec.Md > cprev.rec.Md) cmap.set(key, {o, l, floor: L.f, name: `J ${fmt(o.w)}×${fmt(o.h)} · ${l.label} x=${fmt(o.pos)}`, comp: (o.w + 2 * C.apoio) / 100, rec, ok: rec.r.ok});
         }
       }
     }

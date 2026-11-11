@@ -12,7 +12,7 @@
   },
   "scripts": {
     "build:prototipo": "node prototipo/scripts/build.mjs",
-    "typecheck": "tsc -p packages/core --noEmit && tsc -p packages/core/tsconfig.test.json && node scripts/verifica-motor.mjs",
+    "typecheck": "tsc -p packages/core --noEmit && tsc -p packages/core/tsconfig.test.json",
     "test": "vitest run",
     "test:watch": "vitest",
     "check": "npm run typecheck && npm test && npm run build:prototipo && npm run fumaca",

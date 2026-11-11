@@ -8,7 +8,7 @@ import {build} from 'esbuild';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..'), r = n => readFileSync(join(root, 'src', n), 'utf8');
 const UI = ['ui_calc.js', 'ui_conc.js', 'ui_fund.js', 'ui.js'];
 const motor = await build({
-  stdin: {contents: "import * as M from './index.js'; Object.assign(globalThis, M);", resolveDir: join(root, '..', 'packages', 'core', 'src', 'motor'), loader: 'js'},
+  stdin: {contents: "import * as M from './index'; Object.assign(globalThis, M);", resolveDir: join(root, '..', 'packages', 'core', 'src', 'motor'), loader: 'js'},
   bundle: true, format: 'iife', target: 'es2020', write: false, legalComments: 'none'
 });
 const motorJs = motor.outputFiles[0].text;

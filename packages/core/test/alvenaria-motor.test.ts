@@ -20,8 +20,8 @@ describe('motor/alvenaria: lajes', () => {
     expect(slabDir({id: 'L', name: 'L', esp: 10, level: 0, x1: 0, y1: 0, x2: 300, y2: 500})).toBe('bi');
   });
   it('apoio só na altura da laje', () => {
-    expect(supOK({type: 'line', l: {top: 280}}, {level: 280})).toBe(true);
-    expect(supOK({type: 'line', l: {top: 140}}, {level: 280})).toBe(false);
+    expect(supOK({type: 'line', l: {top: 280} as any}, {level: 280})).toBe(true);
+    expect(supOK({type: 'line', l: {top: 140} as any}, {level: 280})).toBe(false);
     expect(supOK({type: 'beam', b: {top: 281}}, {level: 280})).toBe(true);
   });
 });

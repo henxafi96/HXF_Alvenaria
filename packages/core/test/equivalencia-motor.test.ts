@@ -2,8 +2,7 @@
 import {describe, it, expect} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {legado} from './legado/carregar';
-// @ts-ignore — motor em JS
-import * as N from '../src/motor/index.js';
+import * as N from '../src/motor/index';
 const O = legado();
 it('motor/norma.ts ≡ norma.js 0.11.0', () => {
   let n = 0;
@@ -152,5 +151,50 @@ describe('motor/fundacoes.ts ≡ fund.js 0.11.0', () => {
     const N_ = [3, 5, 8, 12, 15, 20, 25, 30];
     for (const solo of ['argila', 'silte_arg', 'areia']) for (const t of ['escavada', 'helice', 'premoldada']) for (const L of [3, 5, 7, 9]) expect((N as any).decourt(N_, solo, t, 30, L)).toEqual(O.decourt(N_, solo, t, 30, L));
     for (const LB of [0.5, 1, 1.7, 4, 50, 200]) expect((N as any).iwRigid(LB)).toBe(O.iwRigid(LB));
+  });
+});
+
+describe('motor/paginacao.ts ≡ engine.js 0.11.0', () => {
+  const fx = (n: string) => JSON.parse(readFileSync(new URL(`../../../prototipo/test/fixtures/${n}.json`, import.meta.url), 'utf8'));
+  const pag = (E: any, S0: any) => { const S = E.migrate(JSON.parse(JSON.stringify(S0))); return S.floors.map((f: any) => E.paginate(E.floorView(S, f))); };
+  const igual = (S0: any) => {
+    const a = pag(O, S0), b = pag(N, S0);
+    expect(diferenca(plano(b), plano(a))).toBeNull();
+    return a;
+  };
+  // planta genérica: retângulo W×H com paredes internas em T e em cruz, portas e janelas
+  const planta = (fam: string, W: number, H: number, xi: number, yi: number, extra: (S: any) => void = () => {}) => {
+    const w = (id: string, x1: number, y1: number, x2: number, y2: number, kind = 'estrutural') => ({id, name: id.toUpperCase(), x1, y1, x2, y2, kind});
+    const S: any = {config: {family: fam}, floors: [{id: 'F1', name: 'Térreo', repeat: 1,
+      walls: [w('p1', 0, 0, W, 0), w('p2', W, 0, W, H), w('p3', 0, H, W, H), w('p4', 0, 0, 0, H), w('p5', xi, 0, xi, H), w('p6', 0, yi, W, yi), w('p7', xi, yi, W, yi + 0, 'vedacao')].filter(x => x.x1 !== x.x2 || x.y1 !== x.y2),
+      openings: [{id: 'o1', wallId: 'p1', type: 'porta', pos: 60, w: 90, h: 210, sill: 0}, {id: 'o2', wallId: 'p3', type: 'janela', pos: 100, w: 120, h: 100, sill: 100}, {id: 'o3', wallId: 'p2', type: 'janela', pos: 45, w: 60, h: 60, sill: 140, verga: 'concreto'}],
+      slabs: [{id: 's1', name: 'L1', x1: 0, y1: 0, x2: W, y2: H, esp: 10, level: 280}], beams: [], stairs: [], grout: [{id: 'g1', wallId: 'p4', type: 'ponto', pos: 150}], pillars: [], niveis: []}]};
+    extra(S); return S;
+  };
+  for (const f of ['casa-29', 'sobrado-blb39', 'escada-patamar', 'eco-125']) it(`projeto ${f}`, () => { igual(fx(f)); });
+  const famílias = ['29', '39', 'blb29', 'blb39', 'blb19', 'e125', 'e15'];
+  const medidas: [number, number, number, number][] = [[600, 450, 300, 240], [735, 510, 285, 195], [900, 600, 450, 300], [420, 360, 210, 165]];
+  famílias.forEach(fam => medidas.forEach(([W, H, xi, yi]) => it(`planta ${fam} ${W}×${H}`, () => { igual(planta(fam, W, H, xi, yi)); })));
+  const variantes: [string, (S: any) => void][] = [
+    ['amarração invertida, sem respaldo de canaleta', S => { S.config.flip = true; S.config.respaldo = false; }],
+    ['viga de respaldo e intermediária, canaleta lançada', S => { const w = S.floors[0].walls; w[0].vr = 1; w[1].vi = '6'; w[3].cf = '4, 9'; }],
+    ['canaleta a cada 4 fiadas, pilaretes a cada 120 cm', S => { S.config.canalCada = 4; S.config.pilMax = 120; }],
+    ['pilar, viga aérea e escada', S => { const f = S.floors[0]; f.pillars = [{id: 'pl', name: 'P1', x: 0, y: 225, bx: 14, by: 30}]; f.beams = [{id: 'b', name: 'V1', x1: 0, y1: 300, x2: 300, y2: 300, b: 14, h: 40, cargas: []}]; f.stairs = [{id: 'e', name: 'E1', x1: 310, y1: 10, x2: 400, y2: 250, dir: '+y', base: 0, top: 280, esp: 12}]; }],
+    ['faixa de graute a cada 2 furos, respaldo manual 270', S => { const f = S.floors[0]; f.grout.push({id: 'gf', wallId: 'p1', type: 'faixa', pos: 200, len: 160, y0: 0, y1: 120, cada: 2}); f.walls.forEach((w: any) => { w.h = 270; }); }],
+    ['nível intermediário com laje de patamar', S => { const f = S.floors[0]; f.niveis = [{id: 'n1', name: 'N1', z: 140}]; f.slabs.push({id: 's2', name: 'LP', x1: 300, y1: 0, x2: 600, y2: 120, esp: 10, level: 140, nv: 'n1'}); }],
+    ['bloco T desativado', S => { S.config = {family: '29', blocks: [{name: '14×29', L: 29, kind: 'inteiro', active: true}, {name: '14×14', L: 14, kind: 'meio', active: true}, {name: '14×44', L: 44, kind: 'especial', uso: 'T', active: false}]}; }]
+  ];
+  variantes.forEach(([nome, mod]) => it(`variante: ${nome}`, () => { igual(planta('39', 600, 450, 300, 240, mod)); igual(planta('blb29', 735, 510, 285, 195, mod)); }));
+  it('fill isolado: trechos de 1 a 300 cm, com vizinhas, graute, encontros e canaletas', () => {
+    const fam = O.defaultConfig('blb39').blocks;
+    for (let R = 1; R <= 300; R += 7) for (const ends of [['canto', 'ab'], ['enc', 'fim'], ['no', 'canto']]) {
+      const args = [R, fam, 1, [[R / 3, 1], [R / 2, 0.6]], [R / 4], ends, {nodes: [R / 2], t: 14, canal: [[0, R / 2]], canalFull: R > 150, jreq: R % 2 === 1}];
+      expect((N as any).fill(...JSON.parse(JSON.stringify(args)))).toEqual(O.fill(...args));
+    }
+  });
+  it('migrate e configurações padrão', () => {
+    for (const fam of [undefined, '29', '39', 'blb29', 'blb39', 'blb19', 'e125', 'e15', 'xx']) expect((N as any).defaultConfig(fam)).toEqual(O.defaultConfig(fam));
+    const antigo = {config: {family: '39', blocks: [{name: '14×39', L: 39, kind: 'inteiro', active: true}, {name: '14×54', L: 54, kind: 'especial', active: true}]}, walls: [{id: 'w', x1: 0, y1: 0, x2: 100, y2: 0}], slabs: [{tipo: 'premoldada'}]};
+    expect(diferenca(plano((N as any).migrate(JSON.parse(JSON.stringify(antigo)))), plano(O.migrate(JSON.parse(JSON.stringify(antigo)))))).toBeNull();
   });
 });

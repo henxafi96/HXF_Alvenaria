@@ -8,7 +8,7 @@ complementar (NBR 6118) e fundações (NBR 6122). Escopo atual: edificações de
 | pasta | conteúdo |
 |---|---|
 | `packages/core/src` | `@hxf/core`: módulos já migrados para TypeScript estrito, sem dependência de interface. Destino de toda a lógica nova. |
-| `packages/core/src/motor` | motor herdado do protótipo, em módulos ES (JS): paginação, alvenaria, concreto, norma, fundações. É o código-fonte do cálculo; migra para TypeScript módulo a módulo. |
+| `packages/core/src/motor` | motor de cálculo (paginação, alvenaria, concreto, norma, fundações) em TypeScript estrito. |
 | `prototipo/src` | interface do protótipo (scripts clássicos). O build empacota o motor e a interface num único HTML. |
 | `prototipo/test` | testes de caracterização (snapshots de projetos-exemplo) e invariantes físicas. |
 
@@ -29,15 +29,16 @@ Convenção única do core (`packages/core/src/unidades.ts`): dimensões em cm, 
 tensões em MPa, áreas de aço em cm², diâmetros em mm. Conversões ficam dentro das funções.
 O motor herdado usa internamente kN/cm² e kN·cm no concreto; os testes de equivalência fazem a ponte.
 
-## Migração do motor
+## Motor de cálculo
 
-O motor em `packages/core/src/motor` é verificado pelo TypeScript em modo JS (`scripts/verifica-motor.mjs`): nomes
-inexistentes, uso antes da declaração e chamadas com número errado de argumentos derrubam a CI; os demais avisos
-(objetos montados dinamicamente) são dívida de migração e caem conforme cada módulo vira TypeScript estrito.
+O motor em `packages/core/src/motor` (paginação, descida de cargas e alvenaria, concreto, norma, fundações) veio do
+protótipo e foi convertido para TypeScript estrito com resultado idêntico ao da versão 0.11.0, conferido contra a
+cópia congelada em `packages/core/test/legado`. Ele mantém as unidades internas do protótipo; as funções de
+referência em MPa/kN·m ficam em `packages/core/src` fora dessa pasta.
 
 ## Testes
 
 - **Valores de referência**: exemplos calculados à mão e tabelas do manual Parsekian & Medeiros (Tabela 3.2 e 20.1).
-- **Equivalência**: cada função portada para o core é comparada com a original do motor herdado (`packages/core/src/motor`).
+- **Equivalência**: o motor e as funções do core são comparados com a cópia congelada do protótipo 0.11.0 (`packages/core/test/legado`), campo a campo.
 - **Caracterização**: `prototipo/test/__snapshots__` guarda o resultado completo dos projetos-exemplo. Mudança de
   snapshot é mudança de resultado de cálculo: revisar e justificar no PR (`npx vitest run -u` para aceitar).
