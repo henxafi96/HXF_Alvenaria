@@ -1,8 +1,8 @@
 import {describe, expect, it} from 'vitest';
 import {readFileSync, readdirSync} from 'node:fs';
 import {validarProjeto, type Projeto} from '../src';
-import {loadLegacy} from '../../../prototipo/legacy.mjs';
-const L = loadLegacy(), dir = new URL('../../../prototipo/test/fixtures/', import.meta.url);
+import {legado} from './legado/carregar';
+const L: any = legado(), dir = new URL('../../../prototipo/test/fixtures/', import.meta.url);
 
 describe('modelo e validação', () => {
   for (const f of readdirSync(dir).filter(n => n.endsWith('.json'))) {

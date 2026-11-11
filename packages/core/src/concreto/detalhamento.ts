@@ -35,13 +35,18 @@ export function aberturaFissura(phi: Mm, sigma: MPa, rhoR: number, fctm: MPa): {
   const w1 = k * 3 * sigma / fctm, w2 = k * (4 / Math.max(rhoR, 1e-4) + 45);
   return {w1, w2, wk: Math.min(w1, w2)};
 }
+/**
+ * Seção para verificação de fissuração. Em vigas T usa-se só a alma (b = b_w) também na zona comprimida:
+ * simplificação a favor da segurança, decidida pelo revisor técnico em 10/11/2026 (o programa é de alvenaria;
+ * o concreto armado é complementar).
+ */
 export interface SecaoFissuracao {
-  b: Cm; /** largura de compressão (mesa), se diferente de b */ bc?: Cm; h: Cm; d: Cm; As: Cm2; phi: Mm;
+  b: Cm; h: Cm; d: Cm; As: Cm2; phi: Mm;
   /** número de barras na largura b (vigas) */ n?: number; /** espaçamento (lajes, por metro) */ s?: Cm;
 }
 /** Verificação de abertura de fissuras com área de envolvimento A_cr de até 7,5φ em torno de cada barra. */
 export function verificaFissuracao(Ms: KNm, sec: SecaoFissuracao, m: MateriaisConcreto, wkLim: Mm) {
-  const sigma = tensaoAcoEstadioII(Ms, sec.bc ?? sec.b, sec.d, sec.As), phiCm = sec.phi / 10;
+  const sigma = tensaoAcoEstadioII(Ms, sec.b, sec.d, sec.As), phiCm = sec.phi / 10;
   const larg = sec.s ? Math.min(sec.s, 15 * phiCm) : Math.min(sec.b / Math.max(1, sec.n ?? 1), 15 * phiCm);
   const hcr = Math.min(sec.h - sec.d + 7.5 * phiCm, sec.h / 2), rhoR = (Math.PI * phiCm ** 2 / 4) / (larg * hcr);
   const w = aberturaFissura(sec.phi, sigma, rhoR, m.fctm);

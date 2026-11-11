@@ -16,6 +16,7 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build:prototipo
+      - run: npm run fumaca
       - uses: actions/upload-artifact@v4
         with:
           name: prototipo

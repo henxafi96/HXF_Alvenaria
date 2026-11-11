@@ -1,9 +1,9 @@
 import {describe, expect, it} from 'vitest';
 import {materiaisConcreto, flexaoRetangular, flexaoT, ancoragemBasica, ancoragemNecessaria, traspasse, verificaFissuracao, aberturaFissura, inerciaBranson, rhoMin, CAA} from '../src';
-import {loadLegacy} from '../../../prototipo/legacy.mjs';
+import {legado} from './legado/carregar';
 
 const C25 = materiaisConcreto(25);
-const L = loadLegacy();
+const L: any = legado();
 
 describe('materiais (NBR 6118, 8.2)', () => {
   it('C25 / CA-50', () => {
@@ -53,11 +53,6 @@ describe('fissuração (17.3.3.2)', () => {
     // φ10, σ = 250 MPa, ρr = 2%, fctm = 2,565: w1 = 10/28,125·250/210000·3·250/2,565 = 0,124; w2 = …(200 + 45) = 0,104
     const w = aberturaFissura(10, 250, 0.02, 2.565);
     expect(w.w1).toBeCloseTo(0.1238, 3); expect(w.w2).toBeCloseTo(0.1037, 3); expect(w.wk).toBe(w.w2);
-  });
-  it('seção T: compressão na mesa (bc) reduz σs em relação a usar só a alma', () => {
-    // o protótipo usava b_w também na zona comprimida (conservador); o core aceita b_c = b_f para momento positivo
-    const base = {b: 15, h: 40, d: 36, As: 3, phi: 10, n: 2};
-    expect(verificaFissuracao(30, {...base, bc: 60}, C25, 0.3).sigma).toBeLessThan(verificaFissuracao(30, base, C25, 0.3).sigma);
   });
   it('sem tensão não fissura', () => { expect(aberturaFissura(10, 0, 0.01, 2.5).wk).toBe(0); });
 });
