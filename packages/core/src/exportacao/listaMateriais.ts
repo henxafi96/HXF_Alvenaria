@@ -110,7 +110,11 @@ export function listaDeMateriais(E: EntradaEntregaveis): ItemLM[] {
     radier.push(concreto(fckF, vol), forma(fo), {desc: 'BRITA Nº 3 PARA LASTRO DA BASE DO RADIER (ESPESSURA 10 CM)', q: [{v: A * 0.1, un: 'm³', casas: 2}]}, {desc: 'LONA PLÁSTICA PRETA PARA BASE DO RADIER', q: [{v: A, un: 'm²', casas: 2}]});
   }
   const outros: {desc: string; q: QuantLM[]}[] = [];
-  const volOutros = [...(fund?.blocks ?? []), ...(fund?.sapatas ?? []), ...(fund?.beams ?? [])].reduce((a: number, x) => a + (+(x as unknown as {vol?: number}).vol! || 0), 0); // ResultadoBloco não tem vol: os blocos ficam fora da soma
+  // concreto dos blocos, sapatas, baldrames e sapatas corridas, com as mesmas contas do quadro de quantitativos do
+  // motor (fundAll → quant): bloco a·b·h; sapata e baldrame pelo vol; sapata corrida pelo volC
+  const volOutros = (fund?.blocks ?? []).reduce((a: number, x) => a + (x.a ?? 0) * (x.b ?? 0) * (x.h ?? 0) / 1e6, 0)
+    + (fund?.sapatas ?? []).reduce((a: number, x) => a + (x.vol || 0), 0)
+    + (fund?.beams ?? []).reduce((a: number, x) => a + (x.vol || 0) + (x.volC || 0), 0);
   if (volOutros > 0) outros.push(concreto(fckF, volOutros));
   const acoFund = [...(fund?.bars ?? []), ...arranquesDoTerreo(E)];
   if (els.radiers?.length) radier.push(...itensDeAco(acoFund)); else outros.push(...itensDeAco(acoFund));

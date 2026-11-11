@@ -1,6 +1,8 @@
 // Valores de referência (conta à mão) para as rotinas da descida de cargas e da alvenaria (motor/alvenaria.ts).
 import {describe, expect, it} from 'vitest';
 import {pressaoDinamica, designBeam, slabPP, slabLoads, slabDir, defaultCalc, matSpec, ARG, argOf, supOK} from '../src/motor/alvenaria';
+import {readFileSync} from 'node:fs';
+import {calcStructure, floorView, migrate, paginate} from '../src/motor';
 
 const P = defaultCalc('concreto');
 
@@ -60,5 +62,30 @@ describe('motor/alvenaria: verga armada (designBeam)', () => {
   it('treliça: A_s,mín 0,315 → 1 treliça Ø5,0 (0,392 cm²), f_vk = f_vk0 da argamassa', () => {
     const r = designBeam(100, 3, 14, 19, fd, 'trelica', 4, arg);
     expect(r.sol!.txt).toBe('1 treliça plana Ø5,0 (CA-60)'); expect(r.fvk).toBe(arg.fv0);
+  });
+});
+
+describe('motor/alvenaria: verga com número de fiadas pedido pelo usuário (vergaN)', () => {
+  // casa-29, porta P3 91×220 (sill 0): acima do vão H_f − (peitoril + h) = 290 − 220 = 70 cm → ⌊70/20⌋ = 3 fiadas
+  function verga(vergaN: number) {
+    const S = migrate(JSON.parse(readFileSync(new URL('../../../prototipo/test/fixtures/casa-29.json', import.meta.url), 'utf8')));
+    const f = S.floors[0], o = f.openings.find((x: any) => x.id === 'o7');
+    o.vergaN = vergaN;
+    const alv = calcStructure(S, {[f.id]: paginate(floorView(S, f))});
+    return {v: alv.vergas.find(x => x.o.id === 'o7')!, avisos: alv.warnings, vergaMax: alv.P.vergaMax};
+  }
+  it('vergaN = 1: busca automática como antes (1 fiada atende)', () => {
+    const {v} = verga(1);
+    expect(v.rec.n).toBe(1); expect(v.trial.map(t => t.n)).toEqual([1]);
+  });
+  it('vergaN = 3 acima de vergaMax = 2: calcula com 3 fiadas (antes: lista de tentativas vazia e erro)', () => {
+    const {v, vergaMax} = verga(3);
+    expect(vergaMax).toBe(2);
+    expect(v.rec.n).toBe(3); expect(v.rec.hv).toBe(3 * 20 - 1);
+  });
+  it('vergaN = 40: limita às 3 fiadas que cabem e avisa', () => {
+    const {v, avisos} = verga(40);
+    expect(v.rec.n).toBe(3);
+    expect(avisos).toContain('P3: a verga da porta em 97 cm pede 40 fiadas, mas só 3 cabem acima do vão; calculada com 3.');
   });
 });

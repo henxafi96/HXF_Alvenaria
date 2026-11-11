@@ -85,3 +85,34 @@ describe('lista de materiais do projeto escada-patamar com radier', () => {
     expect(z.length).toBeGreaterThan(3000);
   });
 });
+
+describe('concreto da fundação na lista de materiais (blocos e sapatas corridas)', () => {
+  function casaEstacas(corrida: boolean) {
+    const S = migrate(JSON.parse(readFileSync(new URL('../../../prototipo/test/fixtures/casa-29.json', import.meta.url), 'utf8')));
+    const pag: Record<string, any> = Object.fromEntries(S.floors.map((f: any) => [f.id, paginate(floorView(S, f))]));
+    let alv = calcStructure(S, pag); S.fund.els = fundAutoEls(S, pag, alv, 'estaca');
+    if (corrida) Object.assign(S.fund.els.baldrames[0], {corrida: true, Bc: 60});
+    alv = calcStructure(S, pag);
+    const conc = concAll(S, pag, alv), fund = fundAll(S, pag, alv);
+    const L = listaDeMateriais({S, pag, alv, conc, fund});
+    const vol = L.find(i => i.num.startsWith('1.') && i.nivel === 3 && i.desc.startsWith('CONCRETO'))!.q[0]!.v;
+    return {fund, vol};
+  }
+  it('11 blocos de 1 estaca Ø25: a = max(⌈D + 30⌉₅, ⌈b_B + 20⌉₅) = 55, h = max(40, ⌈D + 15⌉₅) = 40 → 0,121 m³ cada, 1,331 m³ somados aos baldrames', () => {
+    const {fund, vol} = casaEstacas(false);
+    expect(fund.blocks.map(b => [b.n, b.a, b.b, b.h])).toEqual(Array(11).fill([1, 55, 55, 40]));
+    // baldrames 15 × 30 cm: b·h·L
+    const bald = fund.beams.reduce((a, r) => a + 15 * 30 * r.L / 1e6, 0);
+    expect(vol).toBeCloseTo(11 * 0.55 * 0.55 * 0.40 + bald, 9);
+  });
+  it('sapata corrida B = 60 cm sob VB1 (600 cm): h = max(25, ⌈(60 − 15)/3⌉₅) = 25 → 0,60 × 0,25 × 6,00 = 0,9 m³ a mais', () => {
+    const sem = casaEstacas(false), com = casaEstacas(true);
+    const vb1 = com.fund.beams.find(r => r.name === 'VB1')!;
+    expect([vb1.L, vb1.Bc, vb1.hc]).toEqual([600, 60, 25]);
+    expect(vb1.volC).toBeCloseTo(0.9, 9);
+    // a VB1 sobre sapata corrida deixa de apoiar blocos; o resto da fundação muda pouco, então compara-se só a parcela
+    const blocos = (r: typeof com) => r.fund.blocks.reduce((a, b) => a + b.a! * b.b! * b.h! / 1e6, 0), bald = (r: typeof com) => r.fund.beams.reduce((a, b) => a + b.vol, 0);
+    expect(com.vol - blocos(com) - bald(com)).toBeCloseTo(0.9, 9);
+    expect(sem.vol - blocos(sem) - bald(sem)).toBeCloseTo(0, 9);
+  });
+});

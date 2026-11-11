@@ -671,10 +671,15 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
           const key = L.f.id + o.id, prev = vmap.get(key);
           if (!prev || item.rec.Md > prev.rec.Md) vmap.set(key, item);
         }
-        // verga de alvenaria armada: menor número de fiadas que atende (até P.vergaMax)
-        const maxN = Math.max(1, Math.min(P.vergaMax, Math.floor(above / ch)));
+        // verga de alvenaria armada: menor número de fiadas que atende, a partir do pedido pelo usuário (vergaN) e até
+        // P.vergaMax. O pedido vale mesmo acima de P.vergaMax (o limite é só da busca automática), mas não passa das
+        // fiadas que cabem acima do vão: a paginação também corta a verga no respaldo. Antes, vergaN > máximo deixava
+        // a lista de tentativas vazia e o cálculo parava com erro.
+        const nFis = Math.max(1, Math.floor(above / ch)), nPed = Math.max(1, o.vergaN || 1), n0 = Math.min(nPed, nFis);
+        const maxN = Math.max(n0, Math.min(P.vergaMax, nFis));
+        if (!o.vBeam && nPed > nFis) W(`${l.label}: a verga ${o.type === 'porta' ? 'da porta' : 'da janela'} em ${fmt(o.pos)} cm pede ${nPed} fiadas, mas só ${nFis} cabem acima do vão; calculada com ${nFis}.`);
         const trial: TentativaVerga[] = []; let chosen: TentativaVerga | null = null;
-        for (let n = Math.max(1, o.vergaN || 1); !o.vBeam && n <= maxN; n++) {
+        for (let n = n0; !o.vBeam && n <= maxN; n++) {
           const hv = n * ch - C.joint, lef = (o.w + 2 * Math.min(hv / 2, C.apoio / 2)) / 100;
           const wallAbove = Math.max(0, above - n * ch) / 100;
           let qWall = P.pPar * wallAbove, qSlab = gSl + qSl + gUp + qUp, arch = false;
@@ -690,7 +695,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
           if (eco ? n === maxN : (r.ok || alt.ok)) { chosen = rec; break; }
         }
         if (!o.vBeam) {
-          const last = (chosen || trial[trial.length - 1])!;
+          const last = (chosen || trial[trial.length - 1])!; // trial nunca fica vazio: n0 ≤ maxN
           const name = `${o.type === 'porta' ? 'P' : 'J'} ${fmt(o.w)}×${fmt(o.h)} · ${l.label} x=${fmt(o.pos)}`;
           const item = eco ? {o, l, floor: L.f, name, trial, rec: last, ok: true, concreto: true, canaleta: true, sugereConcreto: false, nSug: last.n}
             : {o, l, floor: L.f, name, trial, rec: last, ok: !!chosen, concreto: o.verga === 'concreto' || !chosen, sugereConcreto: !chosen, nSug: last.n};
