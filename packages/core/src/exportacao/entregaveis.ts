@@ -127,7 +127,7 @@ export function basesDosPavimentos(E: Pick<EntradaEntregaveis, 'S' | 'pag'>): Re
 
 /** linhas do quadro de ferros: armadura vertical das paredes, concreto e fundação */
 export const barrasDoProjeto = (E: Pick<EntradaEntregaveis, 'conc' | 'fund'> & Partial<Pick<EntradaEntregaveis, 'S' | 'pag' | 'alv'>>): LinhaFerro[] =>
-  [...(E.S && E.pag ? [...acoDasParedes(E as Pick<EntradaEntregaveis, 'S' | 'pag' | 'alv'>).values()].flatMap(a => a.linhas) : []), ...(E.conc?.bars ?? []), ...(E.fund?.bars ?? []), ...arranques(E),
+  [...(E.S && E.pag ? [...acoDasParedes(E as Pick<EntradaEntregaveis, 'S' | 'pag' | 'alv'>).values()].flatMap(a => a.linhas) : []), ...(E.conc?.bars ?? []), ...(E.fund?.bars ?? []), ...arranquesDoTerreo(E),
     ...escadasParaDetalhe(E).flatMap(({g, arr}) => (arr ? [linhaArranqueEscada(g, arr)] : []))];
 /** lances de escada calculados, com o arranque quando o lance do térreo nasce no piso e há fundação lançada */
 export function escadasParaDetalhe(E: Pick<EntradaEntregaveis, 'conc'> & Partial<Pick<EntradaEntregaveis, 'S'>>): {g: GeometriaLance; arr: ArranqueEscada | null}[] {
@@ -141,7 +141,7 @@ export function escadasParaDetalhe(E: Pick<EntradaEntregaveis, 'conc'> & Partial
   });
 }
 /** arranques das paredes do térreo, quando há fundação lançada */
-function arranques(E: Partial<Pick<EntradaEntregaveis, 'S' | 'pag'>>): LinhaFerro[] {
+export function arranquesDoTerreo(E: Partial<Pick<EntradaEntregaveis, 'S' | 'pag'>>): LinhaFerro[] {
   const els = E.S?.fund?.els, f0 = E.S?.floors[0], R0 = f0 && E.pag ? E.pag[f0.id] : undefined;
   if (!R0 || !els || ![els.blocos, els.sapatas, els.baldrames, els.radiers].some((a: unknown[] | undefined) => a?.length)) return [];
   return arranquesDasParedes(R0, E.S!.fund, E.S!.config.esperaPhi).linhas;

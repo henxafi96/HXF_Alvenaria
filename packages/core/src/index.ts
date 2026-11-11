@@ -28,3 +28,6 @@ export * from './exportacao/modulacao';
 export * from './exportacao/trelicadas';
 export * from './exportacao/fundacao';
 export * from './exportacao/escada';
+export * from './exportacao/zip';
+export * from './exportacao/xlsx';
+export * from './exportacao/listaMateriais';
