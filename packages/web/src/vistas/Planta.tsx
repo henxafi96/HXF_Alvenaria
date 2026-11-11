@@ -2,8 +2,9 @@
 import type {ReactNode} from 'react';
 import type {Linha, ResultadoPaginacao, Peca} from '@hxf/core/motor';
 import {pillarRect, stairInfo, estType} from '@hxf/core/motor';
-import {fmt, comprimento, horizontal, type PavimentoL, type ConfigLancamento, type ElementosFundacao} from '@hxf/core';
+import {fmt, comprimento, horizontal, paraProjeto, type PavimentoL, type ConfigLancamento, type ElementosFundacao} from '@hxf/core';
 import {Desenho2D, type Interacao} from './Desenho2D';
+import {BasePlanta, MarcaOrigem} from './BasePlanta';
 import {corPeca, furos, limites, retParede} from './geometria';
 import type {Previa, Sel} from '../estado/lancamento';
 
@@ -43,12 +44,13 @@ function retSeg(w: Seg, t: number) {
 
 /** planta do pavimento: elementos lançados (editáveis) ou, no modo fiada, os blocos da fiada escolhida */
 export function Planta({R, pav, pavBaixo, C, sel, fiada, medidas, previa, interacao, chave, arrastando, fundacao, nivel}: Props) {
-  const q = limites(R);
+  const q = enquadrar(R, (pav as any).base);
   const k = fiada ? fiada - 1 : null;
   const tw = (w: {t: number | null}) => w.t ?? C.t;
   const eSel = (tipo: string, id: string) => sel?.tipo === tipo && sel.id === id;
   return (
     <Desenho2D quadro={q} chave={chave} rotulo={fundacao ? 'Planta da fundação' : fiada ? `Planta da fiada ${fiada}` : 'Planta do pavimento'} interacao={interacao} malha={C.grid || 15}>
+      {k == null && (pav as any).base && <><BasePlanta base={(pav as any).base} opacidade={fundacao ? 0.5 : 0.85} />{(pav as any).base.visivel && <MarcaOrigem tam={40} />}</>}
       <g opacity={fundacao ? 0.42 : 1} pointerEvents={fundacao ? 'none' : undefined}>
       {/* pavimento de baixo, como referência */}
       {pavBaixo && k == null && pavBaixo.walls.map(w => { const r = retSeg(w, tw(w)); return <rect key={'b' + w.id} x={r.x} y={r.y} width={r.w} height={r.h} fill="none" stroke="#9aa79f" strokeWidth={0.8} strokeDasharray="5 4" pointerEvents="none" />; })}
@@ -148,6 +150,17 @@ export function Planta({R, pav, pavBaixo, C, sel, fiada, medidas, previa, intera
       <PreviaDesenho previa={previa} C={C} />
     </Desenho2D>
   );
+}
+
+/** enquadramento: paredes e lajes; com planta base, também o desenho dela (sem paredes, só ela) */
+function enquadrar(R: ResultadoPaginacao, base: any) {
+  const q = limites(R);
+  if (!base?.limites || !base.visivel) return q;
+  const a = paraProjeto(base, base.limites.x0, base.limites.y0), b = paraProjeto(base, base.limites.x1, base.limites.y1);
+  const bx0 = Math.min(a.x, b.x), bx1 = Math.max(a.x, b.x), by0 = Math.min(a.y, b.y), by1 = Math.max(a.y, b.y), m = 40;
+  if (!R.lines.length) return {x: bx0 - m, y: by0 - m, w: bx1 - bx0 + 2 * m, h: by1 - by0 + 2 * m};
+  const x0 = Math.min(q.x, bx0 - m), y0 = Math.min(q.y, by0 - m), x1 = Math.max(q.x + q.w, bx1 + m), y1 = Math.max(q.y + q.h, by1 + m);
+  return {x: x0, y: y0, w: x1 - x0, h: y1 - y0};
 }
 
 /** contorno laranja e alças do elemento selecionado (arraste as alças para mudar as pontas ou os cantos) */

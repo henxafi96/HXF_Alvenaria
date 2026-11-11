@@ -14,3 +14,5 @@ export * from './alvenaria/compressao';
 export * from './lancamento/edicao';
 export * from './lancamento/fundacao';
 export * from './premissas';
+export * from './importacao/dxf';
+export * from './assistente';

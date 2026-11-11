@@ -11,7 +11,7 @@ import {
   moverParede, moverPonta, moverPontaViga, moverCanto, transladar, modulo,
   novoBloco, novaSapata, novaBaldrame, novoRadier, moverFundacao, moverAlcaFundacao, LISTA_FUND,
   type PavimentoL, type TipoElemento, type TipoFundacao, type Ponto, type TipoEncaixe, type ConfigLancamento, type ParedeL,
-  type NivelL, type ElementosFundacao
+  type NivelL, type ElementosFundacao, verticesDaBase
 } from '@hxf/core';
 import type {Interacao, PontoDesenho} from '../vistas/Desenho2D';
 
@@ -84,8 +84,12 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
   const malha = C.grid || 5;
   const els: ElementosFundacao = useMemo(() => ({...vaziosFund(), ...(S.fund?.els ?? {})}), [S]);
 
-  const refs = useMemo(() => referenciasDeEncaixe([...pav.walls, ...pav.beams, ...(fundacao ? els.baldrames : []), ...(pavBaixo?.walls ?? [])]), [pav, pavBaixo, fundacao, els]);
-  const refsSem = useCallback((id: string) => referenciasDeEncaixe([...pav.walls.filter(w => w.id !== id), ...pav.beams.filter(b => b.id !== id), ...(fundacao ? els.baldrames.filter(b => b.id !== id) : []), ...(pavBaixo?.walls ?? [])]), [pav, pavBaixo, fundacao, els]);
+  // vértices da planta base (DXF) entram como pontas para o encaixe
+  const base = (pav as any).base;
+  const vBase = useMemo(() => (base ? verticesDaBase(base) : []), [base]);
+  const comBase = useCallback((r: ReturnType<typeof referenciasDeEncaixe>) => ({...r, pontos: [...r.pontos, ...vBase]}), [vBase]);
+  const refs = useMemo(() => comBase(referenciasDeEncaixe([...pav.walls, ...pav.beams, ...(fundacao ? els.baldrames : []), ...(pavBaixo?.walls ?? [])])), [pav, pavBaixo, fundacao, els, comBase]);
+  const refsSem = useCallback((id: string) => comBase(referenciasDeEncaixe([...pav.walls.filter(w => w.id !== id), ...pav.beams.filter(b => b.id !== id), ...(fundacao ? els.baldrames.filter(b => b.id !== id) : []), ...(pavBaixo?.walls ?? [])])), [pav, pavBaixo, fundacao, els, comBase]);
   const prender = useCallback((p: PontoDesenho, r = refs) => encaixar(p, r, TOL_PX / p.s, malha), [refs, malha]);
 
   const cancelar = useCallback(() => { setInicio(null); setPrevia(p => ({...SEM_PREVIA, cursor: p.cursor})); }, []);
