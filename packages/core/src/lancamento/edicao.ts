@@ -1,0 +1,354 @@
+/**
+ * Lançamento e edição de elementos em planta (paredes, aberturas, lajes, vigas, escadas, graute e pilares).
+ *
+ * Funções puras sobre os dados de um pavimento, sem interface: a tela chama estas funções e guarda o resultado.
+ * As regras de modulação vêm do protótipo 0.11.0 (ui.js: addOpening, addGrout, pilar, "Ajustar à modulação"),
+ * que seguem a coordenação modular da NBR 15961-1 / NBR 16868-1 (item 5: vãos e encontros na malha de juntas)
+ * e o Manual de Parsekian & Medeiros (cap. 2: modulação com o módulo M = meio bloco + junta).
+ *
+ * Unidades: cm (convenção de `unidades.ts`). As funções que recebem um pavimento alteram o objeto recebido
+ * (documentado em cada uma); `editarPavimento` faz a cópia do projeto antes de chamar a edição.
+ */
+import type {Cm} from '../unidades';
+import {moduleOf, snapMod, normWall, normRect, FLOOR_KEYS, type Bloco} from '../motor/paginacao';
+
+export interface Ponto { x: Cm; y: Cm; }
+export interface Seg { x1: Cm; y1: Cm; x2: Cm; y2: Cm; }
+
+/** configuração mínima usada pelo lançamento (é a mesma `config` do projeto) */
+export interface ConfigLancamento {
+  t: Cm; joint: Cm; bh: Cm; grid: Cm; wallH: Cm; barra: string; blocks: Bloco[]; system?: string;
+}
+
+/* Os elementos guardam os mesmos campos do arquivo de projeto (esquema 2); campos extras são preservados. */
+export interface ParedeL extends Seg { id: string; name: string; kind: 'estrutural' | 'vedacao' | string; t: Cm | null; h: Cm | null; nv?: string; [k: string]: unknown; }
+export interface AberturaL { id: string; wallId: string; type: 'porta' | 'janela' | string; pos: Cm; w: Cm; sill: Cm; h: Cm; [k: string]: unknown; }
+export interface GrauteL { id: string; wallId: string; type: 'ponto' | 'faixa' | string; pos: Cm; bar?: string; len?: Cm; y0?: Cm; y1?: Cm; [k: string]: unknown; }
+export interface LajeL extends Seg { id: string; name: string; esp: Cm; level: Cm; [k: string]: unknown; }
+export interface VigaL extends Seg { id: string; name: string; b: Cm; h: Cm; top: Cm | null; cargas: unknown[]; [k: string]: unknown; }
+export interface EscadaL extends Seg { id: string; name: string; dir: string; base: Cm; top: Cm; esp: Cm; [k: string]: unknown; }
+export interface PilarL { id: string; name: string; x: Cm; y: Cm; bx: Cm; by: Cm; mat: string; base: Cm; top: Cm | null; [k: string]: unknown; }
+export interface PavimentoL {
+  id: string; name: string; repeat: number;
+  walls: ParedeL[]; openings: AberturaL[]; slabs: LajeL[]; beams: VigaL[]; stairs: EscadaL[]; grout: GrauteL[]; pillars: PilarL[];
+  niveis: {id: string; name: string; z: Cm}[];
+}
+
+export type TipoElemento = 'parede' | 'abertura' | 'laje' | 'viga' | 'escada' | 'graute' | 'pilar';
+/** lista do pavimento onde fica cada tipo de elemento */
+export const LISTA_DO_TIPO: Record<TipoElemento, keyof Omit<PavimentoL, 'id' | 'name' | 'repeat' | 'niveis'>> = {
+  parede: 'walls', abertura: 'openings', laje: 'slabs', viga: 'beams', escada: 'stairs', graute: 'grout', pilar: 'pillars'
+};
+
+// ---------------------------------------------------------------------------------------------------------------
+// geometria básica
+
+export const horizontal = (w: Seg): boolean => w.y1 === w.y2;
+export const comprimento = (w: Seg): Cm => Math.abs(w.x2 - w.x1) + Math.abs(w.y2 - w.y1);
+/** módulo da modulação: menor bloco ativo (sem compensadores) + junta (M = 15 cm na família 29) */
+export const modulo = (C: ConfigLancamento): Cm => moduleOf(C);
+/** altura de fiada: bloco + junta (20 cm no bloco de 19) */
+export const alturaFiada = (C: ConfigLancamento): Cm => C.bh + C.joint;
+/** sem bloco especial (T de 44 ou L), vãos com número ímpar de meios-blocos geram junta a prumo sobre o vão */
+const vaoPar = (C: ConfigLancamento): boolean => !C.blocks.some(b => b.active && b.kind === 'especial');
+
+/** próximo nome livre com o prefixo: P1, P2… (continua do maior número já usado) */
+export function proximoNome(lista: {name?: string}[], prefixo: string): string {
+  const re = new RegExp('^' + prefixo.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(\\d+)$');
+  let n = 0;
+  for (const o of lista) { const m = re.exec(o.name ?? ''); if (m) n = Math.max(n, +m[1]!); }
+  return prefixo + (n + 1);
+}
+
+/** posição de um ponto ao longo da parede, medida do nó inicial (esquerda ou topo) */
+export const posicaoNaParede = (w: Seg, p: Ponto): Cm => horizontal(w) ? p.x - w.x1 : p.y - w.y1;
+/** ponto da parede na posição `a` ao longo do eixo */
+export const pontoDaParede = (w: Seg, a: Cm): Ponto => horizontal(w) ? {x: w.x1 + a, y: w.y1} : {x: w.x1, y: w.y1 + a};
+
+/** distância do ponto ao eixo da parede (segmento) */
+export function distanciaAoEixo(w: Seg, p: Ponto): Cm {
+  const hz = horizontal(w), x0 = Math.min(w.x1, w.x2), x1 = Math.max(w.x1, w.x2), y0 = Math.min(w.y1, w.y2), y1 = Math.max(w.y1, w.y2);
+  const u = hz ? Math.max(x0, Math.min(x1, p.x)) : w.x1, v = hz ? w.y1 : Math.max(y0, Math.min(y1, p.y));
+  return Math.hypot(p.x - u, p.y - v);
+}
+/** parede cuja faixa de espessura (mais `folga`) contém o ponto; a mais próxima */
+export function paredeEm(paredes: ParedeL[], C: ConfigLancamento, p: Ponto, folga: Cm): ParedeL | null {
+  let melhor: ParedeL | null = null, md = Infinity;
+  for (const w of paredes) {
+    const d = distanciaAoEixo(w, p);
+    if (d <= (w.t ?? C.t) / 2 + folga && d < md) { md = d; melhor = w; }
+  }
+  return melhor;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// encaixe do cursor
+
+export interface ReferenciasEncaixe { pontos: Ponto[]; eixosX: Cm[]; eixosY: Cm[]; }
+/** pontas das paredes (e vigas) e os alinhamentos dos eixos delas, para o cursor se prender */
+export function referenciasDeEncaixe(segs: Seg[]): ReferenciasEncaixe {
+  const pontos: Ponto[] = [], xs = new Set<Cm>(), ys = new Set<Cm>();
+  for (const s of segs) for (const [x, y] of [[s.x1, s.y1], [s.x2, s.y2]] as const) { pontos.push({x, y}); xs.add(x); ys.add(y); }
+  return {pontos, eixosX: [...xs], eixosY: [...ys]};
+}
+export type TipoEncaixe = 'ponta' | 'alinhamento' | 'malha';
+/**
+ * Prende o cursor: primeiro numa ponta de parede a até `tol`; senão, cada coordenada no alinhamento de um eixo
+ * a até `tol` ou na malha de `malha` cm (a malha da família: 15 cm na 29, 20 cm na 39).
+ */
+export function encaixar(p: Ponto, ref: ReferenciasEncaixe, tol: Cm, malha: Cm): Ponto & {tipo: TipoEncaixe} {
+  let best: Ponto | null = null, bd = tol;
+  for (const q of ref.pontos) { const d = Math.hypot(q.x - p.x, q.y - p.y); if (d <= bd) { bd = d; best = q; } }
+  if (best) return {x: best.x, y: best.y, tipo: 'ponta'};
+  const perto = (v: Cm, eixos: Cm[]): Cm | null => { let m: Cm | null = null, md = tol; for (const e of eixos) { const d = Math.abs(e - v); if (d <= md) { md = d; m = e; } } return m; };
+  const ax = perto(p.x, ref.eixosX), ay = perto(p.y, ref.eixosY);
+  const g = malha > 0 ? malha : 1;
+  return {x: ax ?? Math.round(p.x / g) * g, y: ay ?? Math.round(p.y / g) * g, tipo: ax != null || ay != null ? 'alinhamento' : 'malha'};
+}
+/** paredes e vigas só horizontais ou verticais: mantém a maior componente a partir de `a` */
+export const ortogonal = (a: Ponto, p: Ponto): Ponto => Math.abs(p.x - a.x) >= Math.abs(p.y - a.y) ? {x: p.x, y: a.y} : {x: a.x, y: p.y};
+
+// ---------------------------------------------------------------------------------------------------------------
+// criação (valores padrão modulados)
+
+/** parede de `a` a `b` (já ortogonais); null se tiver comprimento zero ou for inclinada */
+export function novaParede(pav: PavimentoL, a: Ponto, b: Ponto, kind: 'estrutural' | 'vedacao', id: string): ParedeL | null {
+  if ((a.x !== b.x && a.y !== b.y) || (a.x === b.x && a.y === b.y)) return null;
+  return normWall({id, name: proximoNome(pav.walls, 'P'), x1: a.x, y1: a.y, x2: b.x, y2: b.y, kind, t: null, h: null});
+}
+/** viga aérea de `a` a `b`: b = espessura da parede, h ≈ 40 cm em fiadas inteiras (2 fiadas de 20 = 40) */
+export function novaViga(pav: PavimentoL, a: Ponto, b: Ponto, C: ConfigLancamento, id: string): VigaL | null {
+  if ((a.x !== b.x && a.y !== b.y) || (a.x === b.x && a.y === b.y)) return null;
+  return normWall({id, name: proximoNome(pav.beams, 'V'), x1: a.x, y1: a.y, x2: b.x, y2: b.y, b: C.t, h: snapMod(40, alturaFiada(C)), top: null, cargas: []});
+}
+/** laje pelos cantos opostos (eixos das paredes), 10 cm, face inferior no pé-direito da configuração */
+export function novaLaje(pav: PavimentoL, a: Ponto, b: Ponto, C: ConfigLancamento, id: string): LajeL | null {
+  if (a.x === b.x || a.y === b.y) return null;
+  return normRect({id, name: proximoNome(pav.slabs, 'L'), x1: a.x, y1: a.y, x2: b.x, y2: b.y, esp: 10, level: C.wallH, tipo: 'macica', g: null, q: null, uso: '', dir: 'bi', pp: null});
+}
+/** escada pelos cantos opostos: sobe no sentido do lado maior, do piso até o piso de cima (pé-direito + 10) */
+export function novaEscada(pav: PavimentoL, a: Ponto, b: Ponto, C: ConfigLancamento, id: string): EscadaL | null {
+  if (a.x === b.x || a.y === b.y) return null;
+  const r = normRect({x1: a.x, y1: a.y, x2: b.x, y2: b.y});
+  return {id, name: proximoNome(pav.stairs, 'E'), ...r, dir: r.x2 - r.x1 >= r.y2 - r.y1 ? '+x' : '+y', base: 0, top: C.wallH + 10, esp: 12};
+}
+/**
+ * Abertura centrada em `at`, já modulada (protótipo, addOpening):
+ * largura = 90 (porta) ou 120 (janela) arredondada ao módulo (ou a 2M sem bloco especial) + 1 junta;
+ * início na malha de juntas (face do nó + k·M); porta com 0 de peitoril e topo em 220 (11 fiadas de 20);
+ * janela com peitoril em 100 (5 fiadas) e o mesmo topo.
+ */
+export function novaAbertura(C: ConfigLancamento, w: ParedeL, tipo: 'porta' | 'janela', at: Cm | null, id: string): AberturaL {
+  const M = modulo(C), ch = alturaFiada(C), L = comprimento(w);
+  const largura = snapMod(tipo === 'porta' ? 90 : 120, vaoPar(C) ? 2 * M : M) + C.joint;
+  const pos = inicioModulado(C, w, largura, at ?? L / 2);
+  const topo = snapMod(212, ch), sill = tipo === 'porta' ? 0 : snapMod(100, ch);
+  return {id, wallId: w.id, type: tipo, pos, w: largura, sill, h: topo - sill};
+}
+/**
+ * Início de um vão de largura `largura` com o centro perto de `centro`: na malha de juntas (face do nó + k·M)
+ * e dentro da parede, a meia espessura das pontas (protótipo, addOpening).
+ */
+export function inicioModulado(C: ConfigLancamento, w: ParedeL, largura: Cm, centro: Cm): Cm {
+  const M = modulo(C), t = w.t ?? C.t, L = comprimento(w);
+  const pos = snapMod(centro - largura / 2 - t / 2, M) + t / 2;
+  return Math.max(t / 2, Math.min(pos, L - largura - t / 2));
+}
+/** ponto de graute com a barra padrão, no múltiplo de M mais próximo de `at` (protótipo, addGrout) */
+export function novoPontoGraute(C: ConfigLancamento, w: ParedeL, at: Cm | null, id: string): GrauteL {
+  const L = comprimento(w);
+  return {id, wallId: w.id, type: 'ponto', pos: Math.max(0, Math.min(L, snapMod(at ?? L / 2, modulo(C)))), bar: C.barra};
+}
+/**
+ * Pilar no ponto `p` (só modulação; não é dimensionado). Num encontro ou ponta: t × t.
+ * No meio de uma parede: t × (t + M), centrado na malha para as faces caírem nas juntas (protótipo, ferramenta P).
+ */
+export function novoPilar(pav: PavimentoL, C: ConfigLancamento, p: Ponto, w: ParedeL | null, id: string): PilarL {
+  const t = w?.t ?? C.t, M = modulo(C);
+  let c = p, bx = t, by = t;
+  const naPonta = w && ((p.x === w.x1 && p.y === w.y1) || (p.x === w.x2 && p.y === w.y2));
+  if (w && !naPonta) {
+    const a = posicaoNaParede(w, p), meio = snapMod(a - M / 2, M) + M / 2;
+    c = pontoDaParede(w, meio);
+    if (horizontal(w)) bx = t + M; else by = t + M;
+  }
+  return {id, name: proximoNome(pav.pillars, 'PL'), x: c.x, y: c.y, bx, by, mat: 'concreto', base: 0, top: null};
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// ajustes à modulação
+
+/**
+ * "Ajustar à modulação" de um vão (protótipo): início na malha (t/2 + k·M), largura k·M + junta
+ * (k par sem bloco especial), peitoril e topo em fiadas inteiras.
+ */
+export function ajustarAbertura(C: ConfigLancamento, t: Cm, o: {pos: Cm; w: Cm; sill: Cm; h: Cm}): {pos: Cm; w: Cm; sill: Cm; h: Cm} {
+  const M = modulo(C), ch = alturaFiada(C);
+  const pos = snapMod(o.pos - t / 2, M) + t / 2;
+  const w = (vaoPar(C) ? Math.max(2 * M, Math.round((o.w - C.joint) / (2 * M)) * 2 * M) : Math.max(M, snapMod(o.w - C.joint, M))) + C.joint;
+  const topo = Math.max(ch, snapMod(o.sill + o.h, ch)), sill = snapMod(o.sill, ch);
+  return {pos, w, sill, h: Math.max(ch, topo - sill)};
+}
+/**
+ * "Ajustar à modulação" de um pilar (protótipo): em cada direção onde ele interrompe uma parede, a dimensão
+ * vira t + k·M e o centro vai para a malha da parede, para as faces caírem nas juntas.
+ */
+export function ajustarPilar(M: Cm, pl: {x: Cm; y: Cm; bx: Cm; by: Cm}, lh: {x1: Cm; t: Cm} | null, lv: {y1: Cm; t: Cm} | null): {x: Cm; y: Cm; bx: Cm; by: Cm} {
+  const r = {x: pl.x, y: pl.y, bx: pl.bx, by: pl.by};
+  if (lh) { r.bx = lh.t + Math.max(0, Math.round((r.bx - lh.t) / M)) * M; const off = (r.bx - lh.t) / 2; r.x = lh.x1 + snapMod(r.x - lh.x1 - off, M) + off; }
+  if (lv) { r.by = lv.t + Math.max(0, Math.round((r.by - lv.t) / M)) * M; const off = (r.by - lv.t) / 2; r.y = lv.y1 + snapMod(r.y - lv.y1 - off, M) + off; }
+  return r;
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// edição (alteram o pavimento recebido)
+
+const quase = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6;
+const entre = (v: number, a: number, b: number): boolean => v >= Math.min(a, b) - 1e-6 && v <= Math.max(a, b) + 1e-6;
+
+/**
+ * Desloca a parede `id` na direção perpendicular ao eixo (`d` em cm: +y para a horizontal, +x para a vertical).
+ * Acompanham o movimento: as pontas das paredes perpendiculares que encostam no eixo dela, as bordas de lajes e
+ * escadas que estão sobre o eixo, as pontas de vigas sobre o eixo e os pilares centrados nele. Aberturas e graute
+ * ficam na mesma posição ao longo da parede. Altera `pav`.
+ */
+export function moverParede(pav: PavimentoL, id: string, d: Cm): boolean {
+  const w = pav.walls.find(x => x.id === id);
+  if (!w || d === 0) return false;
+  const hz = horizontal(w), eixo = hz ? w.y1 : w.x1, a0 = hz ? w.x1 : w.y1, a1 = hz ? w.x2 : w.y2;
+  // ponto (x, y) sobre o eixo antigo e dentro do trecho
+  const sobre = (x: number, y: number): boolean => hz ? quase(y, eixo) && entre(x, a0, a1) : quase(x, eixo) && entre(y, a0, a1);
+  const desloca = (o: Seg, k: 1 | 2): void => { if (hz) o[k === 1 ? 'y1' : 'y2'] += d; else o[k === 1 ? 'x1' : 'x2'] += d; };
+  for (const o of pav.walls) {
+    if (o === w) continue;
+    if (horizontal(o) === hz) continue; // colineares e paralelas ficam
+    if (sobre(o.x1, o.y1)) desloca(o, 1);
+    if (sobre(o.x2, o.y2)) desloca(o, 2);
+    normWall(o);
+  }
+  for (const b of pav.beams) { if (sobre(b.x1, b.y1)) desloca(b, 1); if (sobre(b.x2, b.y2)) desloca(b, 2); normWall(b); }
+  // bordas de retângulos (lajes e escadas) que estão sobre o eixo e se sobrepõem ao trecho
+  for (const r of [...pav.slabs, ...pav.stairs] as Seg[]) {
+    const lo = hz ? r.x1 : r.y1, hi = hz ? r.x2 : r.y2;
+    if (Math.min(hi, Math.max(a0, a1)) - Math.max(lo, Math.min(a0, a1)) <= 1e-6) continue;
+    if (hz) { if (quase(r.y1, eixo)) r.y1 += d; if (quase(r.y2, eixo)) r.y2 += d; }
+    else { if (quase(r.x1, eixo)) r.x1 += d; if (quase(r.x2, eixo)) r.x2 += d; }
+    normRect(r);
+  }
+  for (const p of pav.pillars) if (sobre(p.x, p.y)) { if (hz) p.y += d; else p.x += d; }
+  if (hz) { w.y1 += d; w.y2 += d; } else { w.x1 += d; w.x2 += d; }
+  removerDegenerados(pav);
+  return true;
+}
+
+/**
+ * Leva a ponta `k` (1 = inicial, 2 = final) da parede para a coordenada `v` ao longo do eixo (x na horizontal,
+ * y na vertical). Aberturas e graute ficam no mesmo lugar da planta (ao mover a ponta inicial, as posições, que
+ * são medidas a partir dela, são corrigidas). Recusa (false) se a parede ficar com menos de 1 cm. Altera `pav`.
+ */
+export function moverPonta(pav: PavimentoL, id: string, k: 1 | 2, v: Cm): boolean {
+  const w = pav.walls.find(x => x.id === id);
+  if (!w) return false;
+  const hz = horizontal(w), outra = k === 1 ? (hz ? w.x2 : w.y2) : (hz ? w.x1 : w.y1);
+  if (k === 1 ? v > outra - 1 : v < outra + 1) return false;
+  if (k === 1) {
+    const delta = v - (hz ? w.x1 : w.y1);
+    for (const o of pav.openings) if (o.wallId === id) o.pos -= delta;
+    for (const g of pav.grout) if (g.wallId === id) g.pos -= delta;
+    if (hz) w.x1 = v; else w.y1 = v;
+  } else if (hz) w.x2 = v; else w.y2 = v;
+  return true;
+}
+
+/** move a ponta `k` de uma viga para o ponto `p`, mantendo-a ortogonal. Altera `pav`. */
+export function moverPontaViga(pav: PavimentoL, id: string, k: 1 | 2, p: Ponto): boolean {
+  const b = pav.beams.find(x => x.id === id);
+  if (!b) return false;
+  const fixo = k === 1 ? {x: b.x2, y: b.y2} : {x: b.x1, y: b.y1}, q = ortogonal(fixo, p);
+  if (q.x === fixo.x && q.y === fixo.y) return false;
+  if (k === 1) { b.x1 = q.x; b.y1 = q.y; } else { b.x2 = q.x; b.y2 = q.y; }
+  normWall(b);
+  return true;
+}
+
+/** canto de um retângulo (laje ou escada): 0 = (x1, y1), 1 = (x2, y1), 2 = (x2, y2), 3 = (x1, y2) */
+export function moverCanto(r: Seg, canto: 0 | 1 | 2 | 3, p: Ponto): boolean {
+  const n = {...r};
+  if (canto === 0 || canto === 3) n.x1 = p.x; else n.x2 = p.x;
+  if (canto === 0 || canto === 1) n.y1 = p.y; else n.y2 = p.y;
+  if (n.x1 === n.x2 || n.y1 === n.y2) return false;
+  Object.assign(r, normRect(n));
+  return true;
+}
+/** translada um retângulo ou segmento */
+export function transladar(s: Seg, dx: Cm, dy: Cm): void { s.x1 += dx; s.x2 += dx; s.y1 += dy; s.y2 += dy; }
+
+/** exclui um elemento; a parede leva junto as aberturas e o graute dela. Altera `pav`. */
+export function excluirElemento(pav: PavimentoL, tipo: TipoElemento, id: string): boolean {
+  const k = LISTA_DO_TIPO[tipo], lista = pav[k] as {id: string}[], n = lista.length;
+  (pav[k] as {id: string}[]) = lista.filter(o => o.id !== id);
+  if (tipo === 'parede') limparOrfaos(pav);
+  return (pav[k] as unknown[]).length < n;
+}
+/** aberturas e graute de paredes que não existem mais */
+export function limparOrfaos(pav: PavimentoL): void {
+  const ids = new Set(pav.walls.map(w => w.id));
+  pav.openings = pav.openings.filter(o => ids.has(o.wallId));
+  pav.grout = pav.grout.filter(g => ids.has(g.wallId));
+}
+/** paredes e vigas que ficaram com comprimento zero depois de uma edição */
+function removerDegenerados(pav: PavimentoL): void {
+  pav.walls = pav.walls.filter(w => comprimento(w) > 0);
+  pav.beams = pav.beams.filter(b => comprimento(b) > 0);
+  pav.slabs = pav.slabs.filter(s => s.x1 !== s.x2 && s.y1 !== s.y2);
+  pav.stairs = pav.stairs.filter(s => s.x1 !== s.x2 && s.y1 !== s.y2);
+  limparOrfaos(pav);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// pavimentos e projeto
+
+/** cópia de um pavimento com ids novos (aberturas, graute e níveis remapeados) — protótipo, cloneFloor */
+export function copiarPavimento(f: PavimentoL, nome: string, novoId: () => string): PavimentoL {
+  const idm = new Map<string, string>(), nm = new Map<string, string>();
+  const walls = f.walls.map(w => { const id = novoId(); idm.set(w.id, id); return {...w, id}; });
+  const niveis = (f.niveis ?? []).map(n => { const id = novoId(); nm.set(n.id, id); return {...n, id}; });
+  const comNivel = <T extends object>(o: T): T => { const nv = (o as {nv?: unknown}).nv; return typeof nv === 'string' ? {...o, nv: nm.get(nv)} : o; };
+  return {
+    id: novoId(), name: nome, repeat: 1, niveis,
+    walls: walls.map(comNivel),
+    openings: f.openings.map(o => ({...o, id: novoId(), wallId: idm.get(o.wallId) ?? o.wallId})),
+    grout: f.grout.map(g => ({...g, id: novoId(), wallId: idm.get(g.wallId) ?? g.wallId})),
+    slabs: f.slabs.map(o => comNivel({...o, id: novoId()})),
+    beams: f.beams.map(o => comNivel({...o, id: novoId(), cargas: [...(o.cargas ?? [])]})),
+    stairs: f.stairs.map(o => comNivel({...o, id: novoId()})),
+    pillars: f.pillars.map(o => ({...o, id: novoId()}))
+  };
+}
+export const pavimentoVazio = (id: string, nome: string): PavimentoL =>
+  ({id, name: nome, repeat: 1, walls: [], openings: [], slabs: [], beams: [], stairs: [], grout: [], pillars: [], niveis: []});
+
+/** projeto com a lista de pavimentos e o espelho do pavimento ativo no topo (formato do arquivo) */
+export interface ProjetoL { floors: PavimentoL[]; active?: string; [k: string]: unknown; }
+
+/**
+ * Aplica uma edição a um pavimento sem tocar no projeto recebido: copia o projeto, chama `fn` com o pavimento
+ * da cópia, normaliza (paredes da esquerda para a direita / de cima para baixo, retângulos com x1 < x2,
+ * aberturas e graute órfãos removidos) e deixa esse pavimento como ativo, espelhado no topo do projeto
+ * (o arquivo guarda o pavimento ativo em `walls`, `openings`… além de `floors`). Devolve a cópia.
+ */
+export function editarPavimento<P extends ProjetoL>(S: P, pavId: string, fn: (f: PavimentoL, S: P) => void): P {
+  const N = JSON.parse(JSON.stringify(S)) as P; // o projeto é JSON puro (é o que vai para o arquivo)
+  const f = N.floors.find(x => x.id === pavId) ?? N.floors[0]!;
+  fn(f, N);
+  f.walls.forEach(w => normWall(w)); f.beams.forEach(b => normWall(b)); f.slabs.forEach(s => normRect(s)); f.stairs.forEach(s => normRect(s));
+  limparOrfaos(f);
+  sincronizarAtivo(N, f.id);
+  return N;
+}
+/** torna `pavId` o pavimento ativo e espelha as listas dele no topo do projeto (altera `S`) */
+export function sincronizarAtivo(S: ProjetoL, pavId: string): void {
+  const f = S.floors.find(x => x.id === pavId) ?? S.floors[0]!;
+  S.active = f.id;
+  for (const k of FLOOR_KEYS) (S as Record<string, unknown>)[k] = f[k];
+}
