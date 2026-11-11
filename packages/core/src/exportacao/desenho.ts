@@ -11,7 +11,7 @@ import {estType} from '../motor/fundacoes';
 import {posicoesEstacas} from '../resultados/modelo3d';
 
 export type Cor = [number, number, number];
-export type CamadaId = 'bloco' | 'especial' | 'canaleta' | 'graute' | 'armadura' | 'vao' | 'concreto' | 'fundacao' | 'estaca' | 'referencia' | 'cota' | 'texto';
+export type CamadaId = 'bloco' | 'especial' | 'canaleta' | 'graute' | 'armadura' | 'vao' | 'concreto' | 'fundacao' | 'estaca' | 'referencia' | 'cota' | 'eixo' | 'texto';
 export type Primitiva =
   | {t: 'linha'; c: CamadaId; x1: number; y1: number; x2: number; y2: number; tracejado?: boolean; /** cor no PDF (no DXF vale a da camada) */ cor?: Cor; espessura?: number}
   | {t: 'poli'; c: CamadaId; pts: number[]; fechada: boolean; fundo?: Cor}
@@ -33,6 +33,7 @@ export const CAMADAS_PADRAO: Record<CamadaId, {nome: string; cor: number; descri
   estaca: {nome: 'HXF-ESTACA', cor: 1, descricao: 'Estacas'},
   referencia: {nome: 'HXF-REFERENCIA', cor: 8, descricao: 'Paredes de referência na fundação'},
   cota: {nome: 'HXF-COTA', cor: 2, descricao: 'Cotas'},
+  eixo: {nome: 'HXF-EIXO', cor: 1, descricao: 'Eixos das paredes (A, B… e 1, 2…)'},
   texto: {nome: 'HXF-TEXTO', cor: 7, descricao: 'Nomes e textos'}
 };
 

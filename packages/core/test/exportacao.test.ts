@@ -40,13 +40,14 @@ describe('pranchas', () => {
     expect(escalaQueCabe({x0: 0, y0: 0, x1: 3000, y1: 450}, 50, 'A3', true)).toEqual({escala: 100, cabe: true});
     expect(escalaQueCabe({x0: 0, y0: 0, x1: 3000, y1: 450}, 50, 'A3', false)).toEqual({escala: 50, cabe: false});
   });
-  it('leiaute NBR em A3: uma folha por grupo (1ª e 2ª fiadas, elevações, formas e quantitativo), numeradas 01/N … N/N', () => {
-    // sem o resultado do concreto (conc) não há armação nem quadro de ferros; a laje lançada dá a planta de formas
+  it('leiaute NBR em A3: uma folha por grupo (fiadas, modulação a 1:25 uma parede por folha, formas, quadro de ferros e quantitativo), numeradas 01/N … N/N', () => {
+    // sem o resultado do concreto não há armação; a laje lançada dá a planta de formas e as barras verticais das paredes, o quadro de ferros
     const {S, pag} = casa(), P = gerarPranchas({S, pag}, {...modeloPadrao(), formato: 'A3', leiaute: 'nbr'}, D);
-    expect(P.map(p => p.titulo)).toEqual(['Planta da 1ª fiada (marcação)', 'Planta da 2ª fiada', 'Elevações das paredes', 'Planta de formas', 'Quantitativo de materiais']);
+    expect(P.map(p => p.titulo)).toEqual(['Planta da 1ª fiada (marcação)', 'Plantas das fiadas', 'Modulação das paredes (1/4)', 'Modulação das paredes (2/4)',
+      'Modulação das paredes (3/4)', 'Modulação das paredes (4/4)', 'Planta de formas', 'Quadro de ferros', 'Quantitativo de materiais']);
     const folha = (i: number) => P[i]!.papel.find(p => p.t === 'texto' && /^\d\d\/\d\d$/.test(p.s));
-    expect(folha(0)).toMatchObject({s: '01/05'}); expect(folha(4)).toMatchObject({s: '05/05'});
-    expect(P[2]!.vistas).toHaveLength(4);
+    expect(folha(0)).toMatchObject({s: '01/09'}); expect(folha(8)).toMatchObject({s: '09/09'});
+    expect(P.slice(2, 6).map(p => p.escalas)).toEqual([[25], [25], [25], [25]]);
     expect(P[0]!.papel.some(p => p.t === 'texto' && p.s === 'ESCALA')).toBe(true);
   });
   it('com pendências, a prancha leva a marca de preliminar', () => {
@@ -109,10 +110,10 @@ describe('leiaute com coluna lateral (padrão do escritório)', () => {
     expect(s.some(x => x.startsWith('1. O concreto deve ter'))).toBe(true);
     expect(s).toContain(`01/${String(P.length).padStart(2, '0')}`);
   });
-  it('os grupos dividem a folha: a casa inteira cabe numa A1, com as vistas numeradas e o conteúdo listando os grupos', () => {
+  it('os grupos dividem a folha: as plantas e as primeiras modulações dividem a A1, com as vistas numeradas e o conteúdo listando os grupos', () => {
     const {S, pag} = casa(), P = gerarPranchas({S, pag}, modeloPadrao(), D);
-    expect(P[0]!.vistas.length).toBeGreaterThan(4);
-    expect(P[0]!.titulo.startsWith('Planta da 1ª fiada (marcação), planta da 2ª fiada, elevações das paredes')).toBe(true);
+    expect(P[0]!.vistas.length).toBeGreaterThanOrEqual(4);
+    expect(P[0]!.titulo.startsWith('Planta da 1ª fiada (marcação), plantas das fiadas e modulação das paredes')).toBe(true);
     const n = P[0]!.papel.filter(p => p.t === 'texto' && p.al === 'centro' && p.negrito && /^\d+$/.test(p.s)).map(p => (p as {s: string}).s);
     expect(n.slice(0, 3)).toEqual(['1', '2', '3']);
   });

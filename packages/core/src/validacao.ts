@@ -3,7 +3,7 @@
  */
 export const FAIXAS: Readonly<Record<string, readonly [number, number]>> = {
   t: [5, 40], bh: [4, 40], joint: [0, 3], wallH: [60, 600], grid: [1, 100], apoio: [0, 100], folgaVed: [0, 20], apoioViga: [0, 100],
-  coximL: [0, 200], coximF: [0, 5], espelho: [14, 20], pilMax: [0, 500], grampoEsp: [0, 200], cola: [0, 5], canalCada: [0, 50],
+  coximL: [0, 200], coximF: [0, 5], espelho: [14, 20], pilMax: [0, 500], grampoEsp: [0, 200], cola: [0, 5], canalCada: [0, 50], esperaPhi: [20, 100],
   fck: [20, 50], fyk: [250, 600], cLaje: [1.5, 6], cViga: [2, 6], alphaF: [0, 3],
   gRev: [0, 20], qUso: [0, 20], pPar: [0, 10], V0: [25, 55], S1: [0.5, 1.2], S3: [0.8, 1.2], Ca: [0.5, 2.5], cp: [0, 2], cob: [1, 6],
   gConc: [20, 30], gGraute: [18, 26], fpkEco: [0.5, 10], vergaMax: [1, 6], qEscada: [0, 10], aliq: [0.3, 1],

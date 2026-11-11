@@ -94,14 +94,14 @@ export function Entregaveis({A, S, trocar, aoPendencias}: {A: Analise; S: any; t
             </Dois>
             <Dois>
               <label className="campo"><span>Escala das plantas</span><select value={M.escalaPlanta} onChange={e => setM({escalaPlanta: +e.target.value})}>{ESCALAS.map(e => <option key={e} value={e}>1:{e}</option>)}</select></label>
-              <label className="campo"><span>Escala das elevações</span><select value={M.escalaElevacao} onChange={e => setM({escalaElevacao: +e.target.value})}>{ESCALAS.map(e => <option key={e} value={e}>1:{e}</option>)}</select></label>
+              <label className="campo"><span>Escala da modulação das paredes</span><select value={M.escalaElevacao} onChange={e => setM({escalaElevacao: +e.target.value})}>{ESCALAS.map(e => <option key={e} value={e}>1:{e}</option>)}</select></label>
             </Dois>
             <label className="check"><input type="checkbox" checked={M.escalaAuto} onChange={e => setM({escalaAuto: e.target.checked})} />Aumentar a escala quando o desenho não couber na folha</label>
             <label className="check"><input type="checkbox" checked={M.medidas} onChange={e => setM({medidas: e.target.checked})} />Comprimento escrito em cada bloco</label>
             {M.leiaute === 'coluna' && <label className="campo"><span>Notas de projeto adicionais (uma por linha)</span>
               <textarea rows={3} defaultValue={M.notas} onBlur={e => { if (e.target.value !== M.notas) setM({notas: e.target.value}); }} placeholder="As notas de materiais, normas e cobrimentos já saem do projeto." /></label>}
             <div className="rotulo" style={{marginTop: 6}}>Pranchas</div>
-            {([['fiada1', 'Planta da 1ª fiada (marcação)'], ['fiada2', 'Planta da 2ª fiada'], ['elevacoes', 'Elevações das paredes'], ['fundacao', 'Locação da fundação'], ['formas', 'Plantas de formas'], ['armacao', 'Armação das lajes e vigas'], ['ferros', 'Quadro de ferros'], ['quantitativo', 'Quantitativo de materiais']] as const).map(([k, r]) => (
+            {([['fiada1', 'Planta da 1ª fiada (marcação)'], ['fiada2', 'Plantas da 2ª fiada e da fiada de canaletas'], ['elevacoes', 'Modulação das paredes'], ['fundacao', 'Locação da fundação'], ['formas', 'Plantas de formas'], ['armacao', 'Armação das lajes e vigas'], ['ferros', 'Quadro de ferros'], ['quantitativo', 'Quantitativo de materiais']] as const).map(([k, r]) => (
               <label key={k} className="check"><input type="checkbox" checked={M.pranchas[k]} onChange={e => setM({pranchas: {...M.pranchas, [k]: e.target.checked}})} />{r}</label>
             ))}
             <details>

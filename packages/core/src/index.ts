@@ -24,3 +24,4 @@ export * from './exportacao/entregaveis';
 export * from './exportacao/escrita';
 export * from './exportacao/estrutura';
 export * from './exportacao/notas';
+export * from './exportacao/modulacao';
