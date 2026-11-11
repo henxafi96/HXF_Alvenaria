@@ -143,6 +143,27 @@ export function quantidadeTelas(area: number): {paineis: number; kg: number} {
 /** comprimento do bloco de enchimento (cm): EPS em barras de 100, cerâmico de 20 */
 export const comprimentoBloco = (ench: string): number => (ench === 'ceramica' ? 20 : 100);
 
+/** quantidades numéricas da laje treliçada (lista de materiais): enchimento, área por tipo e altura, treliças (m) e área de tela */
+export function quantidadesTrelicadas(tipos: readonly TipoVigota[], lajes: readonly any[]): {
+  enchimento: {tipo: string; dim: string; n: number}[]; area: {tipo: string; h: number; A: number; capa: number; ie: number; bw: number}[]; trelicas: {nome: string; h: number; m: number}[]; telas: number;
+} {
+  const ench = new Map<string, {dim: string; tipo: string; n: number}>();
+  for (const v of tipos) {
+    if (v.dd === 'y' && tipos.some(o => o.laje === v.laje && o.dd === 'x')) continue;
+    const hn = v.h - v.capa, larg = v.ie - v.bw, Lb = comprimentoBloco(v.ench), k = `${v.ench}|${fmt(hn)}|${fmt(larg)}|${Lb}`;
+    const e = ench.get(k) ?? {dim: `${fmt(hn)}/${fmt(larg)}/${Lb}`, tipo: v.ench === 'ceramica' ? 'CERÂMICO' : 'EPS', n: 0};
+    e.n += v.n * Math.ceil((v.comp - 10) / Lb - 1e-9); ench.set(k, e);
+  }
+  const area: {tipo: string; h: number; A: number; capa: number; ie: number; bw: number}[] = [];
+  for (const r of lajes) if (r.tipo === 'tre1' || r.tipo === 'tre2') {
+    const tipo = r.tipo === 'tre2' ? 'bidirecional' : 'unidirecional', sl = r.p.sl ?? {}, o = area.find(x => x.tipo === tipo && x.h === r.h);
+    if (o) o.A += r.p.Lx * r.p.Ly / 1e4; else area.push({tipo, h: r.h, A: r.p.Lx * r.p.Ly / 1e4, capa: sl.capa ?? 4, ie: sl.ie ?? 42, bw: sl.bw ?? 9});
+  }
+  const tr = new Map<string, {h: number; m: number}>();
+  for (const v of tipos) { const o = tr.get(v.trelica) ?? {h: v.hTrelica, m: 0}; o.m += v.n * v.comp / 100; tr.set(v.trelica, o); }
+  return {enchimento: [...ench.values()], area, trelicas: [...tr.entries()].map(([nome, o]) => ({nome, ...o})), telas: telasNegativas(lajes).reduce((a, t) => a + t.area, 0)};
+}
+
 /** tabelas da laje treliçada: blocos de enchimento, área por tipo e altura, e treliças (m e peças de 6 m com +10%) */
 export function tabelasTrelicadas(tipos: readonly TipoVigota[], lajes: readonly any[]): {enchimento: string[][]; area: string[][]; trelicas: string[][]; telas: string[][]} {
   const ench = new Map<string, {dim: string; tipo: string; n: number}>();
