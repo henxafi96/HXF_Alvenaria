@@ -1,0 +1,78 @@
+/* Detalhamento das escadas: planta do lance, corte longitudinal com as armaduras e arranque na fundação. */
+import {readFileSync} from 'node:fs';
+import {describe, expect, it} from 'vitest';
+import {
+  arranqueDaEscada, desenhoCorteEscada, desenhoPlantaEscada, escadasParaDetalhe, geometriaLance, barrasDoProjeto, gerarPranchas, modeloPadrao,
+  type Primitiva
+} from '../src';
+import {migrate, paginate, floorView, calcStructure, concAll, fundAll, fundAutoEls, hook90} from '../src/motor';
+
+/** protótipo "escada-patamar": E1 do piso (0) ao patamar LP1 (+150) em +y, E2 do patamar ao pavimento (+290) em −x */
+function projeto(comFundacao: boolean) {
+  const S = migrate(JSON.parse(readFileSync(new URL('../../../prototipo/test/fixtures/escada-patamar.json', import.meta.url), 'utf8')));
+  const pag: Record<string, any> = Object.fromEntries(S.floors.map((f: any) => [f.id, paginate(floorView(S, f))]));
+  let alv = calcStructure(S, pag);
+  if (comFundacao) { S.fund.els = fundAutoEls(S, pag, alv, 'radier'); alv = calcStructure(S, pag); }
+  else S.fund.els = {blocos: [], sapatas: [], baldrames: [], radiers: []};
+  const conc = concAll(S, pag, alv), fund = comFundacao ? fundAll(S, pag, alv) : null;
+  return {S, pag, alv, conc, fund};
+}
+const textos = (ps: Primitiva[]) => ps.filter((p): p is Extract<Primitiva, {t: 'texto'}> => p.t === 'texto').map(p => p.s);
+
+describe('geometria dos lances', () => {
+  it('E1: 270 cm em +y, 150 cm de desnível → n = round(150/17,5) = 9 espelhos de 16,7 e pisos de 30; saída no piso, chegada na viga do patamar', () => {
+    const {S, conc} = projeto(false), g = geometriaLance(conc.stairs!.find((r: any) => r.name === 'E1'), '', S.config, 2.5);
+    expect(g.Lh).toBe(270); expect(g.rise).toBe(150); expect(g.n).toBe(9); expect(g.piso).toBe(30); expect(g.espelho).toBeCloseTo(150 / 9, 9);
+    expect(g.largura).toBe(120); expect(g.cosA).toBeCloseTo(270 / Math.hypot(270, 150), 9);
+    expect(g.apoios.saida).toBe('piso do pavimento'); expect(g.apoios.chegada).toBe('viga VP1');
+  });
+});
+
+describe('desenhos da escada', () => {
+  it('corte: chamadas de N1, N2 e N3 iguais ao quadro; níveis +0,00 e +1,50; 9 pisos de 30', () => {
+    const {S, conc} = projeto(false), r = conc.stairs!.find((x: any) => x.name === 'E1'), g = geometriaLance(r, '', S.config, 2.5);
+    const rows = conc.bars.filter((b: any) => b.el === 'E1'), d = desenhoCorteEscada(g, rows, 'Corte'), t = textos(d.prims);
+    for (const pos of ['N1', 'N2', 'N3']) { const b = rows.find((x: any) => x.pos === pos)!; expect(t.some(s => s.startsWith(`${b.n} ${pos} Ø`) && s.includes(`C=${b.comp}`))).toBe(true); }
+    expect(t).toContain('+0,00'); expect(t).toContain('+1,50');
+    expect(t.some(s => s.startsWith('270 (9 pisos de 30'))).toBe(true);
+    // N1 tem comprimento Linc − 2c + 2·max(10, h − 2c): o desenho segue a mesma conta
+    const n1 = rows.find((x: any) => x.pos === 'N1')!, Lin = 270 / g.cosA;
+    expect(n1.comp).toBe(Math.ceil(Lin - 5 + 2 * Math.max(10, 12 - 5)));
+  });
+  it('planta: degraus (n − 1 linhas), seta SOBE e as chamadas de N1 e N2', () => {
+    const {S, conc} = projeto(false), g = geometriaLance(conc.stairs!.find((x: any) => x.name === 'E2'), '', S.config, 2.5);
+    const rows = conc.bars.filter((b: any) => b.el === 'E2'), d = desenhoPlantaEscada(g, rows, 'Planta'), t = textos(d.prims);
+    expect(d.prims.filter(p => p.t === 'linha' && p.c === 'concreto')).toHaveLength(g.n - 1);
+    expect(t).toContain('SOBE'); expect(t.some(s => / N1 Ø/.test(s))).toBe(true); expect(t.some(s => / N2 Ø/.test(s))).toBe(true);
+  });
+});
+
+describe('arranque da escada', () => {
+  it('só no lance do térreo que nasce no piso, com fundação: mesma bitola e quantidade de N1; C = ⌈55φ + (h − cob) + hook90⌉ (Ø6,3: 35 + 7,5 + 10 = 52,5 → 53)', () => {
+    const {S, conc, pag, fund} = projeto(true), esc = escadasParaDetalhe({S, conc});
+    const e1 = esc.find(x => x.g.nome === 'E1')!, e2 = esc.find(x => x.g.nome === 'E2')!;
+    expect(e2.arr).toBeNull();
+    const n1 = conc.bars.find((b: any) => b.el === 'E1' && b.pos === 'N1')!, emb = (S.fund.els.radiers[0].h ?? S.fund.radH) - S.fund.cob;
+    expect(e1.arr).toMatchObject({pos: 'N4', phi: n1.phi, n: n1.n, espera: Math.ceil(55 * n1.phi / 10), gancho: hook90(n1.phi)});
+    expect(e1.arr!.comp).toBe(Math.ceil(Math.ceil(55 * n1.phi / 10) + emb + hook90(n1.phi)));
+    expect(barrasDoProjeto({S, pag, conc, fund}).some(b => b.el === 'E1' && b.pos === 'N4' && /arranque/.test(b.obs))).toBe(true);
+    expect(textos(desenhoCorteEscada(e1.g, conc.bars, 'c', e1.arr).prims).some(s => /N4 .*\(arranque\)/.test(s))).toBe(true);
+  });
+  it('sem fundação lançada não há arranque', () => {
+    const {S, conc} = projeto(false);
+    expect(escadasParaDetalhe({S, conc}).every(x => x.arr === null)).toBe(true);
+    expect(arranqueDaEscada(escadasParaDetalhe({S, conc})[0]!.g, [], 10)).toBeNull();
+  });
+  it('pranchas: grupo "Escadas" com planta e corte a 1:25 por lance', () => {
+    const {S, pag, alv, conc, fund} = projeto(true);
+    const P = gerarPranchas({S, pag, alv, conc, fund}, modeloPadrao(), {obra: '', cliente: '', endereco: '', revisao: '0', data: '', preliminar: false});
+    const vs = P.flatMap(p => p.vistas.map(v => v.desenho.titulo)).filter(t => /escada/.test(t));
+    expect(vs).toEqual(['Planta da escada E1', 'Corte longitudinal da escada E1', 'Planta da escada E2', 'Corte longitudinal da escada E2']);
+  });
+});
+describe('arranque, valor de referência', () => {
+  it('Ø6,3 sobre radier h 12 com cobrimento 4,5: 55 × 0,63 = 34,65 → 35; 35 + 7,5 + hook90(6,3) = 10 → 53 cm', () => {
+    const {S, conc} = projeto(true), e1 = escadasParaDetalhe({S, conc}).find(x => x.g.nome === 'E1')!;
+    expect(hook90(6.3)).toBe(10); expect(e1.arr).toMatchObject({phi: 6.3, espera: 35, embut: 7.5, comp: 53});
+  });
+});

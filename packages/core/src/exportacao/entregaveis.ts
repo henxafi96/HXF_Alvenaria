@@ -8,7 +8,8 @@ import {type LinhaFerro} from '../motor/norma';
 import {barrasDaParede, barrasHorizontais, desenhoModulacao, type AcoDaParede, fiadaDeCanaleta, leituraDaPlanta} from './modulacao';
 import {concretoEForma, decimais, desenhoArmacaoLajes, desenhoFormas, desenhoSecaoViga, desenhoViga, ESCALA_SECAO, linhasQuadroFerros, resumoComPerdas, vigasParaDetalhe} from './estrutura';
 import {floorHeight} from '../motor/paginacao';
-import {arranquesDasParedes, desenhoArmaduraRadier, desenhoSecaoRadier} from './fundacao';
+import {arranquesDasParedes, desenhoArmaduraRadier, desenhoSecaoRadier, embutimentoArranque} from './fundacao';
+import {arranqueDaEscada, desenhoCorteEscada, desenhoPlantaEscada, geometriaLance, linhaArranqueEscada, type ArranqueEscada, type GeometriaLance} from './escada';
 import {desenhoPlantaVigotas, desenhoSecaoTrelicada, desenhoTabelasTrelicadas, desenhoVigota, quantidadeTelas, tabelasTrelicadas, telasNegativas, TELA_NEGATIVA, vigotasDosPaineis} from './trelicadas';
 import type {Linha, ResultadoPaginacao} from '../motor/paginacao';
 import {quantitativoAlvenaria} from '../resultados/quantitativo';
@@ -81,6 +82,9 @@ export function desenhosDoProjeto(E: EntradaEntregaveis, M: ModeloExportacao): {
     }
     // elevação na escala das plantas e a seção A-A em 1:25, lado a lado (padrão do escritório)
     const rows = barrasDoProjeto(E), vigas = vigasParaDetalhe(E.S, conc, E.fund ?? null, bases);
+    // escadas: planta do lance na escala das plantas e o corte longitudinal com as armaduras a 1:25
+    const esc = escadasParaDetalhe(E);
+    if (esc.length) out.push({grupo: 'Escadas', escala: M.escalaPlanta, desenhos: esc.flatMap(({g, arr}) => [desenhoPlantaEscada(g, rows, `Planta da escada ${g.el}`), desenhoCorteEscada(g, rows, `Corte longitudinal da escada ${g.el}`, arr)]), escalas: esc.flatMap(() => [M.escalaPlanta, ESCALA_SECAO])});
     if (vigas.length) out.push({grupo: 'Armação das vigas', escala: M.escalaPlanta, desenhos: vigas.flatMap(v => [desenhoViga(v, rows), desenhoSecaoViga(v, rows)]), escalas: vigas.flatMap(() => [M.escalaPlanta, ESCALA_SECAO])});
   }
   return out;
@@ -123,7 +127,19 @@ export function basesDosPavimentos(E: Pick<EntradaEntregaveis, 'S' | 'pag'>): Re
 
 /** linhas do quadro de ferros: armadura vertical das paredes, concreto e fundação */
 export const barrasDoProjeto = (E: Pick<EntradaEntregaveis, 'conc' | 'fund'> & Partial<Pick<EntradaEntregaveis, 'S' | 'pag' | 'alv'>>): LinhaFerro[] =>
-  [...(E.S && E.pag ? [...acoDasParedes(E as Pick<EntradaEntregaveis, 'S' | 'pag' | 'alv'>).values()].flatMap(a => a.linhas) : []), ...(E.conc?.bars ?? []), ...(E.fund?.bars ?? []), ...arranques(E)];
+  [...(E.S && E.pag ? [...acoDasParedes(E as Pick<EntradaEntregaveis, 'S' | 'pag' | 'alv'>).values()].flatMap(a => a.linhas) : []), ...(E.conc?.bars ?? []), ...(E.fund?.bars ?? []), ...arranques(E),
+    ...escadasParaDetalhe(E).flatMap(({g, arr}) => (arr ? [linhaArranqueEscada(g, arr)] : []))];
+/** lances de escada calculados, com o arranque quando o lance do térreo nasce no piso e há fundação lançada */
+export function escadasParaDetalhe(E: Pick<EntradaEntregaveis, 'conc'> & Partial<Pick<EntradaEntregaveis, 'S'>>): {g: GeometriaLance; arr: ArranqueEscada | null}[] {
+  const stairs: any[] = E.conc?.stairs ?? []; if (!stairs.length || !E.S) return [];
+  const S: any = E.S, multi = S.floors.length > 1, c = S.conc?.cLaje ?? 2.5, els = S.fund?.els, f0 = S.floors[0];
+  const temFund = !!els && [els.blocos, els.sapatas, els.baldrames, els.radiers].some((a: unknown[] | undefined) => a?.length);
+  return stairs.map(r => {
+    const f = r.rec.f, g = geometriaLance(r, multi ? f.name + ' · ' : '', S.config, c);
+    const arr = temFund && f.id === f0?.id && g.base <= 1 && g.apoios.saida === 'piso do pavimento' ? arranqueDaEscada(g, E.conc?.bars ?? [], embutimentoArranque(S.fund), S.config.esperaPhi) : null;
+    return {g, arr};
+  });
+}
 /** arranques das paredes do térreo, quando há fundação lançada */
 function arranques(E: Partial<Pick<EntradaEntregaveis, 'S' | 'pag'>>): LinhaFerro[] {
   const els = E.S?.fund?.els, f0 = E.S?.floors[0], R0 = f0 && E.pag ? E.pag[f0.id] : undefined;
