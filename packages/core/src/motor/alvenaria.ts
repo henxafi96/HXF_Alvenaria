@@ -42,6 +42,8 @@ export const ARG: FaixaArgamassa[] = [
 ];
 /** barras CA-50 usadas na alvenaria (cm²) */
 export const BARS: {d: number; A: number}[] = [{d: 6.3, A: 0.312}, {d: 8, A: 0.503}, {d: 10, A: 0.785}, {d: 12.5, A: 1.227}, {d: 16, A: 2.011}];
+/** barras da alvenaria armada: mínimo Ø8 (decisão do revisor de 11/11/2026: não se usa Ø6,3 em alvenaria estrutural) */
+export const BARS_ALVENARIA = BARS.filter(b => b.d >= 8);
 /** treliça plana de junta (CA-60), 2 fios longitudinais */
 export const TRELICAS: {nome: string; d: number; A: number}[] = [
   {nome: 'treliça plana Ø4,2', d: 4.2, A: 2 * 0.139}, {nome: 'treliça plana Ø5,0', d: 5.0, A: 2 * 0.196}, {nome: 'treliça plana Ø6,0', d: 6.0, A: 2 * 0.283}
@@ -178,7 +180,7 @@ export function designBeam(Md: number, Vd: number, b: number, h: number, fd: num
   Object.assign(res, {x, z, fyd, AsCalc, AsMin, As});
   let sol: {txt: string; A: number} | null = null;
   if (tipo === 'trelica') { tl: for (let n = 1; n <= 2; n++) for (const tr of TRELICAS) if (n * tr.A >= As - 1e-9) { sol = {txt: `${n} ${tr.nome} (CA-60)${n > 1 ? ' em juntas consecutivas' : ''}`, A: n * tr.A}; break tl; } }
-  else { ob: for (const n of [1, 2]) for (const bb of BARS) if (n * bb.A >= As - 1e-9 && (n === 1 || bb.d >= 8)) { sol = {txt: `${n}Ø${String(bb.d).replace('.', ',')} CA-50`, A: n * bb.A}; break ob; } }
+  else { ob: for (const n of [1, 2]) for (const bb of BARS_ALVENARIA) if (n * bb.A >= As - 1e-9) { sol = {txt: `${n}Ø${String(bb.d).replace('.', ',')} CA-50`, A: n * bb.A}; break ob; } }
   if (!sol) return {...res, ok: false, why: 'armadura necessária acima do que cabe na peça'};
   res.sol = sol;
   const rho = Math.min(sol.A / (b * d), 0.02), fvk = tipo === 'trelica' ? arg.fv0 : Math.min(0.35 + 17.5 * rho, 0.7), tau = Vd / (b * d) * 10;
@@ -523,7 +525,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
         let AsM = 0, sp: number | null = null;
         if (tens > ftd) {
           AsM = Math.max(0, (g * Mk * 100 / (0.85 * t * 50) - 0.9 * nG) / fyd50);
-          const bar = BARS.find(b => AsM <= 0 || b.A / AsM * 100 >= 40) || BARS[BARS.length - 1]!;
+          const bar = BARS_ALVENARIA.find(b => AsM <= 0 || b.A / AsM * 100 >= 40) || BARS_ALVENARIA[BARS_ALVENARIA.length - 1]!;
           sp = AsM > 0 ? Math.min(120, Math.floor(bar.A / AsM * 100 / 5) * 5) : 120;
           r.foraBar = `Ø${String(bar.d).replace('.', ',')} a cada ${sp} cm`;
         }
