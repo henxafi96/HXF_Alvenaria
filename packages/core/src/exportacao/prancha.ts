@@ -81,7 +81,9 @@ export function distribuirItens(itens: {desenho: Desenho; escala: number}[], M: 
   const TIT = lei === 'coluna' ? 16 : 8, ESP = 10;
   for (const {desenho: d, escala} of itens) {
     const {escala: e, cabe} = escalaQueCabe(d.limites, escala, M.formato, M.escalaAuto, lei);
-    const [w, h] = tamanho(d.limites, e);
+    const [w0, h] = tamanho(d.limites, e);
+    // no leiaute em coluna o título fica embaixo e pode ser mais largo que o desenho (seção de viga a 1:25)
+    const w = lei === 'coluna' ? Math.max(w0, d.titulo.length * 4.6 * 0.56 + 16) : w0;
     if (x + w > A.x1 && atual.vistas.length) { x = A.x0; topo -= alturaFila + ESP; alturaFila = 0; }
     if (topo - TIT - h < A.y0 && atual.vistas.length) { folhas.push(atual); atual = {vistas: [], escalas: [], avisos: []}; x = A.x0; topo = A.y1; alturaFila = 0; }
     atual.vistas.push({desenho: d, escala: e, x, y: lei === 'coluna' ? topo - h : topo - TIT - h});
