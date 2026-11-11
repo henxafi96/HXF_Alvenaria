@@ -20,6 +20,7 @@ import {quantitativoAlvenaria} from '../resultados/quantitativo';
 import {desenhoFiada, desenhoFundacao, limitesDe, type Desenho, type Primitiva} from './desenho';
 import {distribuir, distribuirItens, papelDaPrancha, tabelaPapel, tabelasEmFolhas, areaUtil, tituloDaVista, type ModeloExportacao, type DadosProjeto, type Prancha} from './prancha';
 import {legendaBlocos, notasDeProjeto, tabelaPinos} from './notas';
+import {vistas3D, type Cena3D} from './vistas3d';
 
 /** dados do arquivo de projeto usados pelos entregáveis */
 export interface ProjetoEntregaveis {
@@ -223,6 +224,17 @@ export function secoesDeCanaleta(R: Pick<ResultadoPaginacao, 'lines' | 'slabs'>)
   return {U, J: J ? laje : null, forma: forma ? laje : null};
 }
 
+const ESCALAS_3D = [20, 25, 30, 40, 50, 60, 75, 100, 125, 150, 200, 250, 300, 400, 500];
+/** cena das vistas 3D: pavimentos paginados (com as repetições) e a fundação lançada */
+export function cenaDoProjeto(E: EntradaEntregaveis): Cena3D {
+  const C = E.S.config, fund = E.S.fund;
+  return {
+    pavs: E.S.floors.filter(f => E.pag[f.id]).map(f => ({id: f.id, nome: f.name, repete: f.repeat || 1, R: E.pag[f.id]!, escadas: f.stairs ?? []})),
+    C: {bh: C.bh, joint: C.joint ?? 1, wallH: C.wallH ?? 280, espelho: C.espelho},
+    fund: fund?.els ? {els: {blocos: [], sapatas: [], baldrames: [], radiers: [], ...(fund.els as Partial<ElementosFundacao>)}, K: E.fund ?? null, Fp: fund as ParamFund} : null
+  };
+}
+
 /** pranchas numeradas (folha n de N), com carimbo, títulos das vistas e tabelas */
 export function gerarPranchas(E: EntradaEntregaveis, M: ModeloExportacao, D: DadosProjeto): Prancha[] {
   const base: Omit<Prancha, 'folha' | 'total' | 'papel'>[] = [];
@@ -281,6 +293,22 @@ export function gerarPranchas(E: EntradaEntregaveis, M: ModeloExportacao, D: Dad
     }
     extras.set(base.length, pr);
     base.push({titulo: 'Quantitativo de materiais', formato: M.formato, vistas: [], escalas: [], avisos: []});
+  }
+  // perspectivas na última folha, como no projeto de referência: as 4 vistas numa grade 2 × 2, centradas nas
+  // células, na maior escala em que cabem (são sem escala; a escala só dimensiona o desenho na folha)
+  if (M.pranchas.vistas3d) {
+    const ds = vistas3D(cenaDoProjeto(E));
+    if (ds.length) {
+      const lei = M.leiaute ?? 'nbr', A = areaUtil(M.formato, lei), TIT = lei === 'coluna' ? 16 : 8;
+      const cw = (A.x1 - A.x0) / 2, chh = (A.y1 - A.y0) / 2, tam = (d: Desenho, e: number) => [(d.limites.x1 - d.limites.x0) * 10 / e, (d.limites.y1 - d.limites.y0) * 10 / e] as const;
+      const cabe = (e: number) => ds.every(d => { const [w, h] = tam(d, e); return w <= cw - 10 && h + TIT <= chh - 10; });
+      const esc = ESCALAS_3D.find(cabe) ?? ESCALAS_3D[ESCALAS_3D.length - 1]!;
+      const vistas = ds.map((desenho, i) => {
+        const [w, h] = tam(desenho, esc), col = i % 2, lin = Math.floor(i / 2), base0 = A.y1 - (lin + 1) * chh;
+        return {desenho, escala: esc, x: A.x0 + col * cw + (cw - w) / 2, y: lei === 'coluna' ? base0 + TIT + (chh - TIT - h) / 2 : base0 + (chh - TIT - h) / 2};
+      });
+      base.push({titulo: 'Vistas 3D', formato: M.formato, vistas, escalas: [], avisos: cabe(esc) ? [] : [`As vistas 3D não cabem na folha ${M.formato}: use uma folha maior.`]});
+    }
   }
   const total = base.length;
   const coluna = {notas: notasDeProjeto(E.S, E.alv ?? null, M.notas ?? ''), pinos: tabelaPinos(), legenda: legendaBlocos(E.S.config)};

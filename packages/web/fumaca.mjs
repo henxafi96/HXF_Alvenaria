@@ -88,7 +88,8 @@ await passo('premissas', async () => {
   await campo.fill('2'); await campo.press('Enter');
   await linha.getByText(/Abaixo do mínimo da classe II/).waitFor({timeout: 3000});
   await linha.getByRole('button', {name: 'Restaurar'}).click();
-  if (await campo.inputValue() !== '2,5') throw new Error('restaurar não voltou o cobrimento para 2,5');
+  // o valor volta depois da nova renderização: espera até 3 s em vez de ler logo após o clique
+  for (let t = 0; await campo.inputValue() !== '2,5'; t += 100) { if (t >= 3000) throw new Error('restaurar não voltou o cobrimento para 2,5'); await pg.waitForTimeout(100); }
   await pg.getByRole('button', {name: '← Voltar ao desenho'}).click();
 });
 await passo('resultados e elevação', async () => {

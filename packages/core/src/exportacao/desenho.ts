@@ -15,11 +15,11 @@ export type Cor = [number, number, number];
 export type CamadaId = 'bloco' | 'especial' | 'canaleta' | 'graute' | 'armadura' | 'vao' | 'concreto' | 'fundacao' | 'estaca' | 'referencia' | 'cota' | 'eixo' | 'texto';
 export type Primitiva =
   | {t: 'linha'; c: CamadaId; x1: number; y1: number; x2: number; y2: number; tracejado?: boolean; /** cor no PDF (no DXF vale a da camada) */ cor?: Cor; espessura?: number}
-  | {t: 'poli'; c: CamadaId; pts: number[]; fechada: boolean; fundo?: Cor}
+  | {t: 'poli'; c: CamadaId; pts: number[]; fechada: boolean; fundo?: Cor; /** face cheia também no DXF (SOLID com a cor ACI mais próxima do fundo; só 3 ou 4 vértices, convexa) */ solido?: boolean}
   | {t: 'circulo'; c: CamadaId; x: number; y: number; r: number; fundo?: Cor}
   | {t: 'texto'; c: CamadaId; x: number; y: number; h: number; s: string; al?: 'esq' | 'centro' | 'dir'; negrito?: boolean; /** giro em graus, anti-horário */ rot?: number};
 export interface Limites { x0: number; y0: number; x1: number; y1: number; }
-export interface Desenho { titulo: string; prims: Primitiva[]; limites: Limites; }
+export interface Desenho { titulo: string; prims: Primitiva[]; limites: Limites; /** perspectiva: o título sai como "SEM ESCALA" */ semEscala?: boolean; }
 
 /** camadas padrão: nome no DXF e cor ACI (1 vermelho, 2 amarelo, 3 verde, 4 ciano, 5 azul, 6 magenta, 7 branco/preto, 8 e 9 cinzas, 30 laranja) */
 export const CAMADAS_PADRAO: Record<CamadaId, {nome: string; cor: number; descricao: string}> = {
@@ -44,8 +44,8 @@ export const CORES = {
   inteiro: hex('#cfd4bf'), meio: hex('#a8d3ba'), especial: hex('#6f9c94'), comp: hex('#d9b45a'), canaleta: hex('#f7a37f'), j: hex('#e98559'),
   grf: hex('#7c1614'), graute: hex('#065148'), vao: hex('#ffffff'), concreto: hex('#b7beb9'), pilar: hex('#55635e'), fundacao: hex('#f7c9b2'), radier: hex('#d8e6e2')
 };
-const corPeca = (p: Peca): Cor => p.grf ? CORES.grf : p.lb ? CORES.j : p.can ? CORES.canaleta : ({inteiro: CORES.inteiro, meio: CORES.meio, especial: CORES.especial, compensador: CORES.comp} as Record<string, Cor>)[p.kind] ?? CORES.inteiro;
-const camadaPeca = (p: Peca): CamadaId => p.grf ? 'graute' : p.can || p.lb ? 'canaleta' : p.kind === 'especial' ? 'especial' : 'bloco';
+export const corPeca = (p: Peca): Cor => p.grf ? CORES.grf : p.lb ? CORES.j : p.can ? CORES.canaleta : ({inteiro: CORES.inteiro, meio: CORES.meio, especial: CORES.especial, compensador: CORES.comp} as Record<string, Cor>)[p.kind] ?? CORES.inteiro;
+export const camadaPeca = (p: Peca): CamadaId => p.grf ? 'graute' : p.can || p.lb ? 'canaleta' : p.kind === 'especial' ? 'especial' : 'bloco';
 
 const ret = (c: CamadaId, x0: number, y0: number, x1: number, y1: number, fundo?: Cor): Primitiva => ({t: 'poli', c, pts: [x0, y0, x1, y0, x1, y1, x0, y1], fechada: true, fundo});
 /** limites das primitivas (texto pela posição e uma largura estimada) */
