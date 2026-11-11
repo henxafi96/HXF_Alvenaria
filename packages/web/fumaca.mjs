@@ -82,9 +82,24 @@ await passo('premissas', async () => {
   if (await campo.inputValue() !== '2,5') throw new Error('restaurar não voltou o cobrimento para 2,5');
   await pg.getByRole('button', {name: '← Voltar ao desenho'}).click();
 });
+await passo('resultados e elevação', async () => {
+  await pg.locator('.etapa', {hasText: 'Alvenaria'}).click();
+  await pg.getByRole('heading', {name: 'As paredes atendem com bloco de 4 MPa'}).waitFor({timeout: 5000});
+  await pg.locator('tr.clicavel').first().click(); await pg.locator('tr.memorial').first().waitFor({timeout: 3000});
+  // sugestões de vergas pedem confirmação; cancelar não muda nada
+  await pg.getByRole('button', {name: 'Aplicar sugestões de vergas'}).click();
+  await pg.getByRole('dialog', {name: 'Confirmar sugestões de vergas'}).waitFor({timeout: 3000});
+  await pg.getByRole('button', {name: 'Cancelar'}).click();
+  await pg.getByRole('button', {name: 'Aplicar sugestões de vergas'}).waitFor({timeout: 3000});
+  await pg.locator('.etapa', {hasText: 'Concreto'}).click(); await pg.getByRole('heading', {name: /elementos de concreto atendem/}).waitFor({timeout: 5000});
+  await pg.locator('.etapa', {hasText: 'Fundações'}).click(); await pg.getByRole('heading', {name: 'A fundação ainda não foi lançada'}).waitFor({timeout: 5000});
+  await pg.locator('.etapa', {hasText: 'Lançamento'}).click(); await pg.keyboard.press('4');
+  await pg.locator('[aria-label="Elevação da parede P1"]').waitFor({timeout: 3000});
+  await pg.keyboard.press('1');
+});
 await passo('pendências', async () => { await pg.locator('.bt-pend').click(); await pg.getByRole('dialog').waitFor({timeout: 3000}); await pg.getByRole('button', {name: 'Fechar'}).click(); });
 await passo('exemplo', async () => { await pg.selectOption('select[aria-label="Abrir um exemplo"]', 'sobrado-blb39'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 5000}).catch(async () => { await pg.keyboard.press('1'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 3000}); }); });
 await b.close(); srv.close();
 const reais = erros.filter(e => !/fonts\.googleapis|ERR_FAILED/.test(e));
 if (reais.length) { console.error('falhou:\n' + reais.join('\n')); process.exit(1); }
-console.log('fumaça do frontend: ok (planta, lançamento, fundação, nível, fiadas, 3D, assistente, premissas, pendências, exemplo)');
+console.log('fumaça do frontend: ok (planta, lançamento, fundação, nível, fiadas, 3D, assistente, premissas, resultados, elevação, pendências, exemplo)');

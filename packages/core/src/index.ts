@@ -16,3 +16,4 @@ export * from './lancamento/fundacao';
 export * from './premissas';
 export * from './importacao/dxf';
 export * from './assistente';
+export * from './resultados/quantitativo';
