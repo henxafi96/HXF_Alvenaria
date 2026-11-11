@@ -138,8 +138,19 @@ describe('motor/fundacoes.ts ≡ fund.js 0.11.0', () => {
       const elsO = O.fundAutoEls(a.S, a.RES, a.C, tipo, modo), elsN = (N as any).fundAutoEls(b.S, b.RES, b.C, tipo, modo);
       expect(semIds(elsN)).toEqual(semIds(elsO));
       for (const [S] of [[a.S], [b.S]] as any[]) { S.fund = O.normFund({...S.fund, tipo, sapModo: modo || S.fund.sapModo}); S.fund.els = JSON.parse(JSON.stringify(elsO)); mod(S.fund, S.fund.els); }
-      const ra = O.fundAll(a.S, a.RES, a.C);
-      expect(diferenca(plano((N as any).fundAll(b.S, b.RES, b.C)), plano(ra))).toBeNull();
+      const ra = O.fundAll(a.S, a.RES, a.C), rn = (N as any).fundAll(b.S, b.RES, b.C);
+      // mudança intencional (aprovada pelo revisor em 11/11/2026): o radier pelo método rígido passou a lançar as
+      // barras das malhas no quadro. Compara-se o resto com o 0.11.0; as barras novas são conferidas à parte.
+      const rigidos = rn.radiers.filter((r: any) => !r.mesh).map((r: any) => r.name);
+      if (rigidos.length) {
+        const novas = rn.bars.filter((x: any) => rigidos.includes(x.el));
+        expect(novas.length).toBe(rn.radiers.filter((r: any) => !r.mesh).reduce((t: number, r: any) => t + r.bars.length, 0));
+        expect(novas.every((x: any) => /^(inferior|superior) [xy] \(Ø/.test(x.obs) && x.n > 0 && x.comp > 0)).toBe(true);
+        rn.bars = rn.bars.filter((x: any) => !rigidos.includes(x.el));
+        for (const r of rn.radiers) if (!r.mesh) delete r.bars;
+        for (const r of [rn, ra]) { delete r.anc; delete r.resumo; }
+      }
+      expect(diferenca(plano(rn), plano(ra))).toBeNull();
       expect(ra.blocks.length + ra.sapatas.length + ra.beams.length + ra.radiers.length).toBeGreaterThan(0);
     });
   });

@@ -438,6 +438,21 @@ export function radier(out: any, Fp: ParamFund, P: ParamCalc, _Pc: ParamConc, M:
   R.memo.push(`Cargas: paredes ${fmt(Nw)} kN; piso (revestimento + uso) ${fmt(qPiso)} kN/m²; peso próprio ${fmt(pp)} kN/m² + viga de borda ${fmt(ppB)} kN. Método rígido: σ = N/A ± N·e/I.`);
   R.memo.push(`Flexão: o radier funciona como laje invertida apoiada nas paredes estruturais, com carga ascendente p = ΣN_paredes/A = ${fmt(pn)} kN/m² (o peso próprio e o piso equilibram-se diretamente no solo). Momentos pelas faixas de Grashof; armadura do vão na face superior e sobre as paredes na face inferior; tela mínima 0,67·ρ_mín nas duas faces.`);
   R.ok = R.checks.every((x: Verificacao) => x.ok);
+  // quadro de ferros (método rígido): em cada face e direção, a malha mais pesada entre os painéis, corrida no radier
+  // inteiro — mesma montagem da grelha (comprimento com dobras de max(10, h − 2c) nas pontas e emendas por
+  // traspasse acima de 12 m). Inclusão aprovada pelo revisor em 11/11/2026: antes o método rígido não lançava barras.
+  {
+    const xs = ex.flatMap(r => [r.x1, r.x2]), ys = ex.flatMap(r => [r.y1, r.y2]), W = Math.max(...xs) - Math.min(...xs), H = Math.max(...ys) - Math.min(...ys);
+    const nome = user?.name ?? 'Radier';
+    R.bars = [] as LinhaFerro[];
+    for (const D of ['x', 'y']) for (const face of ['bot', 'top'] as const) {
+      let m: MalhaFund | null = null;
+      for (const pn of R.panels as any[]) for (const d of pn.dirs) if (d.d === D && d[face] && (!m || d[face].A > m.A)) m = d[face];
+      if (!m) continue;
+      const span = D === 'x' ? W : H, wid = D === 'x' ? H : W, sp = withSplices(span - 2 * cR + 2 * Math.max(10, h - 2 * cR), m.d, M, face === 'bot');
+      R.bars.push(barRow(nome, 'N' + (R.bars.length + 1), m.d, Math.floor((wid - 2 * cR) / m.s) + 1, sp.len, `${face === 'bot' ? 'inferior' : 'superior'} ${D} (${m.txt})${sp.n ? `, ${sp.n} emenda(s) de ${sp.l0} cm` : ''}`));
+    }
+  }
   out.radier = R;
   const vol = A * h / 100 + (Fp.radBb / 100) * Math.max(0, Fp.radHb - h) / 100 * per / 100;
   out.quant.push(['Radier', `${fmt(A)} m² × ${fmt(h)} cm + viga de borda ${fmt(Fp.radBb)}×${fmt(Fp.radHb)} (${fmt(per / 100)} m)`, fmt(vol)]);
@@ -759,7 +774,7 @@ export function fundAll(S: any, RESALL: Record<string, any>, CALC: any): any {
     const o = radier(tmp, Fr, P, Pc, M, f0, res, CALC, rd.segs, {x1: rd.x1, x2: rd.x2, y1: rd.y1, y2: rd.y2, id: rd.r.id, name: rd.r.name});
     const R = o.radier; R.el = rd.r; R.name = rd.r.name;
     if (!R.ok) for (let hh = Math.ceil(R.h) + 1; hh <= 40; hh++) { const t = radier({quant: [], warn: []}, {...Fp, radH: hh}, P, Pc, M, f0, res, CALC, rd.segs, {x1: rd.x1, x2: rd.x2, y1: rd.y1, y2: rd.y2, id: rd.r.id, name: rd.r.name}); if (t.radier.ok) { R.hSug = hh; break; } }
-    R.quant = tmp.quant; out.radiers.push(R);
+    R.quant = tmp.quant; out.radiers.push(R); out.bars.push(...(R.bars ?? []));
   }
   // quantitativo
   const q = out.quant;

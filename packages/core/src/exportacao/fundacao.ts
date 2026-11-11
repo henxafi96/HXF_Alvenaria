@@ -120,3 +120,25 @@ export function arranquesDasParedes(R0: Pick<ResultadoPaginacao, 'lines'>, Fp: a
   });
   return {linhas, detalhe};
 }
+
+/**
+ * Tamanho das placas do radier entre juntas (decisão do revisor, 11/11/2026; NBR 6118 não fixa limite — critério de
+ * retração e fissuração por controle construtivo): área até 25 m²; maior dimensão até 6 m (ideal), 8 m (forçando),
+ * 10 m (só quando estritamente necessário). Só gera aviso: o usuário posiciona as juntas dividindo o radier em
+ * elementos separados.
+ */
+export const LIMITES_PLACA_RADIER = {area: 25, ideal: 600, forcando: 800, maximo: 1000} as const;
+export function avisosPlacasRadier(radiers: readonly {name: string; x1: number; y1: number; x2: number; y2: number}[]): string[] {
+  const L = LIMITES_PLACA_RADIER, out: string[] = [];
+  for (const r of radiers) {
+    const a = Math.abs(r.x2 - r.x1), b = Math.abs(r.y2 - r.y1), A = a * b / 1e4, dm = Math.max(a, b);
+    const txt = `${(a / 100).toFixed(2).replace('.', ',')} × ${(b / 100).toFixed(2).replace('.', ',')} m`;
+    const p: string[] = [];
+    if (A > L.area + 1e-9) p.push(`área ${A.toFixed(1).replace('.', ',')} m² > 25 m²`);
+    if (dm > L.maximo + 1e-9) p.push('maior dimensão acima de 10 m (limite máximo)');
+    else if (dm > L.forcando + 1e-9) p.push('maior dimensão entre 8 e 10 m (só se estritamente necessário)');
+    else if (dm > L.ideal + 1e-9) p.push('maior dimensão entre 6 e 8 m (acima do ideal)');
+    if (p.length) out.push(`Placa do radier ${r.name} (${txt}): ${p.join('; ')}. Considere juntas dividindo o radier em placas menores.`);
+  }
+  return out;
+}
