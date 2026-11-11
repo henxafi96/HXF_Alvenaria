@@ -40,7 +40,7 @@ export function psiOf(uso: string | undefined, Pc: ParamConcreto): Psi & {g: str
   const g = uso === 'gar' ? 'gar' : (Pc.grupo && PSI[Pc.grupo] ? Pc.grupo : 'res');
   return {g, ...PSI[g]!};
 }
-export const combTxt = (ps: Psi): string => `ELU: F_d = 1,4·G + 1,4·Q · ELS-F: G + ${String(ps.p1).replace('.', ',')}·Q · ELS-QP: G + ${String(ps.p2).replace('.', ',')}·Q`;
+export const combTxt = (ps: Pick<Psi, 'p1' | 'p2'>): string => `ELU: F_d = 1,4·G + 1,4·Q · ELS-F: G + ${String(ps.p1).replace('.', ',')}·Q · ELS-QP: G + ${String(ps.p2).replace('.', ',')}·Q`;
 
 /** abertura de fissuras (17.3.3.2). φ em mm, σs em MPa, ρr adim., fctm em MPa → mm */
 export const crackW = (phi: number, sig: number, rhoR: number, fctm: number) => aberturaFissura(phi, sig, rhoR, fctm);

@@ -12,17 +12,29 @@ import {arranquesDasParedes, desenhoArmaduraRadier, desenhoSecaoRadier, embutime
 import {arranqueDaEscada, desenhoCorteEscada, desenhoPlantaEscada, geometriaLance, linhaArranqueEscada, type ArranqueEscada, type GeometriaLance} from './escada';
 import {desenhoPlantaVigotas, desenhoSecaoTrelicada, desenhoTabelasTrelicadas, desenhoVigota, quantidadeTelas, tabelasTrelicadas, telasNegativas, TELA_NEGATIVA, vigotasDosPaineis} from './trelicadas';
 import type {Linha, ResultadoPaginacao} from '../motor/paginacao';
+import type {ParamConc, ResultadoConcreto} from '../motor/concreto';
+import type {Escada} from '../tipos';
+import type {ResultadoAlvenaria} from '../motor/alvenaria';
+import type {ElementosFundacao, ParamFund, ResultadoFundacao} from '../motor/fundacoes';
 import {quantitativoAlvenaria} from '../resultados/quantitativo';
 import {desenhoFiada, desenhoFundacao, limitesDe, type Desenho, type Primitiva} from './desenho';
 import {distribuir, distribuirItens, papelDaPrancha, tabelaPapel, tabelasEmFolhas, areaUtil, tituloDaVista, type ModeloExportacao, type DadosProjeto, type Prancha} from './prancha';
 import {legendaBlocos, notasDeProjeto, tabelaPinos} from './notas';
 
+/** dados do arquivo de projeto usados pelos entregáveis */
+export interface ProjetoEntregaveis {
+  config: {system?: string; bh: number; wallH?: number; blocks?: {name: string; kind: string; active: boolean; L: number}[]; cola?: number; t: number; apoio: number; espelho?: number; joint?: number; esperaPhi?: number; barraCinta?: string};
+  calc?: {cob?: number}; conc?: Partial<ParamConc>;
+  /** parâmetros da fundação e elementos lançados (o arquivo pode não trazer todas as listas) */
+  /** depois de migrate vem completo (padrões, cadastro de estacas e as quatro listas de elementos) */ fund?: Partial<ParamFund>;
+  floors: {id: string; name: string; repeat?: number; stairs?: Escada[]; slabs?: unknown[]; beams?: unknown[]}[];
+}
 export interface EntradaEntregaveis {
-  S: {config: {system?: string; bh: number; cola?: number; t: number; apoio: number; espelho?: number; joint?: number; esperaPhi?: number; barraCinta?: string}; calc?: {cob?: number}; floors: {id: string; name: string; repeat?: number; stairs?: any[]}[]; fund?: {els?: any; [k: string]: unknown}};
-  /** resultado de concAll (pode faltar) */ conc?: any;
-  /** resultado de calcStructure (para as notas: f_bk, f_a e f_gk adotados) */ alv?: any;
+  S: ProjetoEntregaveis;
+  /** resultado de concAll (pode faltar) */ conc?: ResultadoConcreto | null;
+  /** resultado de calcStructure (para as notas: f_bk, f_a e f_gk adotados) */ alv?: ResultadoAlvenaria | null;
   pag: Record<string, ResultadoPaginacao>;
-  /** resultado de fundAll (pode faltar) */ fund?: any;
+  /** resultado de fundAll (pode faltar) */ fund?: ResultadoFundacao | null;
   /** resumos de aço do concreto e da fundação (steelSummary) */ aco?: {aco: string; phi: number; m: number; kg: number}[];
 }
 
@@ -52,26 +64,26 @@ export function desenhosDoProjeto(E: EntradaEntregaveis, M: ModeloExportacao): {
   });
   const els = E.S.fund?.els, f0 = E.S.floors[0], R0 = f0 ? E.pag[f0.id] : undefined;
   if (M.pranchas.fundacao && R0 && els && [els.blocos, els.sapatas, els.baldrames, els.radiers].some((a: unknown[] | undefined) => a?.length))
-    out.push({grupo: 'Locação da fundação', escala: M.escalaPlanta, desenhos: [desenhoFundacao(R0, {blocos: [], sapatas: [], baldrames: [], radiers: [], ...els}, E.fund ?? null, E.S.fund)]});
+    out.push({grupo: 'Locação da fundação', escala: M.escalaPlanta, desenhos: [desenhoFundacao(R0, {blocos: [], sapatas: [], baldrames: [], radiers: [], ...(els as Partial<ElementosFundacao>)}, E.fund ?? null, E.S.fund as ParamFund)]});
   // radier: planta de armaduras e seção típica com o arranque da alvenaria (1:20)
   if (M.pranchas.fundacao && R0 && els?.radiers?.length) {
-    const Fp: any = E.S.fund, arr = arranquesDasParedes(R0, Fp, E.S.config.esperaPhi).detalhe[0] ?? null, ds: Desenho[] = [], esc: number[] = [];
+    const Fp = E.S.fund!, arr = arranquesDasParedes(R0, Fp, E.S.config.esperaPhi).detalhe[0] ?? null, ds: Desenho[] = [], esc: number[] = [];
     for (const el of els.radiers) {
-      const R = (E.fund?.radiers ?? []).find((r: any) => r.el?.id === el.id);
+      const R = (E.fund?.radiers ?? []).find(r => r.el?.id === el.id);
       ds.push(desenhoArmaduraRadier(el, R, R0, Fp, `Planta de armaduras do radier ${el.name}`)); esc.push(M.escalaPlanta);
     }
-    const r0 = els.radiers[0], R = (E.fund?.radiers ?? []).find((r: any) => r.el?.id === r0.id);
+    const r0 = els.radiers[0]!, R = (E.fund?.radiers ?? []).find(r => r.el?.id === r0.id);
     ds.push(desenhoSecaoRadier({h: R?.h ?? r0.h ?? Fp.radH ?? 12, bb: Fp.radBb ?? 25, hb: Fp.radHb ?? 30, cob: Fp.cob ?? 4.5, t: E.S.config.t, arranque: arr}, 'Seção típica do radier com o arranque da alvenaria')); esc.push(20);
     out.push({grupo: 'Detalhamento do radier', escala: M.escalaPlanta, desenhos: ds, escalas: esc});
   }
   const conc = E.conc;
   if (M.pranchas.formas) for (const f of E.S.floors) {
     const R = E.pag[f.id]; if (!R || (!R.slabs.length && !R.beams.length && !R.pillars.length && !f.stairs?.length)) continue;
-    out.push({grupo: `Planta de formas${nome(f)}`, escala: M.escalaPlanta, desenhos: [desenhoFormas(R, f, `Planta de formas${nome(f)}`, E.S.config, {base: bases[f.id], lajes: (E.conc?.slabs ?? []).filter((r: any) => r.p?.f?.id === f.id)})]});
+    out.push({grupo: `Planta de formas${nome(f)}`, escala: M.escalaPlanta, desenhos: [desenhoFormas(R, f, `Planta de formas${nome(f)}`, E.S.config, {base: bases[f.id], lajes: (E.conc?.slabs ?? []).filter(r => r.p?.f?.id === f.id)})]});
   }
   if (M.pranchas.armacao && conc) {
     for (const f of E.S.floors) {
-      const R = E.pag[f.id], lajes = (conc.slabs ?? []).filter((r: any) => r.p?.f?.id === f.id && r.dirs);
+      const R = E.pag[f.id], lajes = (conc.slabs ?? []).filter(r => r.p?.f?.id === f.id && r.dirs);
       if (R && lajes.length) out.push({grupo: `Armação das lajes${nome(f)}`, escala: M.escalaPlanta, desenhos: [desenhoArmacaoLajes(R, lajes, conc.bars ?? [], pre(f), `Armação das lajes${nome(f)}`)]});
       // lajes treliçadas: planta de vigotas, seção típica (1:10), tabelas e o detalhe de cada tipo de vigota
       const tipos = R ? vigotasDosPaineis(lajes, pre(f), conc.bars ?? []) : [];
@@ -96,14 +108,14 @@ export function desenhosDoProjeto(E: EntradaEntregaveis, M: ModeloExportacao): {
  * e o quadro de ferros. Pontos de graute de quina ou encontro contam só na parede dona (a primeira, como marca o
  * motor); nas outras, o desenho indica a dona.
  */
-export function acoDasParedes(E: Pick<EntradaEntregaveis, 'S' | 'pag'> & {alv?: any}): Map<string, AcoDaParede> {
+export function acoDasParedes(E: Pick<EntradaEntregaveis, 'S' | 'pag'> & {alv?: Pick<ResultadoAlvenaria, 'vergas' | 'contra'> | null}): Map<string, AcoDaParede> {
   const out = new Map<string, AcoDaParede>(), n = E.S.floors.length, multi = n > 1, C = E.S.config;
   E.S.floors.forEach((f, i) => {
     const R = E.pag[f.id]; if (!R) return;
     const fisico = (l: Linha, d: number) => (l.o === 'H' ? `${l.x1 + d},${l.y1}` : `${l.x1},${l.y1 + d}`);
     const donos = new Map<string, string>();
     for (const l of R.lines) for (const p of l.pts) if (!p.dup) donos.set(fisico(l, p.d), l.label);
-    const daParede = (lista: any[] | undefined, l: Linha) => (lista ?? []).filter((v: any) => v.l?.key === l.key && v.floor?.id === f.id);
+    const daParede = <T extends {l?: Linha; floor?: {id: string}}>(lista: T[] | undefined, l: Linha) => (lista ?? []).filter(v => v.l?.key === l.key && v.floor?.id === f.id);
     for (const l of R.lines) {
       const el = (multi ? f.name + ' · ' : '') + l.label, rep = f.repeat ?? 1;
       const V = barrasDaParede(l, el, {esperaPhi: C.esperaPhi, temAcima: i < n - 1 || rep > 1, rep});
@@ -121,7 +133,7 @@ export function acoDasParedes(E: Pick<EntradaEntregaveis, 'S' | 'pag'> & {alv?: 
 export function basesDosPavimentos(E: Pick<EntradaEntregaveis, 'S' | 'pag'>): Record<string, number> {
   const out: Record<string, number> = {};
   let z = 0;
-  for (const f of E.S.floors) { out[f.id] = z; const R = E.pag[f.id]; if (R) z += floorHeight(R, E.S.config as any) * (f.repeat ?? 1); }
+  for (const f of E.S.floors) { out[f.id] = z; const R = E.pag[f.id]; if (R) z += floorHeight(R, E.S.config as {wallH: number}) * (f.repeat ?? 1); }
   return out;
 }
 
@@ -131,8 +143,8 @@ export const barrasDoProjeto = (E: Pick<EntradaEntregaveis, 'conc' | 'fund'> & P
     ...escadasParaDetalhe(E).flatMap(({g, arr}) => (arr ? [linhaArranqueEscada(g, arr)] : []))];
 /** lances de escada calculados, com o arranque quando o lance do térreo nasce no piso e há fundação lançada */
 export function escadasParaDetalhe(E: Pick<EntradaEntregaveis, 'conc'> & Partial<Pick<EntradaEntregaveis, 'S'>>): {g: GeometriaLance; arr: ArranqueEscada | null}[] {
-  const stairs: any[] = E.conc?.stairs ?? []; if (!stairs.length || !E.S) return [];
-  const S: any = E.S, multi = S.floors.length > 1, c = S.conc?.cLaje ?? 2.5, els = S.fund?.els, f0 = S.floors[0];
+  const stairs = E.conc?.stairs ?? []; if (!stairs.length || !E.S) return [];
+  const S = E.S, multi = S.floors.length > 1, c = S.conc?.cLaje ?? 2.5, els = S.fund?.els, f0 = S.floors[0];
   const temFund = !!els && [els.blocos, els.sapatas, els.baldrames, els.radiers].some((a: unknown[] | undefined) => a?.length);
   return stairs.map(r => {
     const f = r.rec.f, g = geometriaLance(r, multi ? f.name + ' · ' : '', S.config, c);
@@ -177,7 +189,7 @@ export function gerarPranchas(E: EntradaEntregaveis, M: ModeloExportacao, D: Dad
     const tm = new Map<string, number>();
     for (const t of E.conc?.trel ?? []) tm.set(t.nome, (tm.get(t.nome) ?? 0) + t.m);
     // telas negativas das treliçadas, com as repetições do pavimento tipo
-    const telasA = E.S.floors.reduce((a, f) => a + telasNegativas((E.conc?.slabs ?? []).filter((r: any) => r.p?.f?.id === f.id)).reduce((s2, t) => s2 + t.area, 0) * (f.repeat ?? 1), 0);
+    const telasA = E.S.floors.reduce((a, f) => a + telasNegativas((E.conc?.slabs ?? []).filter(r => r.p?.f?.id === f.id)).reduce((s2, t) => s2 + t.area, 0) * (f.repeat ?? 1), 0);
     const trel = [['Treliça', 'Comprimento (m)', 'Peças de 6 m'], ...[...tm.entries()].map(([n, m]) => [n, decimais(m, 1), String(Math.ceil(m * 1.1 / 6 - 1e-9))])];
     const obs = (s: string) => (s.length > 44 ? s.slice(0, 43) + '…' : s);
     const folhas = tabelasEmFolhas([
@@ -207,7 +219,7 @@ export function gerarPranchas(E: EntradaEntregaveis, M: ModeloExportacao, D: Dad
     base.push({titulo: 'Quantitativo de materiais', formato: M.formato, vistas: [], escalas: [], avisos: []});
   }
   const total = base.length;
-  const coluna = {notas: notasDeProjeto(E.S, E.alv ?? null, M.notas ?? ''), pinos: tabelaPinos(), legenda: legendaBlocos(E.S.config as any)};
+  const coluna = {notas: notasDeProjeto(E.S, E.alv ?? null, M.notas ?? ''), pinos: tabelaPinos(), legenda: legendaBlocos(E.S.config)};
   return base.map((p, i) => {
     const papel = papelDaPrancha({...p, folha: i + 1, total}, M, D, coluna);
     p.vistas.forEach((v, j) => papel.push(...tituloDaVista(v, j + 1, M)));

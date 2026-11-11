@@ -6,9 +6,9 @@ import {FACES_SOLIDO, solidosFundacao, solidosPavimento, type Forma, type Solido
 import {furos} from './geometria';
 
 export interface Opcoes3D { transparente: boolean; graute: boolean; armaduras: boolean; canaletas: boolean; lajes: boolean; concreto: boolean; fundacao: boolean; corteFiada: number | null; }
-interface Pav { id: string; nome: string; repete: number; R: ResultadoPaginacao; escadas: readonly any[]; }
+interface Pav { id: string; nome: string; repete: number; R: ResultadoPaginacao; escadas: Parameters<typeof solidosPavimento>[1]; }
 /** elementos da fundação com os resultados do motor (null quando não há fundação lançada) */
-export interface Fund3D { els: {blocos: any[]; sapatas: any[]; baldrames: any[]; radiers: any[]}; K: any | null; Fp: any; }
+export interface Fund3D { els: Parameters<typeof solidosFundacao>[0]; K: Parameters<typeof solidosFundacao>[1]; Fp: Parameters<typeof solidosFundacao>[2]; }
 
 /** cores dos sólidos de concreto e da fundação */
 const COR_SOLIDO: Record<Solido['tipo'], number> = {viga: 0x9aa39c, pilar: 0x55635e, escada: 0xcdb89f, baldrame: 0x8f8574, sapataCorrida: 0xa89c86, bloco: 0x8f8574, estaca: 0x6e6455, sapata: 0x8f8574, radier: 0xa89c86, vigaBorda: 0x8f8574};

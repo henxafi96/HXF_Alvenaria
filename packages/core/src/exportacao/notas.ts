@@ -10,6 +10,7 @@ import {fmt} from '../unidades';
 import {DURABILIDADE, pinoDobramento, type ClasseAgressividade} from '../norma/nbr6118';
 import type {Cor} from './desenho';
 import {CORES} from './desenho';
+import type {ParamConc} from '../motor/concreto';
 
 const mm = (cm: number) => fmt(cm * 10, 0);
 
@@ -20,7 +21,7 @@ interface NivelEspec { name: string; spec?: {fbk?: number; fa?: number; fgk?: nu
  * Notas de projeto, na ordem: concreto, graute, blocos e argamassa, normas, agressividade e cobrimentos, aço,
  * base do radier (quando há) e as notas adicionais do modelo de exportação.
  */
-export function notasDeProjeto(S: any, alv: {levels?: NivelEspec[]} | null, adicionais = ''): string[] {
+export function notasDeProjeto(S: {config: {system?: string}; conc?: Partial<ParamConc>; fund?: {cob?: number; tipo?: string; fck?: number; els?: {radiers?: unknown[]} | null}}, alv: {levels?: NivelEspec[]} | null, adicionais = ''): string[] {
   const conc = S.conc ?? {}, fund = S.fund ?? {}, caa = (conc.caa ?? 'II') as ClasseAgressividade, D = DURABILIDADE[caa] ?? DURABILIDADE.II;
   const out: string[] = [];
   out.push(`O concreto deve ter resistência característica à compressão (f_ck) mínima de ${fmt(conc.fck ?? 25)} MPa (C${fmt(conc.fck ?? 25)}), relação água/cimento máxima de ${fmt(D.ac)} e consumo mínimo de cimento de ${D.consumo} kg/m³ (classe de agressividade ${caa}: NBR 6118, Tabela 7.1, e NBR 12655).`

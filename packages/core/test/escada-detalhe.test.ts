@@ -21,7 +21,7 @@ const textos = (ps: Primitiva[]) => ps.filter((p): p is Extract<Primitiva, {t: '
 
 describe('geometria dos lances', () => {
   it('E1: 270 cm em +y, 150 cm de desnível → n = round(150/17,5) = 9 espelhos de 16,7 e pisos de 30; saída no piso, chegada na viga do patamar', () => {
-    const {S, conc} = projeto(false), g = geometriaLance(conc.stairs!.find((r: any) => r.name === 'E1'), '', S.config, 2.5);
+    const {S, conc} = projeto(false), g = geometriaLance(conc.stairs!.find((r: any) => r.name === 'E1')!, '', S.config, 2.5);
     expect(g.Lh).toBe(270); expect(g.rise).toBe(150); expect(g.n).toBe(9); expect(g.piso).toBe(30); expect(g.espelho).toBeCloseTo(150 / 9, 9);
     expect(g.largura).toBe(120); expect(g.cosA).toBeCloseTo(270 / Math.hypot(270, 150), 9);
     expect(g.apoios.saida).toBe('piso do pavimento'); expect(g.apoios.chegada).toBe('viga VP1');
@@ -30,7 +30,7 @@ describe('geometria dos lances', () => {
 
 describe('desenhos da escada', () => {
   it('corte: chamadas de N1, N2 e N3 iguais ao quadro; níveis +0,00 e +1,50; 9 pisos de 30', () => {
-    const {S, conc} = projeto(false), r = conc.stairs!.find((x: any) => x.name === 'E1'), g = geometriaLance(r, '', S.config, 2.5);
+    const {S, conc} = projeto(false), r = conc.stairs!.find((x: any) => x.name === 'E1'), g = geometriaLance(r!, '', S.config, 2.5);
     const rows = conc.bars.filter((b: any) => b.el === 'E1'), d = desenhoCorteEscada(g, rows, 'Corte'), t = textos(d.prims);
     for (const pos of ['N1', 'N2', 'N3']) { const b = rows.find((x: any) => x.pos === pos)!; expect(t.some(s => s.startsWith(`${b.n} ${pos} Ø`) && s.includes(`C=${b.comp}`))).toBe(true); }
     expect(t).toContain('+0,00'); expect(t).toContain('+1,50');
@@ -40,7 +40,7 @@ describe('desenhos da escada', () => {
     expect(n1.comp).toBe(Math.ceil(Lin - 5 + 2 * Math.max(10, 12 - 5)));
   });
   it('planta: degraus (n − 1 linhas), seta SOBE e as chamadas de N1 e N2', () => {
-    const {S, conc} = projeto(false), g = geometriaLance(conc.stairs!.find((x: any) => x.name === 'E2'), '', S.config, 2.5);
+    const {S, conc} = projeto(false), g = geometriaLance(conc.stairs!.find((x: any) => x.name === 'E2')!, '', S.config, 2.5);
     const rows = conc.bars.filter((b: any) => b.el === 'E2'), d = desenhoPlantaEscada(g, rows, 'Planta'), t = textos(d.prims);
     expect(d.prims.filter(p => p.t === 'linha' && p.c === 'concreto')).toHaveLength(g.n - 1);
     expect(t).toContain('SOBE'); expect(t.some(s => / N1 Ø/.test(s))).toBe(true); expect(t.some(s => / N2 Ø/.test(s))).toBe(true);

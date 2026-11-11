@@ -11,6 +11,9 @@
  */
 import {fmt} from '../unidades';
 import {pillarRect, stairInfo, type ResultadoPaginacao} from '../motor/paginacao';
+import type {ResultadoConcreto, ResultadoLaje} from '../motor/concreto';
+import type {ResultadoFundacao} from '../motor/fundacoes';
+import type {Escada} from '../tipos';
 import {hook90, steelSummary, type LinhaFerro} from '../motor/norma';
 import {CORES, limitesDe, type CamadaId, type Desenho, type Primitiva} from './desenho';
 import {tabelaDesenho} from './modulacao';
@@ -71,7 +74,7 @@ function cotasEncadeadas(R: Pick<ResultadoPaginacao, 'lines'>, prims: Primitiva[
  * totais; legenda e as tabelas de vigas e de lajes ao lado.
  * base: cota da base do pavimento (cm, a partir da base do térreo); lajes: resultados de concAll do pavimento.
  */
-export function desenhoFormas(R: ResultadoPaginacao, pav: {name: string; stairs?: any[]}, titulo: string, C: {espelho?: number} = {}, extra: {base?: number; lajes?: readonly any[]} = {}): Desenho {
+export function desenhoFormas(R: ResultadoPaginacao, pav: {name: string; stairs?: Escada[]}, titulo: string, C: {espelho?: number} = {}, extra: {base?: number; lajes?: readonly ResultadoLaje[]} = {}): Desenho {
   const prims: Primitiva[] = [...paredes(R)], base = extra.base ?? 0, topoPar = R.lines.length ? Math.max(...R.lines.map(l => l.top)) : 0;
   for (const s of R.slabs) prims.push(...ret('concreto', s.x1, -s.y2, s.x2, -s.y1));
   const linhasV: string[][] = [['Nome', 'Seção (cm)', 'Elevação (m)', 'Nível (m)']];
@@ -90,7 +93,7 @@ export function desenhoFormas(R: ResultadoPaginacao, pav: {name: string; stairs?
     if (dir !== 'x' && hh > r + 10) { setaDupla(prims, cx, cy + r, cx, cy + hh); setaDupla(prims, cx, cy - r, cx, cy - hh); }
     const nv = base + s.level + s.esp;
     nivelPlanta(prims, s.x1 + 30, -s.y2 + 30, nv);
-    const res = extra.lajes?.find((x: any) => x.p?.sl?.name === s.name || x.p?.slabName === s.name), ld = res?.ld;
+    const res = extra.lajes?.find(x => x.p?.sl?.name === s.name || x.p?.slabName === s.name), ld = res?.ld;
     linhasL.push([s.name, NOME_LAJE[String(s.tipo)] ?? String(s.tipo), fmt(s.esp), decimais(nv / 100, 2), ld ? decimais(ld.pp, 2) : '-', ld ? decimais(ld.g, 2) : (s.g != null ? decimais(+s.g, 2) : '-'), ld ? decimais(ld.Q, 2) : (s.q != null ? decimais(+s.q, 2) : '-')]);
   }
   for (const p of R.pillars) {
@@ -135,7 +138,7 @@ function chamada(r: LinhaFerro | undefined, extra = ''): string {
  * para x, vertical para y) e, nas bordas contínuas, a negativa sobre o apoio com o comprimento do quadro. Lajes
  * treliçadas: sentido das nervuras e treliça; a capa vai no quadro.
  */
-export function desenhoArmacaoLajes(R: ResultadoPaginacao, lajes: readonly any[], rows: readonly LinhaFerro[], prefixo: string, titulo: string): Desenho {
+export function desenhoArmacaoLajes(R: ResultadoPaginacao, lajes: readonly ResultadoLaje[], rows: readonly LinhaFerro[], prefixo: string, titulo: string): Desenho {
   const prims: Primitiva[] = [...paredes(R)];
   for (const r of lajes) {
     const p = r.p, el = prefixo + p.name, x1 = p.x1, x2 = p.x2, y1 = -p.y2, y2 = -p.y1, cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
@@ -143,7 +146,7 @@ export function desenhoArmacaoLajes(R: ResultadoPaginacao, lajes: readonly any[]
     prims.push(txt(x1 + 12, y2 - 24, 11, `${p.name} · h = ${fmt(r.h)}`, 'esq', true));
     if (!r.dirs) continue;
     if (r.tipo === 'tre1' || r.tipo === 'tre2') {
-      r.dirs.forEach((d: any, i: number) => {
+      r.dirs.forEach((d, i) => {
         if (!d.tr) return;
         const o = i * 14;
         if (d.dd === 'x') prims.push({t: 'linha', c: 'armadura', x1: x1 + 10, y1: cy - o, x2: x2 - 10, y2: cy - o}, txt(cx, cy - o + 3, 9, `nervuras em x · ${d.tr.nome}${d.add ? ' + ' + d.add.txt : ''}`, 'centro', false, 'armadura'));
@@ -286,22 +289,22 @@ export function desenhoSecaoViga(V: VigaDetalhe, rows: readonly LinhaFerro[]): D
 }
 
 /** vigas a detalhar do projeto: aéreas, de respaldo/intermediárias (por trecho), vergas de concreto e baldrames */
-export function vigasParaDetalhe(S: {floors: {id: string; name: string}[]; config: {t: number; apoio: number}}, conc: any | null, fund: any | null, bases: Record<string, number> = {}): VigaDetalhe[] {
+export function vigasParaDetalhe(S: {floors: {id: string; name: string}[]; config: {t: number; apoio: number}}, conc: ResultadoConcreto | null | undefined, fund: ResultadoFundacao | null | undefined, bases: Record<string, number> = {}): VigaDetalhe[] {
   const out: VigaDetalhe[] = [], multi = S.floors.length > 1, pre = (f: {name: string}) => (multi ? f.name + ' · ' : '');
   const cV = conc?.Pc?.cViga ?? 3, t = S.config.t, z = (f: {id: string}) => bases[f.id] ?? 0;
   for (const v of conc?.beams ?? []) {
-    const ends = v.br?.sb?.ends as {l: {label: string}}[][] | undefined, ap = (i: number) => ends?.[i]?.[0]?.l?.label ?? null;
+    const ends = v.br?.sb?.ends, ap = (i: number) => ends?.[i]?.[0]?.l?.label ?? null;
     out.push({titulo: `${pre(v.floor)}${v.name}`, el: pre(v.floor) + v.name, L: v.spec.L + t, b: v.spec.b, h: v.spec.h, c: cV, inf: v.bars ? {n: v.bars.n, d: v.bars.d} : null, sup: v.top ?? {n: 2, d: 6.3}, est: v.est ? {d: v.est.d, s: v.est.s} : null, pele: v.pele ? {n: v.pele.n, d: v.pele.d} : null, ganchos: true,
       apoios: [ap(0), ap(1)], larguraApoio: t, topo: (() => { const tp = v.br?.sb?.b?.top ?? v.br?.bm?.top; return tp != null ? z(v.floor) + tp : undefined; })()});
   }
-  for (const v of (conc?.vergas ?? []).filter((v: any) => !v.viaViga)) {
+  for (const v of (conc?.vergas ?? []).filter(v => !v.viaViga)) {
     const el = pre(v.floor) + 'Verga ' + v.name.split(' · ')[0] + ' ' + v.v.l.label;
     out.push({titulo: el, el, L: v.v.o.w + 2 * S.config.apoio, b: v.spec.b, h: v.spec.h, c: cV, inf: v.bars ? {n: v.bars.n, d: v.bars.d} : null, sup: v.top ?? {n: 2, d: 6.3}, est: v.est ? {d: v.est.d, s: v.est.s} : null, pele: v.pele ? {n: v.pele.n, d: v.pele.d} : null, ganchos: true,
       larguraApoio: S.config.apoio, topo: z(v.floor) + v.v.o.sill + v.v.o.h + v.spec.h});
   }
   for (const cb of conc?.cintas ?? []) {
-    const segs: [number, number][] = cb.cb.segs;
-    segs.forEach(([a, b]: [number, number], i: number) => out.push({
+    const segs = cb.cb.segs;
+    segs.forEach(([a, b], i) => out.push({
       titulo: `${pre(cb.floor)}${cb.name}${segs.length > 1 ? ` (trecho ${i + 1})` : ''}`, el: pre(cb.floor) + cb.name, L: b - a, b: cb.b, h: cb.h, c: cV,
       inf: {n: cb.inf.n, d: cb.inf.d}, sup: {n: cb.sup.n, d: cb.sup.d}, est: {d: 5, s: cb.est.s}, ganchos: false, topo: z(cb.floor) + cb.cb.y1}));
   }
@@ -329,13 +332,13 @@ export function resumoComPerdas(rows: readonly LinhaFerro[], perda = 0.1, barra 
  * Volume de concreto (m³) e área de forma (m²) das vigas e lajes maciças de concreto: vigas aéreas com fundo e duas
  * laterais; cintas e vigas dentro das canaletas sem forma (a canaleta é a forma); lajes maciças com o fundo.
  */
-export function concretoEForma(conc: any | null, t: number): {item: string; concreto: number; forma: number}[] {
+export function concretoEForma(conc: ResultadoConcreto | null | undefined, t: number): {item: string; concreto: number; forma: number}[] {
   const out: {item: string; concreto: number; forma: number}[] = [];
-  const vigas = (conc?.beams ?? []).reduce((a: {v: number; f: number}, v: any) => { const L = v.spec.L + t; return {v: a.v + v.spec.b * v.spec.h * L / 1e6, f: a.f + (2 * v.spec.h + v.spec.b) * L / 1e4}; }, {v: 0, f: 0});
+  const vigas = (conc?.beams ?? []).reduce((a: {v: number; f: number}, v) => { const L = v.spec.L + t; return {v: a.v + v.spec.b * v.spec.h * L / 1e6, f: a.f + (2 * v.spec.h + v.spec.b) * L / 1e4}; }, {v: 0, f: 0});
   if (vigas.v) out.push({item: 'Vigas', concreto: vigas.v, forma: vigas.f});
-  const cintas = (conc?.cintas ?? []).reduce((a: number, c: any) => a + (c.vol ?? 0), 0);
+  const cintas = (conc?.cintas ?? []).reduce((a: number, c) => a + (c.vol ?? 0), 0);
   if (cintas) out.push({item: 'Vigas e cintas nas canaletas', concreto: cintas, forma: 0});
-  const lajes = (conc?.slabs ?? []).filter((r: any) => r.tipo === 'macica').reduce((a: {v: number; f: number}, r: any) => { const A = r.p.Lx * r.p.Ly / 1e4; return {v: a.v + A * r.h / 100, f: a.f + A}; }, {v: 0, f: 0});
+  const lajes = (conc?.slabs ?? []).filter(r => r.tipo === 'macica').reduce((a: {v: number; f: number}, r) => { const A = r.p.Lx * r.p.Ly / 1e4; return {v: a.v + A * r.h / 100, f: a.f + A}; }, {v: 0, f: 0});
   if (lajes.v) out.push({item: 'Lajes maciças', concreto: lajes.v, forma: lajes.f});
   return out;
 }

@@ -9,8 +9,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {fmt} from '../unidades';
 import {BARR, dstr} from '../concreto/barras';
-import {slabDir, slabLoads, slabPP, supOK, type ApoioLaje, type CargasLaje, type LajeMotor, type ParamAlvenaria} from './alvenaria';
+import {slabDir, slabLoads, slabPP, supOK, type ApoioLaje, type CargasLaje, type CargasVigaAerea, type EscadaCargas, type ResultadoAlvenaria, type VergaAlvenaria, type LajeMotor, type ParamAlvenaria} from './alvenaria';
 import {CAA, barRow, combTxt, crackCheck, hook90, l0t, lbBasic, lbNec, psiOf, skin, steelSummary, stirrupLen, withSplices, type LinhaFerro, type MatMotor, type Psi} from './norma';
+import type {Linha, ResultadoPaginacao, VigaParede} from './paginacao';
+import type {Escada, Pavimento} from '../tipos';
 
 export {BARR, dstr};
 
@@ -109,7 +111,7 @@ export function deflect(xs: number[], M: number[], EI: number): number {
 export type LadoPainel = 'L' | 'R' | 'B' | 'T';
 export interface Borda { sup: number; nb: Painel | undefined; t: 'L' | 'E' | 'A'; }
 export interface Painel {
-  f: any; sl: LajeMotor; slabName: string; name: string; x1: number; x2: number; y1: number; y2: number; Lx: number; Ly: number;
+  /** pavimento (no radier rígido, um pavimento fictício só com as lajes) */ f: Pavimento; sl: LajeMotor; slabName: string; name: string; x1: number; x2: number; y1: number; y2: number; Lx: number; Ly: number;
   level: number; irregular: boolean; edges?: Record<LadoPainel, Borda>;
 }
 interface ApoioSimples { o: 'H' | 'V'; x1: number; y1: number; x2: number; y2: number; name: string | undefined; }
@@ -417,12 +419,12 @@ export function designRCBeam(spec: EspecViga, Pc: ParamConc, M: MatMotor): Resul
 export const esc0 = (t: unknown): string => String(t).replace(/[&<>]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;'} as Record<string, string>)[c]!);
 
 export interface Cinta {
-  floor: any; l: any; cb: any; name: string; tipo: string; b: number; h: number; len: number;
+  floor: Pavimento; l: Linha; cb: VigaParede; name: string; tipo: string; b: number; h: number; len: number;
   inf: {n: number; d: number; A: number; txt: string}; sup: {n: number; d: number; txt: string}; est: {s: number; sv?: number; txt: string};
   vs: VergaConcreto[]; vol: number; kg: number; ok: boolean; checks: Verificacao[]; memo: string[];
 }
-export type VigaConcreto = ResultadoViga & {br: any; floor: any; name: string};
-export type VergaConcreto = ResultadoViga & {v: any; floor: any; name: string; canaleta: unknown; viaViga: string | undefined};
+export type VigaConcreto = ResultadoViga & {br: CargasVigaAerea; floor: Pavimento; name: string};
+export type VergaConcreto = ResultadoViga & {v: VergaAlvenaria; floor: Pavimento; name: string; canaleta: boolean | undefined; viaViga: string | undefined};
 export interface ResultadoConcreto {
   Pc: ParamConc; M: MatMotor; slabs: ResultadoLaje[]; beams: VigaConcreto[]; vergas: VergaConcreto[]; warn: string[];
   bars: LinhaFerro[]; trel: {el: string; nome: string; n: number; comp: number; m: number}[];
@@ -431,7 +433,7 @@ export interface ResultadoConcreto {
   resumo?: ReturnType<typeof steelSummary>;
 }
 
-export function concAll(S: any, RESALL: Record<string, any>, CALC: any): ResultadoConcreto {
+export function concAll(S: any, RESALL: Record<string, ResultadoPaginacao>, CALC: ResultadoAlvenaria): ResultadoConcreto {
   const Pc: ParamConc = {...CONC_DEF, ...(S.conc || {})}, P: ParamAlvenaria = CALC.P, M = mat(Pc);
   const out: ResultadoConcreto = {Pc, M, slabs: [], beams: [], vergas: [], warn: [], bars: [], trel: []};
   const C = S.config, ca = CAA[Pc.caa] || CAA.II!, multi = S.floors.length > 1;
@@ -447,7 +449,7 @@ export function concAll(S: any, RESALL: Record<string, any>, CALC: any): Resulta
   for (const br of (CALC.beams || [])) {
     const bm = br.bm, BIN: number = br.BIN;
     const pts: {a: number; G: number; Q: number}[] = [];
-    for (let i = 0; i < br.G.length; i++) if (br.G[i] || br.Q[i]) pts.push({a: Math.min(br.Lc, (i + 0.5) * BIN), G: br.G[i], Q: br.Q[i]});
+    for (let i = 0; i < br.G.length; i++) if (br.G[i] || br.Q[i]) pts.push({a: Math.min(br.Lc, (i + 0.5) * BIN), G: br.G[i]!, Q: br.Q[i]!});
     for (const p of br.P) pts.push(p);
     const r = designRCBeam({name: bm.name, L: br.Lc, b: bm.b, h: bm.h, wg: br.self / 100, wq: 0, wSelf: br.self / 100, pts, hasWalls: br.hasWalls, apoio: C.t, ps}, Pc, M);
     out.beams.push({...r, br, floor: br.floor, name: bm.name});
@@ -506,7 +508,7 @@ export function concAll(S: any, RESALL: Record<string, any>, CALC: any): Resulta
 // escadas: laje inclinada armada numa direção, biapoiada; cargas por m² de projeção horizontal
 
 export interface ResultadoEscada {
-  rec: any; st: any; name: string; h: number; Lh: number; checks: Verificacao[]; memo: string[];
+  rec: EscadaCargas; st: Escada; name: string; h: number; Lh: number; checks: Verificacao[]; memo: string[];
   pd: number; Md: number; Vd: number; fl: ResFlexao; As: number; mp: Malha; dist: Malha; VRd1: number;
   a0: number; ainf: number; lim: number; fis: Fissuracao; Linc: number; ok: boolean;
 }

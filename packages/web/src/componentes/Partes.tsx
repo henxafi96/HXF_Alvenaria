@@ -112,7 +112,7 @@ export function Ferramentas({lista = FERRAMENTAS, ativa, aoEscolher, podeDesfaze
 
 /** resultado da paginação e da alvenaria de uma parede (vai no painel da parede) */
 export function ResultadoParede({l, A}: {l: Linha; A: Analise}) {
-  const rows = (A.alv?.levels ?? []).filter(Boolean).flatMap((lv: any) => lv.rows.filter((r: any) => r.p.l.key === l.key).map((r: any) => ({...r, nivel: lv.name})));
+  const rows = (A.alv?.levels ?? []).filter(Boolean).flatMap((lv) => lv.rows.filter((r) => r.p.l.key === l.key).map((r) => ({...r, nivel: lv.name})));
   const pecas = l.courses.reduce((a, c) => a + c.pieces.length, 0), prumos = l.prumo.filter(p => p.tipo !== 'semT').length;
   return (
     <>
@@ -131,9 +131,9 @@ export function ResultadoParede({l, A}: {l: Linha; A: Analise}) {
       {rows.length > 0 && (
         <section className="cartao" aria-label="Verificações da alvenaria">
           <div className="rotulo">Alvenaria</div>
-          {rows.map((r: any) => (
+          {rows.map((r) => (
             <div key={r.nivel + r.p.name} style={{display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14}}>
-              <div style={{display: 'flex', justifyContent: 'space-between'}}><strong>{r.p.name}{A.alv.levels.filter(Boolean).length > 1 ? ` · ${r.nivel}` : ''}</strong><span className={`tag ${!r.ok || r.checks.some((c: any) => c.arm) ? 'alerta' : ''}`}>{!r.ok ? 'não atende' : r.checks.some((c: any) => c.arm) ? 'armar' : 'atende'}</span></div>
+              <div style={{display: 'flex', justifyContent: 'space-between'}}><strong>{r.p.name}{A.alv!.levels.filter(Boolean).length > 1 ? ` · ${r.nivel}` : ''}</strong><span className={`tag ${!r.ok || r.checks.some((c) => c.arm) ? 'alerta' : ''}`}>{!r.ok ? 'não atende' : r.checks.some((c) => c.arm) ? 'armar' : 'atende'}</span></div>
               <span className="vazio">σ_d = {fmt(r.sd ?? 0)} MPa · f_bk mín. {r.fbk ?? '—'} MPa{r.foraBar ? ` · ${r.foraBar}` : ''}</span>
             </div>
           ))}

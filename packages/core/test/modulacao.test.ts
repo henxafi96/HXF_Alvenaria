@@ -107,7 +107,7 @@ describe('armadura horizontal e quinas sem barra repetida', () => {
   });
   it('verga e contraverga de alvenaria armada com a barra dimensionada e o comprimento do motor (vão + 2 × 30)', () => {
     const {S, R, alv, A} = montar(), l = R.lines.find(x => x.label === 'PAR001')!, o = l.ops[0]!, rows = A.get('F1|' + l.key)!.linhas;
-    const v = alv.vergas.find((x: any) => x.o.id === o.id), b = lerBarra(v.rec.r.sol.txt)!;
+    const v = alv.vergas.find((x: any) => x.o.id === o.id)!, b = lerBarra(v.rec.r.sol!.txt)!;
     expect(rows.find(r => r.obs === 'verga de alvenaria armada')).toMatchObject({phi: b.phi, n: b.n, comp: o.w + 2 * S.config.apoio});
     expect(rows.some(r => r.obs === 'contraverga de alvenaria armada')).toBe(true);
   });
@@ -131,8 +131,8 @@ describe('armadura horizontal e quinas sem barra repetida', () => {
     const l = R.lines.find(x => x.label === 'PAR001')!, lo = l.ops[0]!;
     expect(lo.kVerga).toBe(l.courses.length - 1);
     const rows = acoDasParedes({S, pag: {F1: R}, alv}).get('F1|' + l.key)!.linhas;
-    const v = alv.vergas.find((x: any) => x.o.id === lo.id);
-    if (!v.concreto) expect(rows.filter(r => r.obs === 'verga de alvenaria armada').reduce((a, r) => a + r.n, 0)).toBe(lerBarra(v.rec.r.sol.txt)!.n);
+    const v = alv.vergas.find((x: any) => x.o.id === lo.id)!;
+    if (!v.concreto) expect(rows.filter(r => r.obs === 'verga de alvenaria armada').reduce((a, r) => a + r.n, 0)).toBe(lerBarra(v.rec.r.sol!.txt)!.n);
     expect(rows.some(r => r.obs.startsWith('horizontal na cinta'))).toBe(true);
   });
   it('a barra das cintas vem da premissa (padrão 1Ø10)', () => {

@@ -23,6 +23,7 @@
 import {fmt} from '../unidades';
 import {CALC_VERSION} from '../versao';
 import {KGM, type LinhaFerro} from '../motor/norma';
+import type {ElementosFundacao} from '../motor/fundacoes';
 import {nomePeca} from '../resultados/quantitativo';
 import {acoDasParedes, arranquesDoTerreo, escadasParaDetalhe, type EntradaEntregaveis} from './entregaveis';
 import {linhaArranqueEscada} from './escada';
@@ -70,7 +71,7 @@ function descricaoBloco(p: {kind: string; name: string; can: boolean; lb: boolea
 
 /** lista hierárquica (sem perdas nos blocos; aço, telas e treliças com +10% nas colunas derivadas) */
 export function listaDeMateriais(E: EntradaEntregaveis): ItemLM[] {
-  const S: any = E.S, conc: any = E.conc, fund: any = E.fund, multi = S.floors.length > 1, t = S.config.t;
+  const S = E.S, conc = E.conc, fund = E.fund, multi = S.floors.length > 1, t = S.config.t;
   const pre = (f: {name: string}) => (multi ? f.name + ' · ' : '');
   const fckC = S.conc?.fck ?? conc?.Pc?.fck ?? 25, fckF = S.fund?.fck ?? fckC;
   const out: ItemLM[] = [];
@@ -90,15 +91,15 @@ export function listaDeMateriais(E: EntradaEntregaveis): ItemLM[] {
   for (const v of conc?.beams ?? []) grupo.set(pre(v.floor) + v.name, {f: v.floor.id, g: 'vigas'});
   for (const c of conc?.cintas ?? []) grupo.set(pre(c.floor) + c.name, {f: c.floor.id, g: 'vigas'});
   for (const r of conc?.stairs ?? []) grupo.set(pre(r.rec.f) + r.rec.st.name, {f: r.rec.f.id, g: 'escada'});
-  const daConc = (fid: string, g: string): LinhaFerro[] => (conc?.bars ?? []).filter((b: LinhaFerro) => {
+  const daConc = (fid: string, g: string): LinhaFerro[] => (conc?.bars ?? []).filter(b => {
     const k = grupo.get(b.el); if (k) return k.f === fid && k.g === g;
     // vergas de concreto e o que mais vier: vigas do pavimento pelo prefixo
-    const f = S.floors.find((x: any) => !multi || b.el.startsWith(x.name + ' · '));
+    const f = S.floors.find(x => !multi || b.el.startsWith(x.name + ' · '));
     return g === 'vigas' && f?.id === fid;
   });
 
   // 1 FUNDAÇÕES
-  const els = S.fund?.els ?? {}, Fp = S.fund ?? {};
+  const els: Partial<ElementosFundacao> = S.fund?.els ?? {}, Fp = S.fund ?? {};
   const radier: {desc: string; q: QuantLM[]}[] = [];
   if (els.radiers?.length) {
     let vol = 0, fo = 0, A = 0;
@@ -109,7 +110,7 @@ export function listaDeMateriais(E: EntradaEntregaveis): ItemLM[] {
     radier.push(concreto(fckF, vol), forma(fo), {desc: 'BRITA Nº 3 PARA LASTRO DA BASE DO RADIER (ESPESSURA 10 CM)', q: [{v: A * 0.1, un: 'm³', casas: 2}]}, {desc: 'LONA PLÁSTICA PRETA PARA BASE DO RADIER', q: [{v: A, un: 'm²', casas: 2}]});
   }
   const outros: {desc: string; q: QuantLM[]}[] = [];
-  const volOutros = [...(fund?.blocks ?? []), ...(fund?.sapatas ?? []), ...(fund?.beams ?? [])].reduce((a: number, x: any) => a + (+x.vol || 0), 0);
+  const volOutros = [...(fund?.blocks ?? []), ...(fund?.sapatas ?? []), ...(fund?.beams ?? [])].reduce((a: number, x) => a + (+(x as unknown as {vol?: number}).vol! || 0), 0); // ResultadoBloco não tem vol: os blocos ficam fora da soma
   if (volOutros > 0) outros.push(concreto(fckF, volOutros));
   const acoFund = [...(fund?.bars ?? []), ...arranquesDoTerreo(E)];
   if (els.radiers?.length) radier.push(...itensDeAco(acoFund)); else outros.push(...itensDeAco(acoFund));
@@ -117,10 +118,10 @@ export function listaDeMateriais(E: EntradaEntregaveis): ItemLM[] {
 
   // pavimentos
   const aco = acoDasParedes(E), escadas = escadasParaDetalhe(E), sis = String(S.config.system ?? 'bloco');
-  S.floors.forEach((f: any, i: number) => {
+  S.floors.forEach((f, i) => {
     const R = E.pag[f.id]; if (!R) return;
-    const rep = Math.max(1, f.repeat ?? 1), lv = (E.alv?.levels ?? []).filter((l: any) => l.f?.id === f.id && l.spec);
-    const fbk = lv.length ? Math.max(...lv.map((l: any) => l.spec.fbk ?? 0)) : undefined, fa = lv.length ? Math.max(...lv.map((l: any) => l.spec.fa ?? 0)) : 0, fgk = lv.length ? Math.max(...lv.map((l: any) => l.spec.fgk ?? 0)) : 0;
+    const rep = Math.max(1, f.repeat ?? 1), lv = (E.alv?.levels ?? []).filter(l => l.f?.id === f.id && l.spec);
+    const fbk = lv.length ? Math.max(...lv.map(l => l.spec!.fbk ?? 0)) : undefined, fa = lv.length ? Math.max(...lv.map(l => l.spec!.fa ?? 0)) : 0, fgk = lv.length ? Math.max(...lv.map(l => l.spec!.fgk ?? 0)) : 0;
     // paredes: blocos por tipo, argamassa, graute, telas de ligação e aço
     const blocos = new Map<string, number>();
     let arg = 0, gr = 0, telas = 0;
@@ -140,19 +141,19 @@ export function listaDeMateriais(E: EntradaEntregaveis): ItemLM[] {
     ];
     // vigas e cintas de concreto
     let vv = 0, vf = 0;
-    for (const v of (conc?.beams ?? []).filter((v: any) => v.floor?.id === f.id)) { const L = v.spec.L + t; vv += v.spec.b * v.spec.h * L / 1e6 * rep; vf += (2 * v.spec.h + v.spec.b) * L / 1e4 * rep; }
-    for (const c of (conc?.cintas ?? []).filter((c: any) => c.floor?.id === f.id)) vv += (c.vol ?? 0) * rep;
-    for (const v of (conc?.vergas ?? []).filter((v: any) => v.floor?.id === f.id && !v.viaViga)) { const L = v.v.o.w + 2 * S.config.apoio; vv += v.spec.b * v.spec.h * L / 1e6 * rep; if (!v.canaleta) vf += (2 * v.spec.h + v.spec.b) * L / 1e4 * rep; }
+    for (const v of (conc?.beams ?? []).filter(v => v.floor?.id === f.id)) { const L = v.spec.L + t; vv += v.spec.b * v.spec.h * L / 1e6 * rep; vf += (2 * v.spec.h + v.spec.b) * L / 1e4 * rep; }
+    for (const c of (conc?.cintas ?? []).filter(c => c.floor?.id === f.id)) vv += (c.vol ?? 0) * rep;
+    for (const v of (conc?.vergas ?? []).filter(v => v.floor?.id === f.id && !v.viaViga)) { const L = v.v.o.w + 2 * S.config.apoio; vv += v.spec.b * v.spec.h * L / 1e6 * rep; if (!v.canaleta) vf += (2 * v.spec.h + v.spec.b) * L / 1e4 * rep; }
     const vigas = [...(vv > 0 ? [concreto(fckC, vv)] : []), ...(vf > 0 ? [forma(vf)] : []), ...itensDeAco(daConc(f.id, 'vigas'))];
     // escadas
     let ev = 0, ef = 0;
-    const escF = escadas.filter(x => (conc?.stairs ?? []).some((r: any) => r.rec.f.id === f.id && r.rec.st.name === x.g.nome && (!multi || x.g.el.startsWith(f.name + ' · '))));
+    const escF = escadas.filter(x => (conc?.stairs ?? []).some(r => r.rec.f.id === f.id && r.rec.st.name === x.g.nome && (!multi || x.g.el.startsWith(f.name + ' · '))));
     for (const {g} of escF) { const Lin = g.Lh / g.cosA, sec = Lin * g.h + g.n * g.espelho * g.piso / 2; ev += g.largura * sec / 1e6 * rep; ef += (g.largura * Lin + g.n * g.espelho * g.largura + 2 * sec) / 1e4 * rep; }
     const escada = [...(ev > 0 ? [concreto(fckC, ev), forma(ef)] : []), ...itensDeAco([...daConc(f.id, 'escada'), ...escF.flatMap(x => (x.arr ? [linhaArranqueEscada(x.g, x.arr)] : []))])];
     // lajes
-    const lajesF = (conc?.slabs ?? []).filter((r: any) => r.p?.f?.id === f.id && r.dirs), lajes: {desc: string; q: QuantLM[]}[] = [];
+    const lajesF = (conc?.slabs ?? []).filter(r => r.p?.f?.id === f.id && r.dirs), lajes: {desc: string; q: QuantLM[]}[] = [];
     let mv = 0, mf = 0;
-    for (const r of lajesF.filter((r: any) => r.tipo === 'macica')) { const A = r.p.Lx * r.p.Ly / 1e4; mv += A * r.h / 100 * rep; mf += A * rep; }
+    for (const r of lajesF.filter(r => r.tipo === 'macica')) { const A = r.p.Lx * r.p.Ly / 1e4; mv += A * r.h / 100 * rep; mf += A * rep; }
     const qt = quantidadesTrelicadas(vigotasDosPaineis(lajesF, pre(f), conc?.bars ?? []), lajesF);
     for (const a of qt.area) lajes.push({desc: `ÁREA DE LAJE TRELIÇADA ${a.tipo.toUpperCase()} H${fmt(a.h)}`, q: [{v: a.A * rep, un: 'm²', casas: 2}]});
     for (const e of qt.enchimento) lajes.push({desc: `ENCHIMENTO ${e.tipo} ${e.dim}`, q: [{v: e.n * rep, un: 'un', casas: 0}]});

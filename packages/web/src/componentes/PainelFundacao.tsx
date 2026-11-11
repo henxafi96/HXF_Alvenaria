@@ -5,7 +5,7 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {fmt, excluirFundacao, editarFundacao, type ElementosFundacao, type TipoFundacao} from '@hxf/core';
-import {EST_TIPOS, estType, fundAutoEls} from '@hxf/core/motor';
+import {EST_TIPOS, estType, fundAutoEls, type Verificacao} from '@hxf/core/motor';
 import type {Analise} from '../estado/analise';
 import {novoId, ehFundacao, type Sel} from '../estado/lancamento';
 import {Campo, Escolha, Dois, Titulo, Aviso} from './Campos';
@@ -33,8 +33,8 @@ export function PainelFundacao(p: Props) {
   );
 }
 
-const Verificacoes = ({r}: {r: any}) => r?.checks?.length ? (
-  <div className="lista">{r.checks.map((c: any, i: number) => <div key={i} className={`aviso ${c.ok ? 'ok' : ''}`}>{c.k}: {c.txt}</div>)}</div>
+const Verificacoes = ({r}: {r: {checks?: Verificacao[]} | null | undefined}) => r?.checks?.length ? (
+  <div className="lista">{r.checks.map((c, i) => <div key={i} className={`aviso ${c.ok ? 'ok' : ''}`}>{c.k}: {c.txt}</div>)}</div>
 ) : null;
 
 function Elemento(p: Props & {tipo: TipoFundacao; o: any}) {
@@ -44,7 +44,7 @@ function Elemento(p: Props & {tipo: TipoFundacao; o: any}) {
   const excluir = <button type="button" className="bt-perigo" onClick={() => { p.editarFund(els => { excluirFundacao(els, tipo, o.id); }); p.setSel(null); }}>Excluir</button>;
   const ortogonal = (k: string) => (v: number) => { const n = {...o, [k]: v}; return n.x1 !== n.x2 && n.y1 !== n.y2 ? 'Precisa ficar horizontal ou vertical' : null; };
   if (tipo === 'bloco') {
-    const r = K?.blocks.find((b: any) => b.el.id === o.id), E = estType(Fp, o.est);
+    const r = K?.blocks.find((b) => b.el.id === o.id), E = estType(Fp, o.est);
     return <>
       <Titulo nome={`Bloco ${o.name}`} tag="bloco sobre estacas" alerta={r && !r.ok} />
       <div className="form">
@@ -63,18 +63,18 @@ function Elemento(p: Props & {tipo: TipoFundacao; o: any}) {
         <dt>N_k</dt><dd className="num">{fmt(r.Rk)} kN</dd>
         <dt>Estacas</dt><dd>{r.n} lançada(s) · {r.nNeed} necessária(s)</dd>
         <dt>Estaca</dt><dd>{r.E.nome}: Ø{fmt(r.E.D)} × {fmt(r.E.L)} m · {r.E.Pa ? `${fmt(r.E.Pa)} kN` : 'capacidade não informada'}</dd>
-        <dt>Bloco</dt><dd className="num">{fmt(r.a)}×{fmt(r.b)}×{fmt(r.h)} cm</dd>
+        <dt>Bloco</dt><dd className="num">{fmt(r.a!)}×{fmt(r.b!)}×{fmt(r.h!)} cm</dd>
         <dt>Armadura</dt><dd>{r.arm}</dd>
       </dl>}
       <Verificacoes r={r} />
       <div className="acoes">
-        {r && r.nNeed > (+o.n || 1) && r.nNeed <= 4 && <button type="button" className="bt-principal" onClick={() => set('n', r.nNeed)}>Usar {r.nNeed} estacas</button>}
+        {r && r.nNeed! > (+o.n || 1) && r.nNeed! <= 4 && <button type="button" className="bt-principal" onClick={() => set('n', r.nNeed)}>Usar {r.nNeed} estacas</button>}
         {voltar}{excluir}
       </div>
     </>;
   }
   if (tipo === 'sapata') {
-    const r = K?.sapatas.find((b: any) => b.el.id === o.id);
+    const r = K?.sapatas.find((b) => b.el.id === o.id);
     return <>
       <Titulo nome={`Sapata ${o.name}`} tag="sapata isolada" alerta={r && !r.ok} />
       <div className="form">
@@ -100,7 +100,7 @@ function Elemento(p: Props & {tipo: TipoFundacao; o: any}) {
     </>;
   }
   if (tipo === 'baldrame') {
-    const r = K?.beams.find((b: any) => b.vb.id === o.id);
+    const r = K?.beams.find((b) => b.vb.id === o.id);
     return <>
       <Titulo nome={`Baldrame ${o.name}`} tag={o.corrida ? 'sobre sapata corrida' : 'viga baldrame'} alerta={r && !r.ok} />
       <div className="form">
@@ -115,14 +115,14 @@ function Elemento(p: Props & {tipo: TipoFundacao; o: any}) {
         {o.corrida && <Campo rotulo="Largura da sapata corrida" sufixo="cm" valor={o.Bc} vazio ph={r?.Bc ? `${fmt(r.Bc)} (auto)` : 'auto'} validar={v => v <= 0 ? 'Maior que zero' : null} aoMudar={v => set('Bc', v)} />}
       </div>
       {r && (r.corr
-        ? <dl className="dados"><dt>Carga</dt><dd>{fmt(r.N)} kN · q_k máx. {fmt(r.qk)} kN/m</dd><dt>Sapata corrida</dt><dd>{fmt(r.Bc)} × {fmt(r.hc)} cm · {r.mt?.txt}</dd><dt>Baldrame</dt><dd>{r.inf?.txt} por face · {r.est?.txt}</dd></dl>
-        : <dl className="dados"><dt>Carga</dt><dd className="num">{fmt(r.N)} kN</dd><dt>Apoios</dt><dd>{r.nApoios ? `${r.nApoios} · vão máx. ${fmt(r.vmax / 100)} m` : '—'}</dd><dt>M⁺_d / M⁻_d</dt><dd className="num">{fmt(r.Mp / 100)} / {fmt(r.Mn / 100)} kN·m</dd><dt>Inferior / superior</dt><dd>{r.inf?.txt} / {r.sup?.txt}</dd><dt>Estribos</dt><dd>{r.est ? r.est.txt : '—'}</dd></dl>)}
+        ? <dl className="dados"><dt>Carga</dt><dd>{fmt(r.N)} kN · q_k máx. {fmt(r.qk!)} kN/m</dd><dt>Sapata corrida</dt><dd>{fmt(r.Bc!)} × {fmt(r.hc!)} cm · {r.mt?.txt}</dd><dt>Baldrame</dt><dd>{r.inf?.txt} por face · {r.est?.txt}</dd></dl>
+        : <dl className="dados"><dt>Carga</dt><dd className="num">{fmt(r.N)} kN</dd><dt>Apoios</dt><dd>{r.nApoios ? `${r.nApoios} · vão máx. ${fmt(r.vmax! / 100)} m` : '—'}</dd><dt>M⁺_d / M⁻_d</dt><dd className="num">{fmt(r.Mp! / 100)} / {fmt(r.Mn! / 100)} kN·m</dd><dt>Inferior / superior</dt><dd>{r.inf?.txt} / {r.sup?.txt}</dd><dt>Estribos</dt><dd>{r.est ? r.est.txt : '—'}</dd></dl>)}
       <Verificacoes r={r} />
       <p className="vazio">A baldrame se apoia nos blocos e sapatas sob o eixo dela, ou na ponta sobre outra baldrame. Com sapata corrida, o apoio é contínuo no solo.</p>
       <div className="acoes">{voltar}{excluir}</div>
     </>;
   }
-  const r = K?.radiers.find((b: any) => b.el.id === o.id);
+  const r = K?.radiers.find((b) => b.el.id === o.id);
   return <>
     <Titulo nome={`Radier ${o.name}`} tag="radier" alerta={r && !r.ok} />
     <div className="form">
@@ -136,7 +136,7 @@ function Elemento(p: Props & {tipo: TipoFundacao; o: any}) {
     {r && <dl className="dados">
       <dt>Área</dt><dd className="num">{fmt(r.A)} m²</dd>
       {r.Nw != null && <><dt>Cargas das paredes</dt><dd className="num">{fmt(r.Nw)} kN</dd></>}
-      {r.smed != null && <><dt>σ méd. / máx.</dt><dd className="num">{fmt(r.smed)} / {fmt(r.smax)} kPa</dd></>}
+      {!r.molas && r.smed != null && <><dt>σ méd. / máx.</dt><dd className="num">{fmt(r.smed)} / {fmt(r.smax)} kPa</dd></>}
     </dl>}
     <Verificacoes r={r} />
     <div className="acoes">
@@ -213,16 +213,16 @@ function Visao(p: Props & {els: ElementosFundacao}) {
     <section className="cartao">
       <div className="rotulo">Elementos ({nEl})</div>
       <div className="lista">
-        {els.radiers.map(x => linha('radier', x, `radier · h ${fmt(x.h ?? Fp.radH)}`, K?.radiers.find((r: any) => r.el.id === x.id)))}
-        {els.baldrames.map(x => linha('baldrame', x, `baldrame${x.corrida ? ' + sapata corrida' : ''}`, K?.beams.find((r: any) => r.vb.id === x.id)))}
-        {els.blocos.map(x => { const r = K?.blocks.find((b: any) => b.el.id === x.id); return linha('bloco', x, `bloco · ${x.n || 1} estaca(s)${r ? ` · ${fmt(r.Rk)} kN` : ''}`, r); })}
-        {els.sapatas.map(x => { const r = K?.sapatas.find((b: any) => b.el.id === x.id); return linha('sapata', x, `sapata${r ? ` ${fmt(r.B)} · ${fmt(r.Rk)} kN` : ''}`, r); })}
+        {els.radiers.map(x => linha('radier', x, `radier · h ${fmt(x.h ?? Fp.radH)}`, K?.radiers.find((r) => r.el.id === x.id)))}
+        {els.baldrames.map(x => linha('baldrame', x, `baldrame${x.corrida ? ' + sapata corrida' : ''}`, K?.beams.find((r) => r.vb.id === x.id)))}
+        {els.blocos.map(x => { const r = K?.blocks.find((b) => b.el.id === x.id); return linha('bloco', x, `bloco · ${x.n || 1} estaca(s)${r ? ` · ${fmt(r.Rk)} kN` : ''}`, r); })}
+        {els.sapatas.map(x => { const r = K?.sapatas.find((b) => b.el.id === x.id); return linha('sapata', x, `sapata${r ? ` ${fmt(r.B)} · ${fmt(r.Rk)} kN` : ''}`, r); })}
         {!nEl && <span className="vazio">Nada lançado. Use as ferramentas (K bloco, S sapata, B baldrame, R radier) ou gere uma proposta.</span>}
       </div>
     </section>
     {K && (K.free?.length || K.warn?.length) ? (
       <Aviso>
-        {(K.free ?? []).length > 0 && <div><b>Paredes sem fundação:</b> {K.free.map((f: any) => `${f.label} (${fmt(f.N)} kN)`).join(', ')}</div>}
+        {(K.free ?? []).length > 0 && <div><b>Paredes sem fundação:</b> {K.free.map((f) => `${f.label} (${fmt(f.N)} kN)`).join(', ')}</div>}
         {(K.warn ?? []).filter((w: string) => !/sem fundação embaixo/.test(w)).map((w: string, i: number) => <div key={i}>{w}</div>)}
       </Aviso>
     ) : K && nEl ? <Aviso ok>Todos os elementos atendem e todas as paredes têm fundação.</Aviso> : null}

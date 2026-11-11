@@ -11,6 +11,7 @@
 import type {Cm} from '../unidades';
 import {pillarRect, stairInfo, type ResultadoPaginacao} from '../motor/paginacao';
 import {estType} from '../motor/fundacoes';
+import type {ElementosFundacao, ParamFund, ResultadoFundacao} from '../motor/fundacoes';
 
 export type Ponto3 = readonly [number, number, number];
 /** caixa alinhada aos eixos, cilindro vertical ou sólido de 8 vértices (anel de baixo e anel de cima, mesma ordem) */
@@ -98,7 +99,7 @@ export function solidosEscada(e: {id: string; name: string; x1: Cm; y1: Cm; x2: 
  * top − h, como na paginação), pilares (retângulo e alturas da paginação) e escadas. As vigas de respaldo e as
  * intermediárias dentro das canaletas já aparecem como concreto da cinta nos blocos.
  */
-export function solidosPavimento(R: Pick<ResultadoPaginacao, 'beams' | 'pillars'>, escadas: readonly any[], C: {espelho?: number}): Solido[] {
+export function solidosPavimento(R: Pick<ResultadoPaginacao, 'beams' | 'pillars'>, escadas: readonly Parameters<typeof solidosEscada>[0][], C: {espelho?: number}): Solido[] {
   const out: Solido[] = [];
   for (const v of R.beams) {
     const bm = v.bm, b2 = (+bm.b || 14) / 2;
@@ -120,9 +121,9 @@ export const alturaBaseSapata = (h: Cm): Cm => Math.min(h, Math.max(20, Math.cei
  * Fundação: radier com viga de borda, baldrames (e sapatas corridas), sapatas isoladas chanfradas, blocos e
  * estacas. Dimensões do resultado do motor (K) quando há; senão as do lançamento ou os valores padrão de Fp.
  */
-export function solidosFundacao(els: {blocos: any[]; sapatas: any[]; baldrames: any[]; radiers: any[]}, K: any | null, Fp: any): Solido[] {
+export function solidosFundacao(els: ElementosFundacao, K: Partial<Pick<ResultadoFundacao, 'radiers' | 'sapatas' | 'blocks' | 'beams'>> | null, Fp: Pick<ParamFund, 'radH' | 'bB' | 'hB' | 'radBb' | 'radHb' | 'estacas' | 'estDef'>): Solido[] {
   const out: Solido[] = [];
-  const res = (lista: any[] | undefined, id: string, campo = 'el') => lista?.find((r: any) => r[campo]?.id === id);
+  const res = <T extends object>(lista: readonly T[] | undefined, id: string, campo = 'el') => lista?.find(r => (r as Record<string, {id?: string} | undefined>)[campo]?.id === id);
   const hB = Math.max(20, +Fp.hB || 30), bB = Math.max(10, +Fp.bB || 15);
   for (const o of els.radiers) {
     const r = res(K?.radiers, o.id), h = Math.max(8, r?.h ?? o.h ?? Fp.radH ?? 12), el = {tipo: 'radier' as const, id: o.id};
@@ -137,7 +138,7 @@ export function solidosFundacao(els: {blocos: any[]; sapatas: any[]; baldrames: 
     const seg = (w: number, z1: number, z2: number) => hz ? caixa(o.x1 - b / 2, o.y1 - w / 2, z1, o.x2 + b / 2, o.y1 + w / 2, z2) : caixa(o.x1 - w / 2, o.y1 - b / 2, z1, o.x1 + w / 2, o.y2 + b / 2, z2);
     out.push({tipo: 'baldrame', nome: o.name, forma: seg(b, -h, 0), el});
     const Bc = r?.Bc ?? o.Bc, hc = r?.hc;
-    if (o.corrida && Bc > 0) out.push({tipo: 'sapataCorrida', nome: `${o.name} sapata corrida`, forma: seg(Bc, -h - Math.max(20, hc ?? 25), -h), el});
+    if (o.corrida && Bc! > 0) out.push({tipo: 'sapataCorrida', nome: `${o.name} sapata corrida`, forma: seg(Bc!, -h - Math.max(20, hc ?? 25), -h), el});
   }
   for (const o of els.sapatas) {
     const r = res(K?.sapatas, o.id), B = Math.max(30, r?.B ?? o.B ?? 60), h = Math.max(20, r?.h ?? o.h ?? 25), el = {tipo: 'sapata' as const, id: o.id};
@@ -149,7 +150,7 @@ export function solidosFundacao(els: {blocos: any[]; sapatas: any[]; baldrames: 
   }
   for (const o of els.blocos) {
     const r = res(K?.blocks, o.id), E = estType(Fp, o.est), D = E.D, n = Math.max(1, Math.min(4, +o.n || 1));
-    const [w, d] = r?.a ? (o.dir === 'y' ? [r.b, r.a] : [r.a, r.b]) : [60, 60], h = Math.max(30, r?.h ?? 40), e = r?.e ?? Math.max(3 * D, D + 60);
+    const [w, d] = r?.a ? (o.dir === 'y' ? [r.b!, r.a] : [r.a, r.b!]) : [60, 60], h = Math.max(30, r?.h ?? 40), e = r?.e ?? Math.max(3 * D, D + 60);
     const el = {tipo: 'bloco' as const, id: o.id}, z2 = -hB, z1 = z2 - h;
     out.push({tipo: 'bloco', nome: o.name, forma: caixa(o.x - w / 2, o.y - d / 2, z1, o.x + w / 2, o.y + d / 2, z2), el});
     const Lc = Math.max(100, (E.L || 6) * 100); // comprimento da estaca: m → cm
