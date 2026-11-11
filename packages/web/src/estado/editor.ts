@@ -4,7 +4,7 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {useCallback, useRef, useState} from 'react';
-import {editarPavimento, type PavimentoL} from '@hxf/core';
+import {editarPavimento, editarFundacao, type PavimentoL, type ElementosFundacao} from '@hxf/core';
 
 const LIMITE = 100;
 
@@ -12,6 +12,8 @@ export interface Editor {
   S: any;
   /** aplica `fn` ao pavimento `pav` (numa cópia do projeto) e guarda o estado anterior para desfazer */
   editar: (pav: string, fn: (f: PavimentoL, S: any) => void) => void;
+  /** aplica `fn` aos elementos de fundação (numa cópia do projeto) */
+  editarFund: (fn: (els: ElementosFundacao, fund: any) => void) => void;
   /** troca o projeto inteiro (abrir arquivo, exemplo); também pode ser desfeito */
   trocar: (N: any) => void;
   desfazer: () => boolean;
@@ -33,6 +35,7 @@ export function useEditor(inicial: () => any): Editor {
     atual.current = N; setS(N); setVersao(v => v + 1);
   }, []);
   const editar = useCallback((pav: string, fn: (f: PavimentoL, S: any) => void) => trocar(editarPavimento(atual.current, pav, fn)), [trocar]);
+  const editarFund = useCallback((fn: (els: ElementosFundacao, fund: any) => void) => trocar(editarFundacao(atual.current, fn)), [trocar]);
   const mover = useCallback((de: 'passado' | 'futuro') => {
     const h = hist.current, para = de === 'passado' ? 'futuro' : 'passado';
     const N = h[de].pop(); if (!N) return false;
@@ -42,7 +45,7 @@ export function useEditor(inicial: () => any): Editor {
   }, []);
 
   return {
-    S, editar, trocar,
+    S, editar, editarFund, trocar,
     desfazer: useCallback(() => mover('passado'), [mover]),
     refazer: useCallback(() => mover('futuro'), [mover]),
     podeDesfazer: hist.current.passado.length > 0,

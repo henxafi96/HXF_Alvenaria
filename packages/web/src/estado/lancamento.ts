@@ -1,6 +1,7 @@
 /**
- * Ferramentas de lançamento e edição na planta: o que cada clique e cada arrasto faz.
- * As contas (encaixe, modulação, deslocamento de paredes) ficam no core; aqui só se decide qual chamar.
+ * Ferramentas de lançamento e edição na planta: o que cada clique e cada arrasto faz, no pavimento (com ou sem
+ * nível intermediário ativo) e no nível Fundação. As contas (encaixe, modulação, deslocamento de paredes)
+ * ficam no core; aqui só se decide qual chamar.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {useCallback, useMemo, useRef, useState} from 'react';
@@ -8,14 +9,18 @@ import {
   encaixar, referenciasDeEncaixe, ortogonal, paredeEm, posicaoNaParede, horizontal, comprimento,
   novaParede, novaViga, novaLaje, novaEscada, novaAbertura, novoPontoGraute, novoPilar, inicioModulado,
   moverParede, moverPonta, moverPontaViga, moverCanto, transladar, modulo,
-  type PavimentoL, type TipoElemento, type Ponto, type TipoEncaixe, type ConfigLancamento, type ParedeL
+  novoBloco, novaSapata, novaBaldrame, novoRadier, moverFundacao, moverAlcaFundacao, LISTA_FUND,
+  type PavimentoL, type TipoElemento, type TipoFundacao, type Ponto, type TipoEncaixe, type ConfigLancamento, type ParedeL,
+  type NivelL, type ElementosFundacao
 } from '@hxf/core';
 import type {Interacao, PontoDesenho} from '../vistas/Desenho2D';
 
-export type FerramentaId = 'selecionar' | 'parede' | 'vedacao' | 'porta' | 'janela' | 'laje' | 'viga' | 'escada' | 'pilar' | 'graute';
+export type FerramentaId = 'selecionar' | 'parede' | 'vedacao' | 'porta' | 'janela' | 'laje' | 'viga' | 'escada' | 'pilar' | 'graute'
+  | 'bloco' | 'sapata' | 'baldrame' | 'radier';
 export interface Ferramenta { id: FerramentaId; rotulo: string; tecla: string; grupo: string; dica: string; }
+const SELECIONAR: Ferramenta = {id: 'selecionar', rotulo: 'Selecionar', tecla: 'V', grupo: '', dica: 'Clique num elemento para ver e editar. Com ele selecionado, arraste o corpo ou as alças laranja.'};
 export const FERRAMENTAS: Ferramenta[] = [
-  {id: 'selecionar', rotulo: 'Selecionar', tecla: 'V', grupo: '', dica: 'Clique num elemento para ver e editar. Com ele selecionado, arraste o corpo ou as alças laranja.'},
+  SELECIONAR,
   {id: 'parede', rotulo: 'Estrutural', tecla: 'W', grupo: 'Paredes', dica: 'Parede estrutural: clique no início e no fim; as paredes seguintes continuam do último ponto. Esc ou botão direito encerra.'},
   {id: 'vedacao', rotulo: 'Vedação', tecla: 'Q', grupo: 'Paredes', dica: 'Parede de vedação: clique no início e no fim; continua do último ponto. Esc ou botão direito encerra.'},
   {id: 'porta', rotulo: 'Porta', tecla: 'D', grupo: 'Paredes', dica: 'Porta: clique sobre a parede. O vão entra modulado (91 × 220 na família 29) e pode ser ajustado no painel.'},
@@ -26,50 +31,82 @@ export const FERRAMENTAS: Ferramenta[] = [
   {id: 'pilar', rotulo: 'Pilar', tecla: 'P', grupo: 'Concreto', dica: 'Pilar: clique num encontro ou sobre uma parede. Só interrompe a alvenaria; não é dimensionado.'},
   {id: 'graute', rotulo: 'Ponto', tecla: 'G', grupo: 'Graute', dica: 'Ponto de graute: clique sobre a parede. Fica num múltiplo do módulo, com a barra padrão.'}
 ];
+/** no nível Fundação a barra troca de ferramentas (como no Eberick/TQS) */
+export const FERRAMENTAS_FUND: Ferramenta[] = [
+  {...SELECIONAR, dica: 'Fundação: clique num elemento para ver o cálculo e editar. As paredes do primeiro pavimento aparecem como referência.'},
+  {id: 'bloco', rotulo: 'Bloco', tecla: 'K', grupo: 'Fundação', dica: 'Bloco sobre estacas: clique no ponto (prende nos encontros e nas pontas das paredes). Usa o tipo de estaca padrão do cadastro.'},
+  {id: 'sapata', rotulo: 'Sapata', tecla: 'S', grupo: 'Fundação', dica: 'Sapata isolada: clique no ponto. Lado e altura saem do cálculo, pela carga e pela tensão admissível do solo.'},
+  {id: 'baldrame', rotulo: 'Baldrame', tecla: 'B', grupo: 'Fundação', dica: 'Viga baldrame: clique no início e no fim, sobre os blocos ou sapatas; continua do último ponto. Esc encerra.'},
+  {id: 'radier', rotulo: 'Radier', tecla: 'R', grupo: 'Fundação', dica: 'Radier: clique em dois cantos opostos (contorno do concreto, já com o balanço além das paredes).'}
+];
 
-export interface Sel { tipo: TipoElemento; id: string; }
+export type TipoSel = TipoElemento | TipoFundacao;
+export interface Sel { tipo: TipoSel; id: string; }
+export const ehFundacao = (t: TipoSel): t is TipoFundacao => t === 'bloco' || t === 'sapata' || t === 'baldrame' || t === 'radier';
 type Alca = 'corpo' | 'p1' | 'p2' | 'c0' | 'c1' | 'c2' | 'c3';
 
 /** o que aparece por cima do desenho enquanto se lança ou arrasta */
 export interface Previa {
   cursor: (Ponto & {tipo: TipoEncaixe}) | null;
-  /** segmento em andamento (parede, vedação ou viga) */
+  /** segmento em andamento (parede, vedação, viga ou baldrame) */
   segmento: {a: Ponto; b: Ponto; t: number; tipo: FerramentaId} | null;
-  /** retângulo em andamento (laje ou escada) */
+  /** retângulo em andamento (laje, escada ou radier) */
   retangulo: {a: Ponto; b: Ponto; tipo: FerramentaId} | null;
-  /** parede sob o cursor e o elemento que entraria nela (abertura, graute ou pilar) */
-  alvo: {parede: ParedeL | null; abertura?: any; graute?: any; pilar?: any} | null;
+  /** parede sob o cursor e o elemento que entraria nela (abertura, graute, pilar, bloco ou sapata) */
+  alvo: {parede: ParedeL | null; abertura?: any; graute?: any; pilar?: any; ponto?: Ponto} | null;
 }
 const SEM_PREVIA: Previa = {cursor: null, segmento: null, retangulo: null, alvo: null};
 
 let contador = 0;
 export const novoId = (): string => Date.now().toString(36).slice(-5) + (++contador).toString(36) + Math.random().toString(36).slice(2, 5);
 const TOL_PX = 10;
+const vaziosFund = (): ElementosFundacao => ({blocos: [], sapatas: [], baldrames: [], radiers: []});
 
 interface Args {
   S: any; pav: PavimentoL; pavBaixo: PavimentoL | null; C: ConfigLancamento;
+  /** nível Fundação ativo (o pavimento é o primeiro, só como referência) */
+  fundacao: boolean;
+  /** nível intermediário ativo: o que for lançado fica nele */
+  nivel: NivelL | null;
   editar: (pav: string, fn: (f: PavimentoL) => void) => void;
+  editarFund: (fn: (els: ElementosFundacao, fund: any) => void) => void;
   ferramenta: FerramentaId; setFerramenta: (f: FerramentaId) => void;
   sel: Sel | null; setSel: (s: Sel | null) => void;
 }
 
-export function usePlanta({pav, pavBaixo, C, editar, ferramenta, setFerramenta, sel, setSel}: Args) {
+export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarFund, ferramenta, setFerramenta, sel, setSel}: Args) {
   const [inicio, setInicio] = useState<Ponto | null>(null);
   const [previa, setPrevia] = useState<Previa>(SEM_PREVIA);
   const [pavArrasto, setPavArrasto] = useState<PavimentoL | null>(null);
+  const [fundArrasto, setFundArrasto] = useState<ElementosFundacao | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
-  const arrasto = useRef<{sel: Sel; alca: Alca; p0: Ponto; op: ((f: PavimentoL) => void) | null} | null>(null);
+  const arrasto = useRef<{sel: Sel; alca: Alca; p0: Ponto; op: ((f: any) => void) | null} | null>(null);
   const malha = C.grid || 5;
+  const els: ElementosFundacao = useMemo(() => ({...vaziosFund(), ...(S.fund?.els ?? {})}), [S]);
 
-  const refs = useMemo(() => referenciasDeEncaixe([...pav.walls, ...pav.beams, ...(pavBaixo?.walls ?? [])]), [pav, pavBaixo]);
-  const refsSem = useCallback((id: string) => referenciasDeEncaixe([...pav.walls.filter(w => w.id !== id), ...pav.beams.filter(b => b.id !== id), ...(pavBaixo?.walls ?? [])]), [pav, pavBaixo]);
+  const refs = useMemo(() => referenciasDeEncaixe([...pav.walls, ...pav.beams, ...(fundacao ? els.baldrames : []), ...(pavBaixo?.walls ?? [])]), [pav, pavBaixo, fundacao, els]);
+  const refsSem = useCallback((id: string) => referenciasDeEncaixe([...pav.walls.filter(w => w.id !== id), ...pav.beams.filter(b => b.id !== id), ...(fundacao ? els.baldrames.filter(b => b.id !== id) : []), ...(pavBaixo?.walls ?? [])]), [pav, pavBaixo, fundacao, els]);
   const prender = useCallback((p: PontoDesenho, r = refs) => encaixar(p, r, TOL_PX / p.s, malha), [refs, malha]);
 
   const cancelar = useCallback(() => { setInicio(null); setPrevia(p => ({...SEM_PREVIA, cursor: p.cursor})); }, []);
+  const passo = (v: number) => Math.round(v / malha) * malha;
+
+  /** operação de arrasto de um elemento de fundação */
+  const operacaoFund = useCallback((s: Sel, alca: Alca, p0: Ponto, p: PontoDesenho): ((e: ElementosFundacao) => void) | null => {
+    const t = s.tipo as TipoFundacao;
+    if (t === 'bloco' || t === 'sapata') {
+      const o = (t === 'bloco' ? els.blocos : els.sapatas).find(x => x.id === s.id); if (!o) return null;
+      const q = prender({...p, x: p.x - (p0.x - o.x), y: p.y - (p0.y - o.y)}), dx = q.x - o.x, dy = q.y - o.y;
+      return dx || dy ? e => { moverFundacao(e, t, s.id, dx, dy); } : null;
+    }
+    if (alca === 'corpo') { const dx = passo(p.x - p0.x), dy = passo(p.y - p0.y); return dx || dy ? e => { moverFundacao(e, t, s.id, dx, dy); } : null; }
+    const q = prender(p, refsSem(s.id)), k = +alca.slice(1) as 0 | 1 | 2 | 3;
+    return e => { moverAlcaFundacao(e, t, s.id, k, q); };
+  }, [els, prender, refsSem]);
 
   /** operação de arrasto para a posição `p` (aplicada à prévia e, ao soltar, ao projeto) */
   const operacao = useCallback((s: Sel, alca: Alca, p0: Ponto, p: PontoDesenho): ((f: PavimentoL) => void) | null => {
-    const M = modulo(C), passo = (v: number) => Math.round(v / malha) * malha;
+    const M = modulo(C);
     if (s.tipo === 'parede') {
       const w = pav.walls.find(x => x.id === s.id); if (!w) return null;
       const hz = horizontal(w);
@@ -104,6 +141,7 @@ export function usePlanta({pav, pavBaixo, C, editar, ferramenta, setFerramenta, 
 
   const previaDoAlvo = useCallback((p: PontoDesenho): Previa['alvo'] => {
     const w = paredeEm(pav.walls, C, p, TOL_PX / p.s);
+    if (ferramenta === 'bloco' || ferramenta === 'sapata') return {parede: null, ponto: prender(p)};
     if (ferramenta === 'pilar') { const q = prender(p); return {parede: w, pilar: novoPilar(pav, C, q, paredeEm(pav.walls, C, q, TOL_PX / p.s), 'previa')}; }
     if (!w) return {parede: null};
     const a = posicaoNaParede(w, p);
@@ -126,46 +164,76 @@ export function usePlanta({pav, pavBaixo, C, editar, ferramenta, setFerramenta, 
     },
     aoArrastar: p => {
       const a = arrasto.current; if (!a) return;
+      if (ehFundacao(a.sel.tipo)) {
+        a.op = operacaoFund(a.sel, a.alca, a.p0, p);
+        if (!a.op) { setFundArrasto(null); return; }
+        const e = JSON.parse(JSON.stringify(els)) as ElementosFundacao; a.op(e); setFundArrasto(e);
+        return;
+      }
       a.op = operacao(a.sel, a.alca, a.p0, p);
       if (!a.op) { setPavArrasto(null); return; }
       const f = JSON.parse(JSON.stringify(pav)) as PavimentoL; a.op(f); setPavArrasto(f);
     },
     aoSoltar: () => {
-      const a = arrasto.current; arrasto.current = null; setPavArrasto(null);
-      if (a?.op) editar(pav.id, a.op);
+      const a = arrasto.current; arrasto.current = null; setPavArrasto(null); setFundArrasto(null);
+      if (!a?.op) return;
+      if (ehFundacao(a.sel.tipo)) editarFund(a.op); else editar(pav.id, a.op);
     },
     aoPairar: p => {
       if (ferramenta === 'selecionar') { if (previa.cursor) setPrevia(SEM_PREVIA); return; }
-      const q = prender(p), t = C.t;
-      if (ferramenta === 'parede' || ferramenta === 'vedacao' || ferramenta === 'viga') {
-        setPrevia({...SEM_PREVIA, cursor: q, segmento: inicio ? {a: inicio, b: ortogonal(inicio, q), t: ferramenta === 'viga' ? C.t : t, tipo: ferramenta} : null});
-      } else if (ferramenta === 'laje' || ferramenta === 'escada') {
+      const q = prender(p);
+      if (ferramenta === 'parede' || ferramenta === 'vedacao' || ferramenta === 'viga' || ferramenta === 'baldrame') {
+        const t = ferramenta === 'baldrame' ? Math.max(10, S.fund?.bB ?? 15) : C.t;
+        setPrevia({...SEM_PREVIA, cursor: q, segmento: inicio ? {a: inicio, b: ortogonal(inicio, q), t, tipo: ferramenta} : null});
+      } else if (ferramenta === 'laje' || ferramenta === 'escada' || ferramenta === 'radier') {
         setPrevia({...SEM_PREVIA, cursor: q, retangulo: inicio ? {a: inicio, b: q, tipo: ferramenta} : null});
-      } else setPrevia({...SEM_PREVIA, cursor: ferramenta === 'pilar' ? q : null, alvo: previaDoAlvo(p)});
+      } else setPrevia({...SEM_PREVIA, cursor: ferramenta === 'pilar' || ferramenta === 'bloco' || ferramenta === 'sapata' ? q : null, alvo: previaDoAlvo(p)});
     },
     aoSair: () => setPrevia(p => ({...p, cursor: null, alvo: null})),
     aoClicar: (p, alvo) => {
       setAviso(null);
       if (ferramenta === 'selecionar') {
         const el = alvo.closest('[data-el]')?.getAttribute('data-el');
-        if (el) { const [tipo, id] = el.split(':') as [TipoElemento, string]; setSel({tipo, id}); return; }
+        if (el) { const [tipo, id] = el.split(':') as [TipoSel, string]; setSel({tipo, id}); return; }
         // nas fiadas a parede é desenhada pelo alinhamento: acha a parede pelo ponto
-        const w = alvo.closest('[data-linha]') ? paredeEm(pav.walls, C, p, 2) : null;
+        const w = !fundacao && alvo.closest('[data-linha]') ? paredeEm(pav.walls, C, p, 2) : null;
         setSel(w ? {tipo: 'parede', id: w.id} : null);
         return;
       }
       const q = prender(p);
+      // ---------- fundação ----------
+      if (ferramenta === 'bloco' || ferramenta === 'sapata') {
+        const id = novoId(), w = paredeEm(pav.walls, C, q, TOL_PX / p.s), est = S.fund?.estDef ?? '';
+        editarFund(e => { if (ferramenta === 'bloco') e.blocos.push(novoBloco(e, q, !!w && !horizontal(w), est, id)); else e.sapatas.push(novaSapata(e, q, id)); });
+        setSel({tipo: ferramenta, id}); return;
+      }
+      if (ferramenta === 'baldrame') {
+        if (!inicio) { setInicio({x: q.x, y: q.y}); setPrevia({...SEM_PREVIA, cursor: q}); return; }
+        const b = ortogonal(inicio, q);
+        if (b.x === inicio.x && b.y === inicio.y) return;
+        const id = novoId(), a = inicio;
+        editarFund(e => { const v = novaBaldrame(e, a, b, id); if (v) e.baldrames.push(v); });
+        setSel({tipo: 'baldrame', id}); setInicio(b); setPrevia({...SEM_PREVIA, cursor: q}); return;
+      }
+      if (ferramenta === 'radier') {
+        if (!inicio) { setInicio({x: q.x, y: q.y}); return; }
+        if (q.x === inicio.x || q.y === inicio.y) { setAviso('Clique no canto oposto do radier.'); return; }
+        const id = novoId(), a = inicio;
+        editarFund(e => { const r = novoRadier(e, a, q, id); if (r) e.radiers.push(r); });
+        setSel({tipo: 'radier', id}); setInicio(null); setPrevia(SEM_PREVIA); setFerramenta('selecionar'); return;
+      }
+      // ---------- pavimento (no nível intermediário ativo, se houver) ----------
       if (ferramenta === 'parede' || ferramenta === 'vedacao' || ferramenta === 'viga') {
         if (!inicio) { setInicio({x: q.x, y: q.y}); setPrevia({...SEM_PREVIA, cursor: q}); return; }
         const b = ortogonal(inicio, q);
         if (b.x === inicio.x && b.y === inicio.y) return;
         const id = novoId(), a = inicio;
         if (ferramenta === 'viga') {
-          editar(pav.id, f => { const v = novaViga(f, a, b, C, id); if (v) f.beams.push(v); });
+          editar(pav.id, f => { const v = novaViga(f, a, b, C, id, nivel); if (v) f.beams.push(v); });
           setSel({tipo: 'viga', id}); setInicio(null); setFerramenta('selecionar'); return;
         }
         const tipo = ferramenta === 'vedacao' ? 'vedacao' : 'estrutural';
-        editar(pav.id, f => { const w = novaParede(f, a, b, tipo, id); if (w) f.walls.push(w); });
+        editar(pav.id, f => { const w = novaParede(f, a, b, tipo, id, nivel); if (w) f.walls.push(w); });
         setSel({tipo: 'parede', id}); setInicio(b); setPrevia({...SEM_PREVIA, cursor: q});
         return;
       }
@@ -174,8 +242,8 @@ export function usePlanta({pav, pavBaixo, C, editar, ferramenta, setFerramenta, 
         if (q.x === inicio.x || q.y === inicio.y) { setAviso('Clique no canto oposto do retângulo.'); return; }
         const id = novoId(), a = inicio;
         editar(pav.id, f => {
-          if (ferramenta === 'laje') { const l = novaLaje(f, a, q, C, id); if (l) f.slabs.push(l); }
-          else { const e = novaEscada(f, a, q, C, id); if (e) f.stairs.push(e); }
+          if (ferramenta === 'laje') { const l = novaLaje(f, a, q, C, id, nivel); if (l) f.slabs.push(l); }
+          else { const e = novaEscada(f, a, q, C, id, nivel); if (e) f.stairs.push(e); }
         });
         setSel({tipo: ferramenta, id}); setInicio(null); setPrevia(SEM_PREVIA); setFerramenta('selecionar'); return;
       }
@@ -195,5 +263,9 @@ export function usePlanta({pav, pavBaixo, C, editar, ferramenta, setFerramenta, 
     aoCancelar: () => { if (!inicio) return false; cancelar(); return true; }
   };
 
-  return {interacao, previa: {...previa, segmento: inicio ? previa.segmento : null, retangulo: inicio ? previa.retangulo : null}, inicio, pavArrasto, aviso, cancelar};
+  return {
+    interacao, inicio, pavArrasto, fundArrasto, aviso, cancelar, els,
+    previa: {...previa, segmento: inicio ? previa.segmento : null, retangulo: inicio ? previa.retangulo : null}
+  };
 }
+export {LISTA_FUND};

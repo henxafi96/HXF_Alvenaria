@@ -24,14 +24,15 @@ export interface ConfigLancamento {
 export interface ParedeL extends Seg { id: string; name: string; kind: 'estrutural' | 'vedacao' | string; t: Cm | null; h: Cm | null; nv?: string; [k: string]: unknown; }
 export interface AberturaL { id: string; wallId: string; type: 'porta' | 'janela' | string; pos: Cm; w: Cm; sill: Cm; h: Cm; [k: string]: unknown; }
 export interface GrauteL { id: string; wallId: string; type: 'ponto' | 'faixa' | string; pos: Cm; bar?: string; len?: Cm; y0?: Cm; y1?: Cm; [k: string]: unknown; }
-export interface LajeL extends Seg { id: string; name: string; esp: Cm; level: Cm; [k: string]: unknown; }
-export interface VigaL extends Seg { id: string; name: string; b: Cm; h: Cm; top: Cm | null; cargas: unknown[]; [k: string]: unknown; }
-export interface EscadaL extends Seg { id: string; name: string; dir: string; base: Cm; top: Cm; esp: Cm; [k: string]: unknown; }
+export interface LajeL extends Seg { id: string; name: string; esp: Cm; level: Cm; nv?: string; [k: string]: unknown; }
+export interface VigaL extends Seg { id: string; name: string; b: Cm; h: Cm; top: Cm | null; cargas: unknown[]; nv?: string; [k: string]: unknown; }
+export interface EscadaL extends Seg { id: string; name: string; dir: string; base: Cm; top: Cm; esp: Cm; nv?: string; [k: string]: unknown; }
 export interface PilarL { id: string; name: string; x: Cm; y: Cm; bx: Cm; by: Cm; mat: string; base: Cm; top: Cm | null; [k: string]: unknown; }
+export interface NivelL { id: string; name: string; /** cm acima da base do pavimento (face inferior das lajes do nível) */ z: Cm; }
 export interface PavimentoL {
   id: string; name: string; repeat: number;
   walls: ParedeL[]; openings: AberturaL[]; slabs: LajeL[]; beams: VigaL[]; stairs: EscadaL[]; grout: GrauteL[]; pillars: PilarL[];
-  niveis: {id: string; name: string; z: Cm}[];
+  niveis: NivelL[];
 }
 
 export type TipoElemento = 'parede' | 'abertura' | 'laje' | 'viga' | 'escada' | 'graute' | 'pilar';
@@ -111,26 +112,47 @@ export const ortogonal = (a: Ponto, p: Ponto): Ponto => Math.abs(p.x - a.x) >= M
 // ---------------------------------------------------------------------------------------------------------------
 // criação (valores padrão modulados)
 
-/** parede de `a` a `b` (já ortogonais); null se tiver comprimento zero ou for inclinada */
-export function novaParede(pav: PavimentoL, a: Ponto, b: Ponto, kind: 'estrutural' | 'vedacao', id: string): ParedeL | null {
+/**
+ * Parede de `a` a `b` (já ortogonais); null se tiver comprimento zero ou for inclinada.
+ * Lançada num nível intermediário, sobe só até ele (h = z do nível).
+ */
+export function novaParede(pav: PavimentoL, a: Ponto, b: Ponto, kind: 'estrutural' | 'vedacao', id: string, nivel?: NivelL | null): ParedeL | null {
   if ((a.x !== b.x && a.y !== b.y) || (a.x === b.x && a.y === b.y)) return null;
-  return normWall({id, name: proximoNome(pav.walls, 'P'), x1: a.x, y1: a.y, x2: b.x, y2: b.y, kind, t: null, h: null});
+  const w: ParedeL = normWall({id, name: proximoNome(pav.walls, 'P'), x1: a.x, y1: a.y, x2: b.x, y2: b.y, kind, t: null, h: null});
+  if (nivel) { w.h = nivel.z; w.nv = nivel.id; }
+  return w;
 }
-/** viga aérea de `a` a `b`: b = espessura da parede, h ≈ 40 cm em fiadas inteiras (2 fiadas de 20 = 40) */
-export function novaViga(pav: PavimentoL, a: Ponto, b: Ponto, C: ConfigLancamento, id: string): VigaL | null {
+/**
+ * Viga aérea de `a` a `b`: b = espessura da parede, h ≈ 40 cm em fiadas inteiras (2 fiadas de 20 = 40).
+ * Num nível intermediário, o topo fica no nível (viga a meia altura).
+ */
+export function novaViga(pav: PavimentoL, a: Ponto, b: Ponto, C: ConfigLancamento, id: string, nivel?: NivelL | null): VigaL | null {
   if ((a.x !== b.x && a.y !== b.y) || (a.x === b.x && a.y === b.y)) return null;
-  return normWall({id, name: proximoNome(pav.beams, 'V'), x1: a.x, y1: a.y, x2: b.x, y2: b.y, b: C.t, h: snapMod(40, alturaFiada(C)), top: null, cargas: []});
+  const v: VigaL = normWall({id, name: proximoNome(pav.beams, 'V'), x1: a.x, y1: a.y, x2: b.x, y2: b.y, b: C.t, h: snapMod(40, alturaFiada(C)), top: null, cargas: []});
+  if (nivel) { v.top = nivel.z; v.nv = nivel.id; }
+  return v;
 }
-/** laje pelos cantos opostos (eixos das paredes), 10 cm, face inferior no pé-direito da configuração */
-export function novaLaje(pav: PavimentoL, a: Ponto, b: Ponto, C: ConfigLancamento, id: string): LajeL | null {
+/**
+ * Laje pelos cantos opostos (eixos das paredes), 10 cm, face inferior no pé-direito da configuração.
+ * Num nível intermediário: patamar (nome LP…), face inferior no nível e sobrecarga de corredor/escada (3 kN/m²).
+ */
+export function novaLaje(pav: PavimentoL, a: Ponto, b: Ponto, C: ConfigLancamento, id: string, nivel?: NivelL | null): LajeL | null {
   if (a.x === b.x || a.y === b.y) return null;
-  return normRect({id, name: proximoNome(pav.slabs, 'L'), x1: a.x, y1: a.y, x2: b.x, y2: b.y, esp: 10, level: C.wallH, tipo: 'macica', g: null, q: null, uso: '', dir: 'bi', pp: null});
+  const base = {id, x1: a.x, y1: a.y, x2: b.x, y2: b.y, esp: 10, tipo: 'macica', g: null, q: null, dir: 'bi', pp: null};
+  return normRect(nivel
+    ? {...base, name: proximoNome(pav.slabs, 'LP'), level: nivel.z, nv: nivel.id, uso: 'corr'}
+    : {...base, name: proximoNome(pav.slabs, 'L'), level: C.wallH, uso: ''});
 }
-/** escada pelos cantos opostos: sobe no sentido do lado maior, do piso até o piso de cima (pé-direito + 10) */
-export function novaEscada(pav: PavimentoL, a: Ponto, b: Ponto, C: ConfigLancamento, id: string): EscadaL | null {
+/**
+ * Escada pelos cantos opostos: sobe no sentido do lado maior, do piso até o piso de cima (pé-direito + 10).
+ * Num nível intermediário, chega ao piso do patamar (z + 10).
+ */
+export function novaEscada(pav: PavimentoL, a: Ponto, b: Ponto, C: ConfigLancamento, id: string, nivel?: NivelL | null): EscadaL | null {
   if (a.x === b.x || a.y === b.y) return null;
   const r = normRect({x1: a.x, y1: a.y, x2: b.x, y2: b.y});
-  return {id, name: proximoNome(pav.stairs, 'E'), ...r, dir: r.x2 - r.x1 >= r.y2 - r.y1 ? '+x' : '+y', base: 0, top: C.wallH + 10, esp: 12};
+  const e: EscadaL = {id, name: proximoNome(pav.stairs, 'E'), ...r, dir: r.x2 - r.x1 >= r.y2 - r.y1 ? '+x' : '+y', base: 0, top: C.wallH + 10, esp: 12};
+  if (nivel) { e.top = nivel.z + 10; e.nv = nivel.id; }
+  return e;
 }
 /**
  * Abertura centrada em `at`, já modulada (protótipo, addOpening):
@@ -260,15 +282,18 @@ export function moverPonta(pav: PavimentoL, id: string, k: 1 | 2, v: Cm): boolea
   return true;
 }
 
+/** move a ponta `k` de um segmento (viga, baldrame) para o ponto `p`, mantendo-o ortogonal. Altera `s`. */
+export function moverPontaOrtogonal(s: Seg, k: 1 | 2, p: Ponto): boolean {
+  const fixo = k === 1 ? {x: s.x2, y: s.y2} : {x: s.x1, y: s.y1}, q = ortogonal(fixo, p);
+  if (q.x === fixo.x && q.y === fixo.y) return false;
+  if (k === 1) { s.x1 = q.x; s.y1 = q.y; } else { s.x2 = q.x; s.y2 = q.y; }
+  normWall(s);
+  return true;
+}
 /** move a ponta `k` de uma viga para o ponto `p`, mantendo-a ortogonal. Altera `pav`. */
 export function moverPontaViga(pav: PavimentoL, id: string, k: 1 | 2, p: Ponto): boolean {
   const b = pav.beams.find(x => x.id === id);
-  if (!b) return false;
-  const fixo = k === 1 ? {x: b.x2, y: b.y2} : {x: b.x1, y: b.y1}, q = ortogonal(fixo, p);
-  if (q.x === fixo.x && q.y === fixo.y) return false;
-  if (k === 1) { b.x1 = q.x; b.y1 = q.y; } else { b.x2 = q.x; b.y2 = q.y; }
-  normWall(b);
-  return true;
+  return b ? moverPontaOrtogonal(b, k, p) : false;
 }
 
 /** canto de um retângulo (laje ou escada): 0 = (x1, y1), 1 = (x2, y1), 2 = (x2, y2), 3 = (x1, y2) */
@@ -303,6 +328,48 @@ function removerDegenerados(pav: PavimentoL): void {
   pav.slabs = pav.slabs.filter(s => s.x1 !== s.x2 && s.y1 !== s.y2);
   pav.stairs = pav.stairs.filter(s => s.x1 !== s.x2 && s.y1 !== s.y2);
   limparOrfaos(pav);
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// níveis intermediários (patamares de escada, lajes rebaixadas, vigas a meia altura) — protótipo, ui.js
+
+/** altura de um nível: em fiadas inteiras, no mínimo uma fiada (a cinta de apoio fica numa fiada de canaleta) */
+export const alturaDeNivel = (C: ConfigLancamento, z: Cm): Cm => { const ch = alturaFiada(C); return Math.max(ch, Math.round(z / ch) * ch); };
+/** nível novo à meia altura do pé-direito (140 com 280 e fiada de 20), descendo uma fiada se já houver nível ali */
+export function novoNivel(pav: PavimentoL, C: ConfigLancamento, id: string): NivelL {
+  const ch = alturaFiada(C), usados = new Set(pav.niveis.map(n => n.z));
+  let z = Math.round(C.wallH / 2 / ch) * ch;
+  while (usados.has(z) && z > ch) z -= ch;
+  return {id, name: proximoNome(pav.niveis, 'Patamar '), z};
+}
+/** campo de altura ligado ao nível em cada tipo: laje.level, viga.top, parede.h */
+const CAMPO_NIVEL = {laje: 'level', viga: 'top', parede: 'h'} as const;
+/**
+ * Liga (ou desliga, com `nivel` null) um elemento a um nível: a altura dele passa a ser a do nível.
+ * Desligado, volta ao padrão do pavimento (laje no pé-direito, viga e parede automáticas). Altera `o`.
+ */
+export function vincularNivel(o: {nv?: string; [k: string]: unknown}, tipo: 'laje' | 'viga' | 'parede', nivel: NivelL | null, C: ConfigLancamento): void {
+  const campo = CAMPO_NIVEL[tipo];
+  if (nivel) { o.nv = nivel.id; o[campo] = nivel.z; }
+  else { delete o.nv; o[campo] = tipo === 'laje' ? C.wallH : null; }
+}
+/**
+ * Muda a altura de um nível (arredondada à fiada) e leva junto o que está ligado a ele: lajes, vigas, paredes
+ * e a chegada das escadas (mesmo deslocamento). Altera `pav`.
+ */
+export function definirAlturaNivel(pav: PavimentoL, C: ConfigLancamento, id: string, z: Cm): void {
+  const n = pav.niveis.find(x => x.id === id); if (!n) return;
+  const novo = alturaDeNivel(C, z), d = novo - n.z;
+  n.z = novo;
+  for (const o of pav.slabs) if (o.nv === id) o.level = novo;
+  for (const o of pav.beams) if (o.nv === id) o.top = novo;
+  for (const o of pav.walls) if (o.nv === id) o.h = novo;
+  for (const o of pav.stairs) if (o.nv === id) o.top += d;
+}
+/** exclui o nível; os elementos dele ficam na mesma altura, sem o vínculo. Altera `pav`. */
+export function excluirNivel(pav: PavimentoL, id: string): void {
+  pav.niveis = pav.niveis.filter(n => n.id !== id);
+  for (const lista of [pav.slabs, pav.beams, pav.walls, pav.stairs] as {nv?: string}[][]) for (const o of lista) if (o.nv === id) delete o.nv;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

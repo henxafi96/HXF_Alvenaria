@@ -1,11 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {useCallback, useEffect, useMemo, useState} from 'react';
-import {fmt, SCHEMA_VERSION, CALC_VERSION, excluirElemento, type PavimentoL, type ConfigLancamento} from '@hxf/core';
+import {fmt, SCHEMA_VERSION, CALC_VERSION, excluirElemento, excluirFundacao, type PavimentoL, type ConfigLancamento, type TipoElemento, type TipoFundacao} from '@hxf/core';
 import {analisar, prepararProjeto, type EtapaId} from './estado/analise';
 import {useEditor} from './estado/editor';
-import {FERRAMENTAS, usePlanta, type FerramentaId, type Sel} from './estado/lancamento';
+import {FERRAMENTAS, FERRAMENTAS_FUND, usePlanta, ehFundacao, type FerramentaId, type Sel} from './estado/lancamento';
 import {BarraEtapas, Cabecalho, Ferramentas, Legenda, ListaFiadas, PainelOpcoes3D, Pendencias, SeletorNivel, SeletorVista, type Vista} from './componentes/Partes';
 import {Propriedades} from './componentes/Propriedades';
+import {PainelFundacao} from './componentes/PainelFundacao';
 import {Planta} from './vistas/Planta';
 import {Vista3D, type Opcoes3D} from './vistas/Vista3D';
 import casa from './exemplos/casa-29.json';
@@ -13,7 +14,8 @@ import sobrado from './exemplos/sobrado-blb39.json';
 
 const EXEMPLOS: Record<string, unknown> = {'casa-29': casa, 'sobrado-blb39': sobrado};
 const CHAVE = 'hxf-web-projeto';
-const TECLAS: Record<string, FerramentaId> = Object.fromEntries(FERRAMENTAS.map(f => [f.tecla.toLowerCase(), f.id]));
+const teclas = (l: typeof FERRAMENTAS): Record<string, FerramentaId> => Object.fromEntries(l.map(f => [f.tecla.toLowerCase(), f.id]));
+const TECLAS = teclas(FERRAMENTAS), TECLAS_FUND = teclas(FERRAMENTAS_FUND);
 
 function inicial(): any {
   try { const t = localStorage.getItem(CHAVE); if (t) return prepararProjeto(JSON.parse(t)); } catch { /* armazenamento indisponível ou arquivo corrompido */ }
@@ -34,19 +36,31 @@ export function App() {
   const [erro, setErro] = useState<string | null>(null);
   const [medidas, setMedidas] = useState(false);
   const [aberturas, setAberturas] = useState(0);
+  /** nível Fundação na planta */
+  const [fundacao, setFundacao] = useState(false);
+  /** nível intermediário ativo do pavimento */
+  const [nivelId, setNivelId] = useState<string | null>(null);
 
   const A = useMemo(() => analisar(S), [S]);
-  const iPav = Math.max(0, S.floors.findIndex((x: any) => x.id === pav));
+  const emFundacao = fundacao && vista === 'planta';
+  const iPav = emFundacao ? 0 : Math.max(0, S.floors.findIndex((x: any) => x.id === pav));
   const f: PavimentoL = S.floors[iPav];
-  const pavBaixo: PavimentoL | null = S.floors[iPav - 1] ?? null;
+  const pavBaixo: PavimentoL | null = emFundacao ? null : S.floors[iPav - 1] ?? null;
+  const nivel = emFundacao ? null : f.niveis.find(n => n.id === nivelId) ?? null;
   const C = S.config as ConfigLancamento;
   const R = A.pag[f.id]!;
   const pavs3D = useMemo(() => S.floors.map((x: any) => ({id: x.id, nome: x.name, repete: x.repeat || 1, R: A.pag[x.id]!})), [S, A]);
 
-  const planta = usePlanta({S, pav: f, pavBaixo, C, editar: ed.editar, ferramenta, setFerramenta: id => setFerramentaBruta(id), sel, setSel});
+  const planta = usePlanta({S, pav: f, pavBaixo, C, fundacao: emFundacao, nivel, editar: ed.editar, editarFund: ed.editarFund, ferramenta, setFerramenta: id => setFerramentaBruta(id), sel, setSel});
+  const listaFerr = emFundacao ? FERRAMENTAS_FUND : FERRAMENTAS;
   const setFerramenta = useCallback((id: FerramentaId) => {
     planta.cancelar(); setFerramentaBruta(id);
     if (id !== 'selecionar') setVista('planta');
+  }, [planta]);
+  /** troca o nível da planta: Fundação ou um pavimento */
+  const irPara = useCallback((id: string | 'fundacao') => {
+    planta.cancelar(); setFerramentaBruta('selecionar'); setSel(null); setNivelId(null);
+    if (id === 'fundacao') { setFundacao(true); setVista('planta'); } else { setFundacao(false); setPav(id); }
   }, [planta]);
   /** clique numa parede no 3D (chave do alinhamento, de qualquer pavimento) */
   const selecionar3D = useCallback((k: string | null) => {
@@ -60,9 +74,10 @@ export function App() {
 
   const excluirSel = useCallback(() => {
     if (!sel) return;
+    if (ehFundacao(sel.tipo)) { const t = sel.tipo as TipoFundacao; ed.editarFund(e => { excluirFundacao(e, t, sel.id); }); setSel(null); return; }
     const volta: Sel | null = sel.tipo === 'abertura' || sel.tipo === 'graute'
       ? (() => { const o: any = (sel.tipo === 'abertura' ? f.openings : f.grout).find(x => x.id === sel.id); return o ? {tipo: 'parede', id: o.wallId} : null; })() : null;
-    ed.editar(f.id, g => { excluirElemento(g, sel.tipo, sel.id); });
+    ed.editar(f.id, g => { excluirElemento(g, sel.tipo as TipoElemento, sel.id); });
     setSel(volta);
   }, [sel, f, ed]);
 
@@ -84,13 +99,13 @@ export function App() {
       else if (k === '1') setVista('planta');
       else if (k === '2' || k === 'f') setVista('fiadas');
       else if (k === '3') setVista('3d');
-      else if (TECLAS[k] && !e.shiftKey) setFerramenta(TECLAS[k]!);
+      else if ((emFundacao ? TECLAS_FUND : TECLAS)[k] && !e.shiftKey) setFerramenta((emFundacao ? TECLAS_FUND : TECLAS)[k]!);
       else if (vista === 'fiadas' && (e.key === 'PageUp' || e.key === 'ArrowUp')) { e.preventDefault(); setFiada(n => Math.min(R.maxC, n + 1)); }
       else if (vista === 'fiadas' && (e.key === 'PageDown' || e.key === 'ArrowDown')) { e.preventDefault(); setFiada(n => Math.max(1, n - 1)); }
     };
     window.addEventListener('keydown', tecla);
     return () => window.removeEventListener('keydown', tecla);
-  }, [vista, R.maxC, ed, planta, ferramenta, setFerramenta, sel, excluirSel, pend.aberta]);
+  }, [vista, R.maxC, ed, planta, ferramenta, setFerramenta, sel, excluirSel, pend.aberta, emFundacao]);
 
   const carregar = (bruto: unknown) => {
     try { const N = prepararProjeto(bruto); ed.trocar(N); setPav(N.floors[0].id); setSel(null); setErro(null); setAberturas(n => n + 1); }
@@ -103,22 +118,29 @@ export function App() {
   };
 
   const nPend = A.pendencias.length, nPav = S.floors.reduce((a: number, x: any) => a + (x.repeat || 1), 0);
-  const dica = FERRAMENTAS.find(x => x.id === ferramenta)!;
+  const dica = listaFerr.find(x => x.id === ferramenta) ?? listaFerr[0]!;
   const cursor = planta.previa.cursor;
   return (
     <div className="app">
       <Cabecalho nome={S.meta?.descricao || 'Projeto sem nome'} detalhe={`família ${S.config.family} · ${nPav} pavimento(s) · cálculo ${CALC_VERSION}`}
         aoAbrir={txt => { try { carregar(JSON.parse(txt)); } catch { setErro('O arquivo não é um projeto válido (JSON).'); } }}
         aoExemplo={k => carregar(k === 'vazio' ? {config: S.config, floors: [{id: 'F1', name: 'Térreo', repeat: 1}], meta: {descricao: 'Projeto novo'}} : EXEMPLOS[k])} aoSalvar={salvar} />
-      <BarraEtapas etapas={A.etapas} atual={etapa} aoEscolher={e => { setEtapa(e); if (e !== 'lancamento' && e !== 'paginacao') setPend({aberta: true, filtro: e === 'entregaveis' ? null : e}); else if (e === 'paginacao') setVista('fiadas'); }} />
+      <BarraEtapas etapas={A.etapas} atual={etapa} aoEscolher={e => {
+        setEtapa(e);
+        if (e === 'fundacoes') irPara('fundacao');
+        else if (e === 'paginacao') { setFundacao(false); setVista('fiadas'); }
+        else if (e === 'lancamento') { if (fundacao) irPara(S.floors[0].id); setVista('planta'); }
+        else setPend({aberta: true, filtro: e === 'entregaveis' ? null : e});
+      }} />
       <div className="corpo">
-        <Ferramentas ativa={ferramenta} aoEscolher={setFerramenta} podeDesfazer={ed.podeDesfazer} podeRefazer={ed.podeRefazer}
+        <Ferramentas lista={listaFerr} ativa={ferramenta} aoEscolher={setFerramenta} podeDesfazer={ed.podeDesfazer} podeRefazer={ed.podeRefazer}
           aoDesfazer={ed.desfazer} aoRefazer={ed.refazer} />
         <section className="palco" aria-label="Desenho">
           {(erro || A.calculoBloqueado) && <div className="aviso-escopo" role="status">{erro ?? A.calculoBloqueado}</div>}
           <div className="barra-vista">
-            <SeletorVista vista={vista} aoMudar={v => { setVista(v); if (v !== 'planta') setFerramenta('selecionar'); }} />
-            {vista !== '3d' && S.floors.length > 1 && <SeletorNivel pavs={S.floors} ativo={f.id} aoMudar={id => { setPav(id); setSel(null); planta.cancelar(); }} />}
+            <SeletorVista vista={vista} aoMudar={v => { setVista(v); if (v !== 'planta') { setFerramenta('selecionar'); if (fundacao) { setFundacao(false); setSel(null); } } }} />
+            {vista !== '3d' && <SeletorNivel pavs={S.floors} ativo={f.id} fundacao={emFundacao} comFundacao={vista === 'planta'} aoMudar={irPara}
+              niveis={f.niveis} nivel={nivel?.id ?? null} aoNivel={id => { setNivelId(id); setSel(null); planta.cancelar(); }} />}
             {vista === 'fiadas' && (
               <div style={{display: 'flex', alignItems: 'center', gap: 10, marginLeft: 'auto'}}>
                 <span><strong className="num" style={{fontSize: 17, color: 'var(--verde)'}}>Fiada {fiada} de {R.maxC}</strong> <span style={{fontSize: 13, color: 'var(--texto-2)'}}>· {fmt((fiada - 1) * R.ch)} a {fmt((fiada - 1) * R.ch + R.ch)} cm · {(fiada - 1) % 2 === (S.config.flip ? 1 : 0) ? 'horizontais' : 'verticais'} passam nos encontros</span></span>
@@ -132,12 +154,13 @@ export function App() {
             {vista === '3d'
               ? <Vista3D pavs={pavs3D} C={S.config} op={op} aoSelecionar={selecionar3D} />
               : <Planta R={R} pav={planta.pavArrasto ?? f} pavBaixo={pavBaixo} C={C} sel={sel} fiada={vista === 'fiadas' ? fiada : undefined} medidas={medidas}
-                  previa={planta.previa} interacao={planta.interacao} chave={`${f.id}:${aberturas}`} arrastando={!!planta.pavArrasto} />}
+                  previa={planta.previa} interacao={planta.interacao} chave={`${f.id}:${aberturas}`} arrastando={!!planta.pavArrasto}
+                  fundacao={emFundacao ? {els: planta.fundArrasto ?? planta.els, K: A.fund, Fp: S.fund} : null} nivel={nivel?.id ?? null} />}
           </div>
           <div className="rodape">
             {planta.aviso ? <span style={{color: 'var(--vermelho)', fontWeight: 700}} role="status">{planta.aviso}</span>
               : vista === 'fiadas' ? <Legenda />
-              : vista === 'planta' ? <span>{dica.dica}</span>
+              : vista === 'planta' ? <span>{nivel ? <b style={{color: 'var(--vermelho)'}}>Lançando em {nivel.name} (+{fmt(nivel.z)} cm) · </b> : null}{dica.dica}</span>
               : <span>Arraste para girar · roda do mouse: zoom · clique numa parede para editar</span>}
             {cursor && vista === 'planta' && <span className="num" style={{color: 'var(--texto)'}}>x {fmt(cursor.x)} · y {fmt(cursor.y)} cm</span>}
             <button type="button" className={`bt-pend ${nPend ? '' : 'zero'}`} onClick={() => setPend({aberta: true, filtro: null})}>{nPend ? `${nPend} pendência(s)` : 'Sem pendências'}</button>
@@ -145,7 +168,9 @@ export function App() {
         </section>
         {vista === 'fiadas' && !sel ? <ListaFiadas R={R} fiada={fiada} aoEscolher={setFiada} />
           : vista === '3d' && !sel ? <PainelOpcoes3D op={op} aoMudar={o => setOp(x => ({...x, ...o}))} nFiadas={Math.max(...Object.values(A.pag).map(r => r.maxC)) * nPav} />
-          : <Propriedades sel={sel} A={A} S={S} pav={f} R={R} C={C} setSel={setSel} editar={ed.editar} trocar={ed.trocar} aoPavimento={id => { setPav(id); setSel(null); }}
+          : emFundacao ? <PainelFundacao sel={sel} A={A} S={S} setSel={setSel} editarFund={ed.editarFund} trocar={ed.trocar} aoSair={() => irPara(S.floors[0].id)} />
+          : <Propriedades sel={sel} A={A} S={S} pav={f} R={R} C={C} setSel={setSel} editar={ed.editar} trocar={ed.trocar} aoPavimento={id => { setPav(id); setSel(null); setNivelId(null); }}
+              nivel={nivel?.id ?? null} aoNivel={id => { setNivelId(id); setSel(null); planta.cancelar(); }}
               aoFechar={vista !== 'planta' ? () => setSel(null) : undefined} rotuloFechar={vista === '3d' ? 'Opções do 3D' : 'Lista de fiadas'} />}
       </div>
       {pend.aberta && <Pendencias lista={A.pendencias} filtro={pend.filtro} aoFechar={() => setPend({aberta: false, filtro: null})}

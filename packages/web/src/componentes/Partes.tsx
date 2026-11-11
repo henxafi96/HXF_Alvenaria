@@ -60,22 +60,37 @@ export function SeletorVista({vista, aoMudar}: {vista: Vista; aoMudar: (v: Vista
   );
 }
 
-export function SeletorNivel({pavs, ativo, aoMudar}: {pavs: {id: string; name: string; repeat: number}[]; ativo: string; aoMudar: (id: string) => void}) {
+/** nível da planta: Fundação, pavimentos e, no pavimento atual, os níveis intermediários */
+export function SeletorNivel({pavs, ativo, fundacao, comFundacao, aoMudar, niveis, nivel, aoNivel}: {
+  pavs: {id: string; name: string; repeat: number}[]; ativo: string; fundacao: boolean; comFundacao: boolean; aoMudar: (id: string | 'fundacao') => void;
+  niveis: {id: string; name: string; z: number}[]; nivel: string | null; aoNivel: (id: string | null) => void;
+}) {
   return (
-    <div className="seletor leve" role="group" aria-label="Pavimento">
-      {pavs.map(f => <button key={f.id} type="button" aria-pressed={f.id === ativo} onClick={() => aoMudar(f.id)}>{f.name}{f.repeat > 1 ? ` ×${f.repeat}` : ''}</button>)}
-    </div>
+    <>
+      {(pavs.length > 1 || comFundacao) && (
+        <div className="seletor leve" role="group" aria-label="Nível da planta">
+          {comFundacao && <button type="button" aria-pressed={fundacao} onClick={() => aoMudar('fundacao')}>Fundação</button>}
+          {pavs.map(f => <button key={f.id} type="button" aria-pressed={!fundacao && f.id === ativo} onClick={() => aoMudar(f.id)}>{f.name}{f.repeat > 1 ? ` ×${f.repeat}` : ''}</button>)}
+        </div>
+      )}
+      {!fundacao && niveis.length > 0 && (
+        <div className="seletor leve" role="group" aria-label="Nível intermediário">
+          <button type="button" aria-pressed={!nivel} onClick={() => aoNivel(null)}>Pavimento</button>
+          {niveis.slice().sort((a, b) => a.z - b.z).map(n => <button key={n.id} type="button" aria-pressed={n.id === nivel} onClick={() => aoNivel(n.id)}>↳ {n.name} <small>+{fmt(n.z)}</small></button>)}
+        </div>
+      )}
+    </>
   );
 }
 
 /** barra de ferramentas de lançamento, agrupada, com a tecla de atalho de cada uma */
-export function Ferramentas({ativa, aoEscolher, podeDesfazer, podeRefazer, aoDesfazer, aoRefazer}: {
-  ativa: FerramentaId; aoEscolher: (f: FerramentaId) => void; podeDesfazer: boolean; podeRefazer: boolean; aoDesfazer: () => void; aoRefazer: () => void;
+export function Ferramentas({lista = FERRAMENTAS, ativa, aoEscolher, podeDesfazer, podeRefazer, aoDesfazer, aoRefazer}: {
+  lista?: typeof FERRAMENTAS; ativa: FerramentaId; aoEscolher: (f: FerramentaId) => void; podeDesfazer: boolean; podeRefazer: boolean; aoDesfazer: () => void; aoRefazer: () => void;
 }) {
   let grupo = '';
   return (
     <aside className="ferramentas" aria-label="Ferramentas de lançamento">
-      {FERRAMENTAS.map(f => {
+      {lista.map(f => {
         const cab = f.grupo !== grupo && f.grupo; grupo = f.grupo;
         return (
           <div key={f.id} style={{display: 'contents'}}>
