@@ -281,3 +281,9 @@ table.ct select { min-height: 34px; border: 1px solid var(--linha-2); border-rad
 .camadas-dxf input { min-height: 32px; border: 1px solid var(--linha-2); border-radius: 6px; padding: 0 6px; width: 100%; }
 .amostra { display: inline-block; width: 14px; height: 14px; border: 1px solid #555; margin-right: 6px; vertical-align: middle; }
 @media (max-width: 1100px) { .entregaveis-corpo { grid-template-columns: 1fr; } .entregaveis-previa { position: static; } }
+
+/* proteção contra erro na interface */
+.falha { max-width: 720px; margin: 64px auto; padding: 24px 28px; border: 1px solid var(--linha); border-left: 4px solid var(--vermelho); border-radius: 6px; background: var(--painel); color: var(--texto); }
+.falha h1 { font-family: var(--fonte-titulo); font-size: 20px; margin: 0 0 8px; }
+.falha pre { white-space: pre-wrap; background: rgba(0, 0, 0, .05); padding: 8px 10px; border-radius: 4px; font-size: 12px; }
+.falha-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 8px; }

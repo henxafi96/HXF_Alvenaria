@@ -33,3 +33,22 @@ describe('análise do projeto para a interface', () => {
     expect(B.etapas.slice(2, 5).every(e => e.estado === 'bloqueada')).toBe(true);
   });
 });
+
+describe('proteção do cálculo (verificação geral de 11/11/2026)', () => {
+  it('entrada inválida: não calcula e cada problema vira pendência que bloqueia', () => {
+    const S = prepararProjeto(casa); S.floors[0].slabs[0].esp = 0;
+    const A = analisar(S);
+    expect(A.alv).toBeNull(); expect(A.conc).toBeNull();
+    expect(A.calculoBloqueado).toMatch(/^Dados de entrada inválidos \(1\)/);
+    expect(A.pendencias[0]).toMatchObject({gravidade: 'bloqueia', etapa: 'lancamento', titulo: 'Térreo: laje L1 sem espessura válida'});
+    expect(A.etapas[2]!.resumo).toBe('não calculado');
+  });
+  it('projeto que não se deixa ler: pendência que bloqueia, sem exceção', () => {
+    const S = prepararProjeto(casa);
+    Object.defineProperty(S, 'conc', {get() { throw new Error('falha simulada'); }, enumerable: true, configurable: true});
+    let A: ReturnType<typeof analisar> | null = null;
+    expect(() => { A = analisar(S); }).not.toThrow();
+    expect(A!.alv).toBeNull();
+    expect(A!.pendencias[0]).toMatchObject({gravidade: 'bloqueia', titulo: 'Projeto ilegível: falha simulada'});
+  });
+});

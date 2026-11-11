@@ -10,6 +10,7 @@
  * desenho ocupa 10/n mm na folha.
  */
 import {fmt} from '../unidades';
+import {CALC_VERSION} from '../versao';
 import {CAMADAS_PADRAO, limitesDe, type CamadaId, type Cor, type Desenho, type Primitiva, type Limites} from './desenho';
 
 export type Formato = 'A4' | 'A3' | 'A2' | 'A1' | 'A0';
@@ -155,6 +156,7 @@ function papelColuna(p: {titulo: string; formato: Formato; folha: number; total:
   out.push(L(cx + cw * 0.45, yr + 11 * k, x1 - 4, yr + 11 * k));
   out.push(T(cx + cw * 0.45 + 1, yr + 7 * k, 2.6 * k, M.responsavel || 'Responsável técnico'));
   out.push(T(cx + cw * 0.45 + 1, yr + 3.5 * k, 2.4 * k, M.registro ? `Registro ${M.registro}` : 'Assinatura'));
+  out.push(T(cx + 4, yr + 3.5 * k, 2 * k, `HXF Alvenaria ${CALC_VERSION}`));
   // de cima para baixo: legenda, pinos e notas
   const topoLivre = y1 - 4, baseLivre = yr + hr + 4, ht = 2.1 * k, alt = ht * 1.45, wTxt = cw - 8;
   const notas = (C?.notas ?? []).map((n, i) => quebrarTexto(`${i + 1}. ${n}`, wTxt, ht));
@@ -218,7 +220,7 @@ export function papelDaPrancha(p: {titulo: string; formato: Formato; folha: numb
   out.push(T(cx + 52, cy + 6, 2.2, 'DATA'), T(cx + 52, cy + 2, 3, D.data));
   out.push(T(cx + 92, cy + 6, 2.2, 'FOLHA'), T(cx + 92, cy + 2, 3, `${String(p.folha).padStart(2, '0')}/${String(p.total).padStart(2, '0')}`));
   out.push(T(cx + 132, cy + 6, 2.2, 'REVISÃO'), T(cx + 132, cy + 2, 3, D.revisao || '0'));
-  out.push(T(x0 + 2, y0 + 2, 2.2, 'Gerado pelo HXF Alvenaria · unidades em cm, exceto onde indicado'));
+  out.push(T(x0 + 2, y0 + 2, 2.2, `Gerado pelo HXF Alvenaria ${CALC_VERSION} · unidades em cm, exceto onde indicado`));
   // fora da área de desenho: entre a moldura e o carimbo, embaixo à esquerda
   if (D.preliminar) out.push(T(x0 + 3, y0 + 9, 4.5, 'PRELIMINAR · há pendências', 'esq', true));
   return out;

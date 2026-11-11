@@ -5,7 +5,7 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {migrate, floorView, paginate, calcStructure, concAll, fundAll, nPavs, LIMITE_PAV, type ResultadoPaginacao} from '@hxf/core/motor';
-import {avisosPlacasRadier, fmt, numerarPavimentos} from '@hxf/core';
+import {avisosPlacasRadier, conferirEntradas, fmt, numerarPavimentos, verificacoesInvalidas} from '@hxf/core';
 
 export type Gravidade = 'bloqueia' | 'decisao' | 'conferir';
 export type EtapaId = 'lancamento' | 'paginacao' | 'alvenaria' | 'concreto' | 'fundacoes' | 'entregaveis';
@@ -30,19 +30,59 @@ export function prepararProjeto(bruto: unknown): any {
   return S;
 }
 
+const mensagem = (e: unknown): string => (e instanceof Error ? e.message : String(e)).slice(0, 200);
+
+/**
+ * Análise completa. Ordem: conferência das entradas (dados inválidos não vão para o motor), paginação, cálculo e
+ * pendências. Uma exceção do motor não derruba a interface: vira pendência que bloqueia, com a mensagem do erro.
+ */
 export function analisar(S: any): Analise {
+  const extra: Pendencia[] = [];
+  let entradas: {msg: string}[];
+  try { entradas = conferirEntradas(S); } catch (e) { entradas = [{msg: `Projeto ilegível: ${mensagem(e)}`}]; }
+  entradas.forEach((e, i) => extra.push({id: `entrada-${i}`, gravidade: 'bloqueia', etapa: 'lancamento', titulo: e.msg}));
   const pag: Record<string, ResultadoPaginacao> = {};
-  for (const f of S.floors) pag[f.id] = paginate(floorView(S, f));
+  for (const f of S.floors) {
+    try { pag[f.id] = paginate(floorView(S, f)); }
+    catch (e) {
+      extra.push({id: `erro-pag-${f.id}`, gravidade: 'bloqueia', etapa: 'paginacao', titulo: `${f.name}: erro na paginação`, detalhe: mensagem(e)});
+      pag[f.id] = paginate(floorView(S, {...f, walls: [], openings: [], grout: [], pillars: [], beams: [], slabs: [], stairs: []}));
+    }
+  }
   const eco = S.config.system === 'ecologico', excede = nPavs(S) > LIMITE_PAV;
-  const calculoBloqueado = eco ? 'Tijolo ecológico: o programa faz só a paginação.' : excede ? `Mais de ${LIMITE_PAV} pavimentos: fora do escopo atual do cálculo.` : null;
+  let calculoBloqueado: string | null = eco ? 'Tijolo ecológico: o programa faz só a paginação.' : excede ? `Mais de ${LIMITE_PAV} pavimentos: fora do escopo atual do cálculo.`
+    : entradas.length ? `Dados de entrada inválidos (${entradas.length}): corrija para calcular. Ver pendências.` : extra.length ? 'Erro na paginação: o cálculo não foi feito. Ver pendências.' : null;
   let alv: any = null, conc: any = null, fund: any = null;
   if (!calculoBloqueado) {
-    alv = calcStructure(S, pag);
-    conc = concAll(S, pag, alv);
-    fund = fundAll(S, pag, alv);
+    try {
+      alv = calcStructure(S, pag);
+      conc = concAll(S, pag, alv);
+      fund = fundAll(S, pag, alv);
+    } catch (e) {
+      alv = conc = fund = null;
+      calculoBloqueado = `Erro no cálculo: ${mensagem(e)}`;
+      extra.push({id: 'erro-calculo', gravidade: 'bloqueia', etapa: 'alvenaria', titulo: 'O cálculo parou com um erro', detalhe: `${mensagem(e)}. Desfaça a última edição ou confira os dados; se persistir, envie o arquivo do projeto para suporte.`});
+    }
   }
-  const pendencias = levantarPendencias(S, pag, alv, conc, fund);
-  return {S, pag, alv, conc, fund, calculoBloqueado, pendencias, etapas: montarEtapas(S, pag, alv, conc, fund, pendencias, calculoBloqueado)};
+  // nenhuma verificação com NaN/Infinity pode chegar aos entregáveis
+  if (alv || conc || fund) {
+    const pre = (f: any) => (S.floors.length > 1 && f ? f.name + ' · ' : '');
+    const itens = [
+      ...(alv?.levels ?? []).flatMap((L: any) => (L.rows ?? []).map((r: any) => ({nome: `${L.name} · ${r.p.name}`, checks: r.checks}))),
+      ...(conc?.slabs ?? []).map((r: any) => ({nome: pre(r.p?.f) + r.p?.name, checks: r.checks, memo: r.memo})),
+      ...[...(conc?.beams ?? []), ...(conc?.vergas ?? []), ...(conc?.cintas ?? [])].map((v: any) => ({nome: pre(v.floor) + v.name, checks: v.checks, memo: v.memo})),
+      ...(conc?.stairs ?? []).map((r: any) => ({nome: pre(r.rec?.f) + r.name, checks: r.checks, memo: r.memo})),
+      ...[...(fund?.blocks ?? []), ...(fund?.sapatas ?? []), ...(fund?.beams ?? []), ...(fund?.radiers ?? [])].map((x: any) => ({nome: x.name, checks: x.checks, memo: x.memo}))
+    ];
+    const ruins = verificacoesInvalidas(itens);
+    if (ruins.length) extra.push({id: 'resultado-invalido', gravidade: 'bloqueia', etapa: 'concreto', titulo: `${ruins.length} elemento(s) com resultado numérico inválido`, detalhe: 'Alguma conta do motor deu NaN ou infinito. Confira os dados desses elementos.', itens: ruins.map(r => ({rotulo: r}))});
+  }
+  let comuns: Pendencia[];
+  try { comuns = levantarPendencias(S, pag, alv, conc, fund); }
+  catch (e) { comuns = [{id: 'erro-pendencias', gravidade: 'bloqueia', etapa: 'alvenaria', titulo: 'Erro ao levantar as pendências', detalhe: mensagem(e)}]; }
+  const pendencias = [...extra, ...comuns].sort((a, b) => ORDEM[a.gravidade] - ORDEM[b.gravidade]);
+  const rotulo = eco || excede ? 'fora do escopo' : 'não calculado';
+  return {S, pag, alv, conc, fund, calculoBloqueado, pendencias, etapas: montarEtapas(S, pag, alv, conc, fund, pendencias, calculoBloqueado, rotulo)};
 }
 
 export function levantarPendencias(S: any, pag: Record<string, ResultadoPaginacao>, alv: any, conc: any, fund: any): Pendencia[] {
@@ -87,7 +127,7 @@ export function levantarPendencias(S: any, pag: Record<string, ResultadoPaginaca
   return out.sort((a, b) => ORDEM[a.gravidade] - ORDEM[b.gravidade]);
 }
 
-export function montarEtapas(S: any, pag: Record<string, ResultadoPaginacao>, alv: any, conc: any, fund: any, pend: Pendencia[], bloqueio: string | null): Etapa[] {
+export function montarEtapas(S: any, pag: Record<string, ResultadoPaginacao>, alv: any, conc: any, fund: any, pend: Pendencia[], bloqueio: string | null, rotuloBloqueio = 'fora do escopo'): Etapa[] {
   const n = (id: EtapaId) => pend.filter(p => p.etapa === id).length;
   const nParedes = S.floors.reduce((a: number, f: any) => a + f.walls.length * (f.repeat || 1), 0);
   const pecas = Object.values(pag).reduce((a, R) => a + R.lines.reduce((b, l) => b + l.courses.reduce((c, k) => c + k.pieces.length, 0), 0), 0);
@@ -96,9 +136,9 @@ export function montarEtapas(S: any, pag: Record<string, ResultadoPaginacao>, al
   const resumo: Record<EtapaId, string> = {
     lancamento: `${nParedes} paredes · ${S.floors.length} pavimento(s)`,
     paginacao: `${pecas.toLocaleString('pt-BR')} peças · ${prumos} prumo(s)`,
-    alvenaria: bloqueio ? 'fora do escopo' : fbk.length ? `f_bk ${[...new Set(fbk)].join(' / ')} MPa` : '—',
-    concreto: bloqueio ? 'fora do escopo' : conc ? `${conc.slabs.length} painéis · ${conc.beams.length} viga(s)` : '—',
-    fundacoes: bloqueio ? 'fora do escopo' : !fund || fund.empty ? 'ainda não lançada' : `${fund.blocks.length + fund.sapatas.length} apoios · ${fund.beams.length} baldrames`,
+    alvenaria: bloqueio ? rotuloBloqueio : fbk.length ? `f_bk ${[...new Set(fbk)].join(' / ')} MPa` : '—',
+    concreto: bloqueio ? rotuloBloqueio : conc ? `${conc.slabs.length} painéis · ${conc.beams.length} viga(s)` : '—',
+    fundacoes: bloqueio ? rotuloBloqueio : !fund || fund.empty ? 'ainda não lançada' : `${fund.blocks.length + fund.sapatas.length} apoios · ${fund.beams.length} baldrames`,
     entregaveis: ''
   };
   const bloqueantes = pend.filter(p => p.gravidade === 'bloqueia').length;

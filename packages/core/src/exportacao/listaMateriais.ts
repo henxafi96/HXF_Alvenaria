@@ -21,6 +21,7 @@
  * - escadas: largura·(ℓ_inclinado·h + n·e·p/2); forma = fundo + espelhos + 2 laterais.
  */
 import {fmt} from '../unidades';
+import {CALC_VERSION} from '../versao';
 import {KGM, type LinhaFerro} from '../motor/norma';
 import {nomePeca} from '../resultados/quantitativo';
 import {acoDasParedes, arranquesDoTerreo, escadasParaDetalhe, type EntradaEntregaveis} from './entregaveis';
@@ -193,7 +194,7 @@ export function planilhaListaMateriais(itens: readonly ItemLM[], D: DadosProjeto
     }
     L.push(cel);
   }
-  return {nome: 'FOLHAS', linhas: L, larguras: [12, 56, 10, 7, 10, 8, 10, 7], mesclar: ['A1:B1', 'C1:H1', ...[2, 3, 4, 5, 6].map(r => `B${r}:H${r}`)], titulosImpressao: [1, topo], rodape: D.obra || undefined};
+  return {nome: 'FOLHAS', linhas: L, larguras: [12, 56, 10, 7, 10, 8, 10, 7], mesclar: ['A1:B1', 'C1:H1', ...[2, 3, 4, 5, 6].map(r => `B${r}:H${r}`)], titulosImpressao: [1, topo], rodape: `${D.obra ? D.obra + ' - ' : ''}HXF Alvenaria ${CALC_VERSION}`};
 }
 
 /** arquivo .xlsx da lista de materiais */
