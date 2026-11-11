@@ -8,6 +8,7 @@ import {type LinhaFerro} from '../motor/norma';
 import {barrasDaParede, barrasHorizontais, desenhoModulacao, type AcoDaParede, fiadaDeCanaleta, leituraDaPlanta} from './modulacao';
 import {concretoEForma, decimais, desenhoArmacaoLajes, desenhoFormas, desenhoSecaoViga, desenhoViga, ESCALA_SECAO, linhasQuadroFerros, resumoComPerdas, vigasParaDetalhe} from './estrutura';
 import {floorHeight} from '../motor/paginacao';
+import {desenhoPlantaVigotas, desenhoSecaoTrelicada, desenhoTabelasTrelicadas, desenhoVigota, tabelasTrelicadas, vigotasDosPaineis} from './trelicadas';
 import type {Linha, ResultadoPaginacao} from '../motor/paginacao';
 import {quantitativoAlvenaria} from '../resultados/quantitativo';
 import {desenhoFiada, desenhoFundacao, limitesDe, type Desenho, type Primitiva} from './desenho';
@@ -59,6 +60,12 @@ export function desenhosDoProjeto(E: EntradaEntregaveis, M: ModeloExportacao): {
     for (const f of E.S.floors) {
       const R = E.pag[f.id], lajes = (conc.slabs ?? []).filter((r: any) => r.p?.f?.id === f.id && r.dirs);
       if (R && lajes.length) out.push({grupo: `Armação das lajes${nome(f)}`, escala: M.escalaPlanta, desenhos: [desenhoArmacaoLajes(R, lajes, conc.bars ?? [], pre(f), `Armação das lajes${nome(f)}`)]});
+      // lajes treliçadas: planta de vigotas, seção típica (1:10), tabelas e o detalhe de cada tipo de vigota
+      const tipos = R ? vigotasDosPaineis(lajes, pre(f), conc.bars ?? []) : [];
+      if (R && tipos.length) {
+        const ds: Desenho[] = [desenhoPlantaVigotas(R, tipos, `Planta de vigotas${nome(f)}`), desenhoSecaoTrelicada(tipos[0]!, `Seção típica da laje treliçada${nome(f)}`), desenhoTabelasTrelicadas(tabelasTrelicadas(tipos, lajes), `Quantitativos da laje treliçada${nome(f)}`), ...tipos.map(desenhoVigota)];
+        out.push({grupo: `Lajes treliçadas${nome(f)}`, escala: M.escalaPlanta, desenhos: ds, escalas: ds.map((_, i) => (i === 1 ? 10 : M.escalaPlanta))});
+      }
     }
     // elevação na escala das plantas e a seção A-A em 1:25, lado a lado (padrão do escritório)
     const rows = barrasDoProjeto(E), vigas = vigasParaDetalhe(E.S, conc, E.fund ?? null, bases);
@@ -130,12 +137,17 @@ export function gerarPranchas(E: EntradaEntregaveis, M: ModeloExportacao, D: Dad
   }
   const extras = new Map<number, Primitiva[]>();
   const rows = barrasDoProjeto(E);
-  if (M.pranchas.ferros && rows.length) {
+  if (M.pranchas.ferros && (rows.length || (E.conc?.trel ?? []).length)) {
     const resumo = resumoComPerdas(rows), tot = resumo.reduce((a, r) => a + r.kg, 0), cf = concretoEForma(E.conc, E.S.config.t);
+    // treliças das lajes (conc.trel, com as repetições do pavimento tipo): metros e peças de 6 m com +10%
+    const tm = new Map<string, number>();
+    for (const t of E.conc?.trel ?? []) tm.set(t.nome, (tm.get(t.nome) ?? 0) + t.m);
+    const trel = [['Treliça', 'Comprimento (m)', 'Peças de 6 m'], ...[...tm.entries()].map(([n, m]) => [n, decimais(m, 1), String(Math.ceil(m * 1.1 / 6 - 1e-9))])];
     const obs = (s: string) => (s.length > 44 ? s.slice(0, 43) + '…' : s);
     const folhas = tabelasEmFolhas([
       {titulo: 'Quadro de ferros', linhas: linhasQuadroFerros(rows).map((l, i) => [...l, i ? obs(rows[i - 1]!.obs) : 'Observação']), larguras: [62, 11, 14, 13, 13, 17, 17, 62]},
       {titulo: 'Resumo do aço (+10% de perdas, barras de 12 m)', linhas: [['Aço', 'Ø (mm)', 'Comprimento (m)', 'Com +10% (m)', 'Barras 12 m', 'Peso (kg)'], ...resumo.map(r => [r.aco, fmt(r.phi, 1), decimais(r.m, 1), decimais(r.mPerda, 1), String(r.barras), decimais(r.kg, 1)]), ['Total', '', '', '', String(resumo.reduce((a, r) => a + r.barras, 0)), decimais(tot, 1)]], larguras: [22, 18, 30, 30, 26, 26]},
+      ...(trel.length > 1 ? [{titulo: 'Treliças (+10%, peças de 6 m)', linhas: trel, larguras: [40, 40, 40]}] : []),
       ...(cf.length ? [{titulo: 'Concreto e forma', linhas: [['Elemento', 'Concreto (m³)', 'Forma (m²)'], ...cf.map(x => [x.item, decimais(x.concreto, 2), decimais(x.forma, 2)])], larguras: [70, 40, 40]}] : [])
     ], M.formato, 2.5, M.leiaute);
     folhas.forEach((fl, i) => { extras.set(base.length, fl); base.push({titulo: folhas.length > 1 ? `Quadro de ferros (${i + 1}/${folhas.length})` : 'Quadro de ferros', formato: M.formato, vistas: [], escalas: [], avisos: []}); });
