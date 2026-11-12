@@ -276,7 +276,7 @@ function EscadaPlanta({e, C}: {e: any; C: ConfigLancamento}) {
 
 /** o que se está lançando: cursor preso, parede ou laje em andamento, vão ou ponto sob o cursor */
 function PreviaDesenho({previa, C}: {previa: Previa; C: ConfigLancamento}) {
-  const {cursor, segmento, retangulo, alvo} = previa;
+  const {cursor, segmento, retangulo, alvo, quadrante} = previa;
   const cor = 'var(--laranja)';
   const cota = (x: number, y: number, txt: string, anc: 'start' | 'middle' = 'middle') => <text x={x} y={y} fontSize={12} textAnchor={anc} fill="#7a2f10" fontWeight={700} fontFamily="var(--fonte-titulo)" paintOrder="stroke" stroke="#fff" strokeWidth={3}>{txt}</text>;
   return (
@@ -304,6 +304,16 @@ function PreviaDesenho({previa, C}: {previa: Previa; C: ConfigLancamento}) {
       {alvo?.parede && alvo.graute && <g transform={noEixo(alvo.parede)}><circle cx={alvo.graute.pos} cy={0} r={3.6} fill={cor} /></g>}
       {alvo?.ponto && <rect x={alvo.ponto.x - 30} y={alvo.ponto.y - 30} width={60} height={60} fill="rgba(241,102,46,.3)" stroke={cor} strokeWidth={1.2} />}
       {alvo?.pilar && (() => { const r = pillarRect(alvo.pilar); return <rect x={r.x1} y={r.y1} width={r.x2 - r.x1} height={r.y2 - r.y1} fill="rgba(241,102,46,.45)" stroke={cor} strokeWidth={1.2} />; })()}
+      {quadrante && (() => {
+        // referência (quadrado), linhas dos quadrantes por ela, deslocamento até o ponto e o ponto no eixo
+        const {r, q} = quadrante, L = 100000;
+        return <g aria-label="Quadrante">
+          <path d={`M${r.x - L} ${r.y}H${r.x + L}M${r.x} ${r.y - L}V${r.y + L}`} stroke="#c9a227" strokeWidth={0.8} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
+          <rect x={r.x - 3} y={r.y - 3} width={6} height={6} fill="none" stroke="#c9a227" strokeWidth={1.6} vectorEffect="non-scaling-stroke" />
+          <path d={`M${r.x} ${r.y}H${q.x}V${q.y}`} stroke={cor} strokeWidth={1} strokeDasharray="2 2" fill="none" vectorEffect="non-scaling-stroke" />
+          <circle cx={q.x} cy={q.y} r={4} fill={cor} stroke="#fff" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
+        </g>;
+      })()}
       {cursor && (cursor.tipo === 'ponta'
         ? <circle cx={cursor.x} cy={cursor.y} r={5} fill="none" stroke={cor} strokeWidth={1.8} />
         : <path d={`M${cursor.x - 5} ${cursor.y}H${cursor.x + 5}M${cursor.x} ${cursor.y - 5}V${cursor.y + 5}`} stroke={cursor.tipo === 'alinhamento' ? cor : '#7a2f10'} strokeWidth={1.4} />)}

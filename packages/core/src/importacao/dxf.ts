@@ -237,6 +237,39 @@ export function verticesDaBase(b: PlantaBase, limite = 20000): {x: Cm; y: Cm}[] 
   }
   return out;
 }
+/**
+ * Pontos de encaixe da planta base: os vértices (verticesDaBase) e as interseções entre segmentos horizontais e
+ * verticais das camadas visíveis, inclusive os toques em T. No canto de um encontro de paredes, a face de uma
+ * parede costuma terminar no meio da linha da outra: o canto só existe como interseção, não como vértice.
+ * Usado pela ferramenta de quadrante (lancamento-quadrante.md). No máximo `limite` pontos.
+ */
+export function pontosDaBase(b: PlantaBase, limite = 40000): {x: Cm; y: Cm}[] {
+  const out = verticesDaBase(b, limite);
+  if (!b.visivel || out.length >= limite) return out;
+  const vistos = new Set(out.map(p => `${p.x},${p.y}`));
+  const hs: [number, number, number][] = [], vs: [number, number, number][] = [];
+  const eps = 1e-6;
+  for (const [cam, s] of Object.entries(b.camadas)) {
+    if (b.ocultas.includes(cam)) continue;
+    for (let k = 0; k + 3 < s.length; k += 4) {
+      const x1 = s[k]!, y1 = s[k + 1]!, x2 = s[k + 2]!, y2 = s[k + 3]!;
+      if (Math.abs(y1 - y2) < eps && Math.abs(x1 - x2) > eps) hs.push([y1, Math.min(x1, x2), Math.max(x1, x2)]);
+      else if (Math.abs(x1 - x2) < eps && Math.abs(y1 - y2) > eps) vs.push([x1, Math.min(y1, y2), Math.max(y1, y2)]);
+    }
+  }
+  hs.sort((a, c) => a[0] - c[0]);
+  const primeiro = (y: number) => { let lo = 0, hi = hs.length; while (lo < hi) { const m = (lo + hi) >> 1; if (hs[m]![0] < y - eps) lo = m + 1; else hi = m; } return lo; };
+  for (const [x, ya, yb] of vs) {
+    for (let i = primeiro(ya); i < hs.length && hs[i]![0] <= yb + eps; i++) {
+      const [y, xa, xb] = hs[i]!;
+      if (x < xa - eps || x > xb + eps) continue;
+      const p = paraProjeto(b, x, y), q = {x: Math.round(p.x * 100) / 100 || 0, y: Math.round(p.y * 100) / 100 || 0};
+      const key = `${q.x},${q.y}`; if (vistos.has(key)) continue; vistos.add(key); out.push(q);
+      if (out.length >= limite) return out;
+    }
+  }
+  return out;
+}
 /** número de segmentos e de textos */
 export const tamanhoDaBase = (b: PlantaBase): {segmentos: number; textos: number} =>
   ({segmentos: Object.values(b.camadas).reduce((a, s) => a + s.length / 4, 0), textos: b.textos.length});

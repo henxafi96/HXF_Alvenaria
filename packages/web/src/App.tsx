@@ -5,7 +5,7 @@ import {prepararProjeto, type EtapaId} from './estado/analise';
 import {useAnalise} from './estado/useAnalise';
 import {floorView, paginate} from '@hxf/core/motor';
 import {useEditor} from './estado/editor';
-import {FERRAMENTAS, FERRAMENTAS_FUND, usePlanta, ehFundacao, type FerramentaId, type Sel} from './estado/lancamento';
+import {FERRAMENTAS, FERRAMENTAS_FUND, usePlanta, ehFundacao, QUADRANTE_PADRAO, type FerramentaId, type Sel, type ModoQuadrante} from './estado/lancamento';
 import {BarraEtapas, Cabecalho, Ferramentas, Legenda, ListaFiadas, PainelOpcoes3D, Pendencias, SeletorNivel, SeletorVista, type Vista} from './componentes/Partes';
 import {Propriedades} from './componentes/Propriedades';
 import {PainelFundacao} from './componentes/PainelFundacao';
@@ -28,6 +28,13 @@ const EXEMPLOS: Record<string, unknown> = {'casa-29': casa, 'sobrado-blb39': sob
 const PainelNuvem = nuvemConfigurada ? lazy(() => import('./nuvem/PainelNuvem')) : null;
 const teclas = (l: typeof FERRAMENTAS): Record<string, FerramentaId> => Object.fromEntries(l.map(f => [f.tecla.toLowerCase(), f.id]));
 const TECLAS = teclas(FERRAMENTAS), TECLAS_FUND = teclas(FERRAMENTAS_FUND);
+
+/** modo quadrante e deslocamento ficam guardados no navegador (preferência de quem lança, não do projeto) */
+const CHAVE_QUADRANTE = 'hxf-web-quadrante';
+function quadranteSalvo(): ModoQuadrante {
+  try { const q = JSON.parse(localStorage.getItem(CHAVE_QUADRANTE) || 'null'); if (q && Number.isFinite(q.dx) && Number.isFinite(q.dy)) return {...QUADRANTE_PADRAO, ...q}; } catch { /* sem armazenamento */ }
+  return QUADRANTE_PADRAO;
+}
 
 function inicial(): any {
   try { const t = localStorage.getItem(CHAVE); if (t) return prepararProjeto(JSON.parse(t)); }
@@ -56,6 +63,8 @@ export function App() {
   const [pagina, setPagina] = useState<'trabalho' | 'premissas' | 'alvenaria' | 'concreto' | 'fundacoes' | 'entregaveis'>('trabalho');
   const [linhaElev, setLinhaElev] = useState<string | null>(null);
   const [assistente, setAssistente] = useState(false);
+  const [quadrante, setQuadrante] = useState<ModoQuadrante>(quadranteSalvo);
+  useEffect(() => { try { localStorage.setItem(CHAVE_QUADRANTE, JSON.stringify(quadrante)); } catch { /* sem armazenamento */ } }, [quadrante]);
 
   const {A, calculando} = useAnalise(S);
   const emFundacao = fundacao && vista === 'planta';
@@ -71,7 +80,7 @@ export function App() {
   /** elemento selecionado no 3D (realce em laranja) */
   const sel3D = sel && sel.tipo !== 'parede' ? chaveElemento3D(sel.tipo, sel.id, ehFundacao(sel.tipo) ? 'fundacao' : pav) : null;
 
-  const planta = usePlanta({S, pav: f, pavBaixo, C, fundacao: emFundacao, nivel, editar: ed.editar, editarFund: ed.editarFund, ferramenta, setFerramenta: id => setFerramentaBruta(id), sel, setSel});
+  const planta = usePlanta({S, pav: f, pavBaixo, C, fundacao: emFundacao, nivel, editar: ed.editar, editarFund: ed.editarFund, ferramenta, setFerramenta: id => setFerramentaBruta(id), sel, setSel, quadrante});
   const listaFerr = emFundacao ? FERRAMENTAS_FUND : FERRAMENTAS;
   const setFerramenta = useCallback((id: FerramentaId) => {
     planta.cancelar(); setFerramentaBruta(id);
@@ -95,6 +104,13 @@ export function App() {
   useEffect(() => { setFiada(k => Math.min(Math.max(1, k), R.maxC || 1)); }, [R.maxC]);
   useEffect(() => { if (!S.floors.some((x: any) => x.id === pav)) setPav(S.floors[0].id); }, [S, pav]);
 
+  /** liga/desliga o lançamento por quadrante; ao ligar fora de uma ferramenta de parede, vai para a estrutural */
+  const alternarQuadrante = useCallback(() => {
+    planta.cancelar();
+    if (!quadrante.ativo && ferramenta !== 'parede' && ferramenta !== 'vedacao') { setFerramentaBruta('parede'); setVista('planta'); }
+    setQuadrante(q => ({...q, ativo: !q.ativo}));
+  }, [planta, ferramenta, quadrante.ativo]);
+
   const excluirSel = useCallback(() => {
     if (!sel) return;
     if (ehFundacao(sel.tipo)) { const t = sel.tipo as TipoFundacao; ed.editarFund(e => { excluirFundacao(e, t, sel.id); }); setSel(null); return; }
@@ -115,7 +131,7 @@ export function App() {
       }
       if (e.altKey || pend.aberta || assistente || pagina !== 'trabalho') return;
       if (e.key === 'Escape') {
-        if (planta.inicio) planta.cancelar();
+        if (planta.emAndamento) planta.cancelar();
         else if (ferramenta !== 'selecionar') setFerramenta('selecionar');
         else setSel(null);
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && sel && vista !== '3d') { e.preventDefault(); excluirSel(); }
@@ -123,13 +139,14 @@ export function App() {
       else if (k === '2' || k === 'f') setVista('fiadas');
       else if (k === '3') setVista('3d');
       else if (k === '4') setVista('elevacao');
+      else if (k === 'a' && !emFundacao && !e.shiftKey) alternarQuadrante();
       else if ((emFundacao ? TECLAS_FUND : TECLAS)[k] && !e.shiftKey) setFerramenta((emFundacao ? TECLAS_FUND : TECLAS)[k]!);
       else if (vista === 'fiadas' && (e.key === 'PageUp' || e.key === 'ArrowUp')) { e.preventDefault(); setFiada(n => Math.min(R.maxC, n + 1)); }
       else if (vista === 'fiadas' && (e.key === 'PageDown' || e.key === 'ArrowDown')) { e.preventDefault(); setFiada(n => Math.max(1, n - 1)); }
     };
     window.addEventListener('keydown', tecla);
     return () => window.removeEventListener('keydown', tecla);
-  }, [vista, R.maxC, ed, planta, ferramenta, setFerramenta, sel, excluirSel, pend.aberta, emFundacao, pagina, assistente]);
+  }, [vista, R.maxC, ed, planta, ferramenta, setFerramenta, sel, excluirSel, pend.aberta, emFundacao, pagina, assistente, alternarQuadrante]);
 
   const carregar = (bruto: unknown) => {
     try { const N = prepararProjeto(bruto); ed.trocar(N); setPav(N.floors[0].id); setSel(null); setErro(null); setAberturas(n => n + 1); }
@@ -178,6 +195,7 @@ export function App() {
       ) :
       <div className="corpo">
         <Ferramentas lista={listaFerr} ativa={ferramenta} aoEscolher={setFerramenta} podeDesfazer={ed.podeDesfazer} podeRefazer={ed.podeRefazer}
+          quadrante={emFundacao ? undefined : {ativo: quadrante.ativo, aoAlternar: alternarQuadrante}}
           aoDesfazer={ed.desfazer} aoRefazer={ed.refazer} />
         <section className="palco" aria-label="Desenho">
           {(erro || A.calculoBloqueado) && <div className="aviso-escopo" role="status">{erro ?? A.calculoBloqueado}</div>}
@@ -185,6 +203,17 @@ export function App() {
             <SeletorVista vista={vista} aoMudar={v => { setVista(v); if (v !== 'planta') { setFerramenta('selecionar'); if (fundacao) { setFundacao(false); setSel(null); } } }} />
             {vista !== '3d' && <SeletorNivel pavs={S.floors} ativo={f.id} fundacao={emFundacao} comFundacao={vista === 'planta'} aoMudar={irPara}
               niveis={f.niveis} nivel={nivel?.id ?? null} aoNivel={id => { setNivelId(id); setSel(null); planta.cancelar(); }} />}
+            {vista === 'planta' && quadrante.ativo && (ferramenta === 'parede' || ferramenta === 'vedacao') && !emFundacao && (
+              <div className="campos-quadrante" role="group" aria-label="Deslocamento do quadrante">
+                <span>Quadrante · deslocamento até o eixo</span>
+                {(['dx', 'dy'] as const).map(k => (
+                  <label key={k} className="campo" style={{flexDirection: 'row', alignItems: 'center', gap: 6}}><span>{k}</span>
+                    {/* texto com vírgula decimal (pt-BR); valor inválido não é aplicado */}
+                    <input type="text" inputMode="decimal" aria-label={`Deslocamento ${k} (cm)`} defaultValue={String(quadrante[k]).replace('.', ',')} style={{width: 72}}
+                      onChange={e => { const v = Number(e.target.value.trim().replace(',', '.')); if (e.target.value.trim() !== '' && Number.isFinite(v) && v >= 0 && v <= 100) setQuadrante(q => ({...q, [k]: v})); }} /><span>cm</span></label>
+                ))}
+              </div>
+            )}
             {vista === 'planta' && (f as any).base && (
               <label className="check" style={{fontSize: 14, minHeight: 36, marginLeft: 'auto'}}><input type="checkbox" checked={(f as any).base.visivel} onChange={e => { const v = e.target.checked; ed.editar(f.id, g => { (g as any).base.visivel = v; }); }} />Planta base</label>
             )}
@@ -218,7 +247,7 @@ export function App() {
           <div className="rodape">
             {planta.aviso ? <span style={{color: 'var(--vermelho)', fontWeight: 700}} role="status">{planta.aviso}</span>
               : vista === 'fiadas' || vista === 'elevacao' ? <Legenda />
-              : vista === 'planta' ? <span>{nivel ? <b style={{color: 'var(--vermelho)'}}>Lançando em {nivel.name} (+{fmt(nivel.z)} cm) · </b> : null}{dica.dica}</span>
+              : vista === 'planta' ? <span>{nivel ? <b style={{color: 'var(--vermelho)'}}>Lançando em {nivel.name} (+{fmt(nivel.z)} cm) · </b> : null}{planta.etapaQuadrante ?? dica.dica}</span>
               : <span>Arraste para girar · roda do mouse: zoom · clique numa parede ou elemento para editar</span>}
             {cursor && vista === 'planta' && <span className="num" style={{color: 'var(--texto)'}}>x {fmt(cursor.x)} · y {fmt(cursor.y)} cm</span>}
             <button type="button" className={`bt-pend ${nPend ? '' : 'zero'}`} onClick={() => setPend({aberta: true, filtro: null})}>{nPend ? `${nPend} pendência(s)` : 'Sem pendências'}</button>
