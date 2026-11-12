@@ -29,6 +29,8 @@ export interface ModeloExportacao {
   /** notas de projeto adicionais, uma por linha (somadas às geradas do projeto) */
   notas: string;
   unidadeDxf: 'mm' | 'cm' | 'm'; medidas: boolean;
+  /** DXF com as folhas montadas (mm de papel, como o PDF) ou só os desenhos em escala real na unidadeDxf */
+  dxfConteudo: 'folhas' | 'desenhos';
   camadas: Record<CamadaId, {nome: string; cor: number}>;
   pranchas: {fiada1: boolean; fiada2: boolean; elevacoes: boolean; fundacao: boolean; formas: boolean; armacao: boolean; ferros: boolean; quantitativo: boolean; /** folha de perspectivas (vistas 3D opacas e transparentes) */ vistas3d: boolean};
 }
@@ -36,7 +38,7 @@ export interface DadosProjeto { obra: string; cliente: string; endereco: string;
 
 export function modeloPadrao(): ModeloExportacao {
   return {
-    empresa: '', responsavel: '', registro: '', formato: 'A1', leiaute: 'coluna', notas: '', escalaPlanta: 50, escalaElevacao: 25, escalaAuto: true, unidadeDxf: 'cm', medidas: false,
+    empresa: '', responsavel: '', registro: '', formato: 'A1', leiaute: 'coluna', notas: '', escalaPlanta: 50, escalaElevacao: 25, escalaAuto: true, unidadeDxf: 'cm', dxfConteudo: 'folhas', medidas: false,
     camadas: Object.fromEntries(Object.entries(CAMADAS_PADRAO).map(([k, v]) => [k, {nome: v.nome, cor: v.cor}])) as ModeloExportacao['camadas'],
     pranchas: {fiada1: true, fiada2: true, elevacoes: true, fundacao: true, formas: true, armacao: true, ferros: true, quantitativo: true, vistas3d: true}
   };

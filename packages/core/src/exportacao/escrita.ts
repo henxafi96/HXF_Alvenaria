@@ -1,9 +1,9 @@
 /**
  * Escritores dos entregáveis.
  *
- * DXF: formato AutoCAD R12 em texto (o mais aceito pelos programas de CAD), desenhos em escala real no espaço do
- * modelo, lado a lado, com as camadas e cores ACI do modelo de exportação e a unidade escolhida ($INSUNITS).
- * Entidades: LINE, POLYLINE (VERTEX/SEQEND), CIRCLE e TEXT. Referência: Autodesk, "DXF Reference".
+ * DXF: formato AutoCAD R12 em texto (o mais aceito pelos programas de CAD), com as camadas e cores ACI do modelo de
+ * exportação, em dois conteúdos: as folhas montadas em mm de papel (como o PDF) ou os desenhos em escala real lado
+ * a lado, na unidade escolhida ($INSUNITS). Entidades: LINE, POLYLINE (VERTEX/SEQEND), SOLID, CIRCLE e TEXT. Referência: Autodesk, "DXF Reference".
  *
  * PDF: PDF 1.4 vetorial sem compressão, uma página por prancha, fontes padrão Helvetica e Helvetica-Bold com
  * WinAnsiEncoding (acentos do português, ×, Ø, ², ³, ·); símbolos fora dessa tabela viram texto equivalente.
@@ -19,22 +19,25 @@ const FATOR_DXF = {mm: 10, cm: 1, m: 0.01} as const;
 const INSUNITS = {mm: 4, cm: 5, m: 6} as const;
 const n6 = (v: number): string => String(Math.round(v * 1e6) / 1e6);
 
+/** gravador de pares código/valor do DXF */
+type Grupo = (c: number, v: string | number) => void;
+
 /**
- * DXF com os desenhos em escala real, um ao lado do outro (60 cm de espaço), cada um com o título acima.
- * Coordenadas convertidas de cm para a unidade do modelo (mm ×10, m ÷100).
+ * Cabeçalho, tipos de linha e camadas; `entidades` escreve a seção ENTITIES. k: unidades do arquivo por cm de
+ * desenho (só dimensiona o tracejado: 15 de traço e 5 de espaço, em cm de desenho ou em mm de papel).
  */
-export function escreverDxf(desenhos: Desenho[], M: Pick<ModeloExportacao, 'camadas' | 'unidadeDxf'>): string {
-  const k = FATOR_DXF[M.unidadeDxf], L: string[] = [];
-  const g = (c: number, v: string | number) => { L.push(String(c), typeof v === 'number' ? n6(v) : v); };
+function arquivoDxf(M: Pick<ModeloExportacao, 'camadas'>, insunits: number, tracejado: [number, number], entidades: (g: Grupo, nomeCamada: (c: CamadaId) => string) => void): string {
+  const L: string[] = [];
+  const g: Grupo = (c, v) => { L.push(String(c), typeof v === 'number' ? n6(v) : v); };
   const nomeCamada = (c: CamadaId) => (M.camadas[c]?.nome || c).replace(/[<>/\\":;?*|=`]/g, '_');
   g(0, 'SECTION'); g(2, 'HEADER');
   g(9, '$ACADVER'); g(1, 'AC1009');
   g(9, '$DWGCODEPAGE'); g(3, 'ANSI_1252');
-  g(9, '$INSUNITS'); g(70, INSUNITS[M.unidadeDxf]);
+  g(9, '$INSUNITS'); g(70, insunits);
   g(0, 'ENDSEC');
   g(0, 'SECTION'); g(2, 'TABLES'); g(0, 'TABLE'); g(2, 'LTYPE'); g(70, 2);
   g(0, 'LTYPE'); g(2, 'CONTINUOUS'); g(70, 0); g(3, 'Contínua'); g(72, 65); g(73, 0); g(40, 0);
-  g(0, 'LTYPE'); g(2, 'TRACEJADA'); g(70, 0); g(3, 'Tracejada'); g(72, 65); g(73, 2); g(40, 15 * k); g(49, 10 * k); g(49, -5 * k);
+  g(0, 'LTYPE'); g(2, 'TRACEJADA'); g(70, 0); g(3, 'Tracejada'); g(72, 65); g(73, 2); g(40, tracejado[0] + tracejado[1]); g(49, tracejado[0]); g(49, -tracejado[1]);
   g(0, 'ENDTAB');
   const ids = Object.keys(M.camadas) as CamadaId[];
   g(0, 'TABLE'); g(2, 'LAYER'); g(70, ids.length + 1);
@@ -42,36 +45,77 @@ export function escreverDxf(desenhos: Desenho[], M: Pick<ModeloExportacao, 'cama
   for (const c of ids) { g(0, 'LAYER'); g(2, nomeCamada(c)); g(70, 0); g(62, Math.max(1, Math.min(255, Math.round(M.camadas[c].cor)))); g(6, 'CONTINUOUS'); }
   g(0, 'ENDTAB'); g(0, 'ENDSEC');
   g(0, 'SECTION'); g(2, 'ENTITIES');
-  let dx = 0;
-  for (const d of desenhos) {
-    const ox = dx - d.limites.x0, oy = -d.limites.y0;
-    const X = (x: number) => (x + ox) * k, Y = (y: number) => (y + oy) * k;
-    for (const p of d.prims) {
-      const cam = nomeCamada(p.c);
-      if (p.t === 'linha') { g(0, 'LINE'); g(8, cam); if (p.tracejado) g(6, 'TRACEJADA'); g(10, X(p.x1)); g(20, Y(p.y1)); g(30, 0); g(11, X(p.x2)); g(21, Y(p.y2)); g(31, 0); }
-      else if (p.t === 'poli') {
-        if (p.solido && p.fundo && (p.pts.length === 6 || p.pts.length === 8)) {
-          // SOLID do R12: o 3º e o 4º vértices vêm trocados (ordem em Z); triângulo repete o 3º
-          const v = p.pts.length === 8 ? [0, 1, 3, 2] : [0, 1, 2, 2];
-          g(0, 'SOLID'); g(8, cam); g(62, aciMaisProximo(p.fundo));
-          v.forEach((k, i) => { g(10 + i, X(p.pts[2 * k]!)); g(20 + i, Y(p.pts[2 * k + 1]!)); g(30 + i, 0); });
-        }
-        g(0, 'POLYLINE'); g(8, cam); g(66, 1); g(10, 0); g(20, 0); g(30, 0); g(70, p.fechada ? 1 : 0);
-        for (let i = 0; i < p.pts.length; i += 2) { g(0, 'VERTEX'); g(8, cam); g(10, X(p.pts[i]!)); g(20, Y(p.pts[i + 1]!)); g(30, 0); }
-        g(0, 'SEQEND'); g(8, cam);
-      } else if (p.t === 'circulo') { g(0, 'CIRCLE'); g(8, cam); g(10, X(p.x)); g(20, Y(p.y)); g(30, 0); g(40, p.r * k); }
-      else {
-        const al = p.al === 'centro' ? 1 : p.al === 'dir' ? 2 : 0;
-        g(0, 'TEXT'); g(8, cam); g(10, X(p.x)); g(20, Y(p.y)); g(30, 0); g(40, p.h * k); g(1, textoDxf(p.s)); if (p.rot) g(50, p.rot);
-        if (al) { g(72, al); g(11, X(p.x)); g(21, Y(p.y)); g(31, 0); }
-      }
-    }
-    // título acima do desenho
-    g(0, 'TEXT'); g(8, nomeCamada('texto')); g(10, X(d.limites.x0)); g(20, Y(d.limites.y1 + 25)); g(30, 0); g(40, 15 * k); g(1, textoDxf(d.titulo));
-    dx += d.limites.x1 - d.limites.x0 + 60;
-  }
+  entidades(g, nomeCamada);
   g(0, 'ENDSEC'); g(0, 'EOF');
   return L.join('\r\n') + '\r\n';
+}
+
+/** uma primitiva como entidade DXF: X e Y levam as coordenadas para o arquivo, e multiplica raios e alturas de texto */
+function entidadeDxf(g: Grupo, cam: string, p: Primitiva, X: (x: number) => number, Y: (y: number) => number, e: number): void {
+  if (p.t === 'linha') { g(0, 'LINE'); g(8, cam); if (p.tracejado) g(6, 'TRACEJADA'); g(10, X(p.x1)); g(20, Y(p.y1)); g(30, 0); g(11, X(p.x2)); g(21, Y(p.y2)); g(31, 0); }
+  else if (p.t === 'poli') {
+    if (p.solido && p.fundo && (p.pts.length === 6 || p.pts.length === 8)) {
+      // SOLID do R12: o 3º e o 4º vértices vêm trocados (ordem em Z); triângulo repete o 3º
+      const v = p.pts.length === 8 ? [0, 1, 3, 2] : [0, 1, 2, 2];
+      g(0, 'SOLID'); g(8, cam); g(62, aciMaisProximo(p.fundo));
+      v.forEach((k, i) => { g(10 + i, X(p.pts[2 * k]!)); g(20 + i, Y(p.pts[2 * k + 1]!)); g(30 + i, 0); });
+    }
+    g(0, 'POLYLINE'); g(8, cam); g(66, 1); g(10, 0); g(20, 0); g(30, 0); g(70, p.fechada ? 1 : 0);
+    for (let i = 0; i < p.pts.length; i += 2) { g(0, 'VERTEX'); g(8, cam); g(10, X(p.pts[i]!)); g(20, Y(p.pts[i + 1]!)); g(30, 0); }
+    g(0, 'SEQEND'); g(8, cam);
+  } else if (p.t === 'circulo') { g(0, 'CIRCLE'); g(8, cam); g(10, X(p.x)); g(20, Y(p.y)); g(30, 0); g(40, p.r * e); }
+  else {
+    const al = p.al === 'centro' ? 1 : p.al === 'dir' ? 2 : 0;
+    g(0, 'TEXT'); g(8, cam); g(10, X(p.x)); g(20, Y(p.y)); g(30, 0); g(40, p.h * e); g(1, textoDxf(p.s)); if (p.rot) g(50, p.rot);
+    if (al) { g(72, al); g(11, X(p.x)); g(21, Y(p.y)); g(31, 0); }
+  }
+}
+
+/**
+ * DXF com os desenhos em escala real, um ao lado do outro (60 cm de espaço), cada um com o título acima.
+ * Coordenadas convertidas de cm para a unidade do modelo (mm ×10, m ÷100).
+ */
+export function escreverDxf(desenhos: Desenho[], M: Pick<ModeloExportacao, 'camadas' | 'unidadeDxf'>): string {
+  const k = FATOR_DXF[M.unidadeDxf];
+  return arquivoDxf(M, INSUNITS[M.unidadeDxf], [10 * k, 5 * k], (g, nomeCamada) => {
+    let dx = 0;
+    for (const d of desenhos) {
+      const ox = dx - d.limites.x0, oy = -d.limites.y0;
+      const X = (x: number) => (x + ox) * k, Y = (y: number) => (y + oy) * k;
+      for (const p of d.prims) entidadeDxf(g, nomeCamada(p.c), p, X, Y, k);
+      // título acima do desenho
+      g(0, 'TEXT'); g(8, nomeCamada('texto')); g(10, X(d.limites.x0)); g(20, Y(d.limites.y1 + 25)); g(30, 0); g(40, 15 * k); g(1, textoDxf(d.titulo));
+      dx += d.limites.x1 - d.limites.x0 + 60;
+    }
+  });
+}
+
+/** espaço entre as folhas no DXF das pranchas (mm de papel) */
+export const ESPACO_FOLHAS_DXF = 50;
+
+/**
+ * DXF com as folhas montadas, como no PDF: cada prancha em milímetros de papel (1 unidade = 1 mm, $INSUNITS mm),
+ * uma ao lado da outra com 50 mm de espaço, com moldura, carimbo ou coluna lateral, títulos, tabelas e as vistas
+ * já reduzidas à escala de cada uma (cm de desenho × 10/escala), e a borda do papel. Imprimir em 1:1 dá a folha do
+ * formato escolhido.
+ * Diferença do PDF: o DXF não recorta as vistas na área delas (os desenhos não passam dos próprios limites).
+ */
+export function escreverDxfPranchas(pranchas: Prancha[], M: Pick<ModeloExportacao, 'camadas'>): string {
+  return arquivoDxf(M, INSUNITS.mm, [3, 2], (g, nomeCamada) => {
+    let ox = 0;
+    for (const p of pranchas) {
+      for (const v of p.vistas) {
+        const e = 10 / v.escala; // cm de desenho → mm de papel
+        const X = (x: number) => ox + v.x + (x - v.desenho.limites.x0) * e, Y = (y: number) => v.y + (y - v.desenho.limites.y0) * e;
+        for (const q of v.desenho.prims) entidadeDxf(g, nomeCamada(q.c), q, X, Y, e);
+      }
+      // borda do papel (no PDF é a própria página), para imprimir pela janela da folha
+      const [W, H] = FORMATOS[p.formato];
+      entidadeDxf(g, nomeCamada('texto'), {t: 'poli', c: 'texto', pts: [0, 0, W, 0, W, H, 0, H], fechada: true}, x => ox + x, y => y, 1);
+      for (const q of p.papel) entidadeDxf(g, nomeCamada(q.c), q, x => ox + x, y => y, 1);
+      ox += FORMATOS[p.formato][0] + ESPACO_FOLHAS_DXF;
+    }
+  });
 }
 /**
  * Cor ACI (paleta padrão do AutoCAD) mais próxima de uma cor RGB 0–1: matizes de 15 em 15° (índices 10 a 249,
