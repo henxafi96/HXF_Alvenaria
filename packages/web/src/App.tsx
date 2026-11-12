@@ -5,7 +5,8 @@ import {prepararProjeto, type EtapaId} from './estado/analise';
 import {useAnalise} from './estado/useAnalise';
 import {floorView, paginate} from '@hxf/core/motor';
 import {useEditor} from './estado/editor';
-import {FERRAMENTAS, FERRAMENTAS_FUND, usePlanta, ehFundacao, QUADRANTE_PADRAO, type FerramentaId, type Sel, type ModoQuadrante} from './estado/lancamento';
+import {FERRAMENTAS, FERRAMENTAS_FUND, usePlanta, ehFundacao, QUADRANTE_PADRAO, MEDIDAS_PADRAO, type FerramentaId, type Sel, type ModoQuadrante, type MedidasAberturas} from './estado/lancamento';
+import {BarraAbertura} from './componentes/BarraAbertura';
 import {BarraEtapas, Cabecalho, Ferramentas, Legenda, ListaFiadas, PainelOpcoes3D, Pendencias, SeletorNivel, SeletorVista, TituloVista, type Vista} from './componentes/Partes';
 import {Propriedades} from './componentes/Propriedades';
 import {PainelFundacao} from './componentes/PainelFundacao';
@@ -64,6 +65,9 @@ export function App() {
   const [linhaElev, setLinhaElev] = useState<string | null>(null);
   const [assistente, setAssistente] = useState(false);
   const [quadrante, setQuadrante] = useState<ModoQuadrante>(quadranteSalvo);
+  // medidas das portas e janelas a lançar: preferência de quem lança, guardada no navegador
+  const [medAb, setMedAb] = useState<MedidasAberturas>(() => { try { return {...MEDIDAS_PADRAO, ...JSON.parse(localStorage.getItem('hxf-web-aberturas') ?? '{}')}; } catch { return MEDIDAS_PADRAO; } });
+  useEffect(() => { try { localStorage.setItem('hxf-web-aberturas', JSON.stringify(medAb)); } catch { /* sem armazenamento */ } }, [medAb]);
   useEffect(() => { try { localStorage.setItem(CHAVE_QUADRANTE, JSON.stringify(quadrante)); } catch { /* sem armazenamento */ } }, [quadrante]);
 
   const {A, calculando} = useAnalise(S);
@@ -80,7 +84,7 @@ export function App() {
   /** elemento selecionado no 3D (realce em laranja) */
   const sel3D = sel && sel.tipo !== 'parede' ? chaveElemento3D(sel.tipo, sel.id, ehFundacao(sel.tipo) ? 'fundacao' : pav) : null;
 
-  const planta = usePlanta({S, pav: f, pavBaixo, C, fundacao: emFundacao, nivel, editar: ed.editar, editarFund: ed.editarFund, ferramenta, setFerramenta: id => setFerramentaBruta(id), sel, setSel, quadrante});
+  const planta = usePlanta({S, pav: f, pavBaixo, C, fundacao: emFundacao, nivel, editar: ed.editar, editarFund: ed.editarFund, ferramenta, setFerramenta: id => setFerramentaBruta(id), sel, setSel, quadrante, medidas: medAb});
   const listaFerr = emFundacao ? FERRAMENTAS_FUND : FERRAMENTAS;
   const setFerramenta = useCallback((id: FerramentaId) => {
     planta.cancelar(); setFerramentaBruta(id);
@@ -205,6 +209,9 @@ export function App() {
             <SeletorVista vista={vista} aoMudar={v => { setVista(v); if (v !== 'planta') { setFerramenta('selecionar'); if (fundacao) { setFundacao(false); setSel(null); } } }} />
             {vista !== '3d' && <SeletorNivel pavs={S.floors} ativo={f.id} fundacao={emFundacao} comFundacao={vista === 'planta'} aoMudar={irPara}
               niveis={f.niveis} nivel={nivel?.id ?? null} aoNivel={id => { setNivelId(id); setSel(null); planta.cancelar(); }} />}
+            {vista === 'planta' && (ferramenta === 'porta' || ferramenta === 'janela') && !emFundacao && (
+              <BarraAbertura tipo={ferramenta} C={C} valor={medAb[ferramenta]} aoMudar={m => setMedAb(x => ({...x, [ferramenta]: m}))} />
+            )}
             {vista === 'planta' && quadrante.ativo && (ferramenta === 'parede' || ferramenta === 'vedacao') && !emFundacao && (
               <div className="campos-quadrante" role="group" aria-label="Deslocamento do quadrante">
                 <span>Quadrante · deslocamento até o eixo</span>

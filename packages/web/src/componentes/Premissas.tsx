@@ -7,7 +7,7 @@
 import {useMemo, useState} from 'react';
 import {
   GRUPOS, visiveis, valorDe, padraoDe, alterada, validar, avisoDe, definirPremissa, restaurarPremissa, buscarPremissas, opcoesDe,
-  fmt, type Premissa
+  fmt, ativarPeca, avisosPecas, type Premissa
 } from '@hxf/core';
 import {Campo} from './Campos';
 
@@ -68,7 +68,7 @@ export function Premissas({S, trocar, aoFechar}: Props) {
           <section key={g.id} id={`premissa-${g.id}`} className="premissas-grupo" aria-labelledby={`t-${g.id}`}>
             <h2 id={`t-${g.id}`}>{g.nome}</h2>
             <p className="vazio">{g.descricao}</p>
-            {g.id === 'sistema' && <Pecas S={S} />}
+            {g.id === 'sistema' && <Pecas S={S} trocar={trocar} />}
             {g.id === 'fundacoes' && <p className="vazio" style={{fontSize: 13}}>Estacas (tipos e capacidade de carga) e tensão admissível também ficam no painel do nível Fundação.</p>}
             {g.itens.map(p => <Linha key={p.id} S={S} p={p} gravar={gravar} restaurar={() => trocar(restaurarPremissa(S, p.id))} />)}
           </section>
@@ -101,12 +101,25 @@ function Linha({S, p, gravar, restaurar}: {S: any; p: Premissa; gravar: (id: str
   );
 }
 
-/** peças da família ativa (só leitura: a família se troca acima) */
-function Pecas({S}: {S: any}) {
-  const ativos = (S.config.blocks ?? []).filter((b: any) => b.active);
+/** peças da família em uso no projeto: clique para ligar ou desligar (a paginação só usa as ligadas) */
+function Pecas({S, trocar}: {S: any; trocar: (N: any) => void}) {
+  const t = S.config.t ?? 14;
+  const grupos: [string | null, string, any[]][] = [[null, `Linha ${fmt(t)} (paredes de ${fmt(t)} cm)`, S.config.blocks ?? []],
+    ...Object.entries(S.config.lines ?? {}).filter(([e]) => Math.abs(+e - t) > 0.01).map(([e, bs]) => [e, `Linha ${fmt(+e)}`, bs as any[]] as [string, string, any[]])];
+  const avisos = avisosPecas(S.config);
   return (
-    <div className="pecas">
-      {ativos.map((b: any) => <span key={b.name + b.L} className="tag">{b.name}{b.uso ? ` · encontro ${b.uso}` : ''}</span>)}
+    <div className="pecas-uso">
+      {grupos.map(([e, rot, bs]) => (
+        <fieldset key={rot} className="pecas">
+          <legend>{rot}</legend>
+          {bs.map((b: any) => { const on = e == null ? !!b.active : b.active !== false; return (
+            <label key={b.name + b.L} className={`peca-chave ${on ? 'ligada' : ''}`}>
+              <input type="checkbox" checked={on} onChange={ev => trocar(ativarPeca(S, e, b.name, ev.target.checked))} />
+              {b.name}{b.uso ? ` · ${b.uso === 'L' ? 'canto' : 'encontro T'}` : ''}
+            </label>); })}
+        </fieldset>
+      ))}
+      {avisos.map(a => <div key={a} className="aviso">{a}</div>)}
     </div>
   );
 }

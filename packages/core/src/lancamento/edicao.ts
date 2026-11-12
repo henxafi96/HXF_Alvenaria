@@ -28,6 +28,11 @@ export interface LajeL extends Seg { id: string; name: string; esp: Cm; level: C
 export interface VigaL extends Seg { id: string; name: string; b: Cm; h: Cm; top: Cm | null; cargas: unknown[]; nv?: string; [k: string]: unknown; }
 export interface EscadaL extends Seg { id: string; name: string; dir: string; base: Cm; top: Cm; esp: Cm; nv?: string; [k: string]: unknown; }
 export interface PilarL { id: string; name: string; x: Cm; y: Cm; bx: Cm; by: Cm; mat: string; base: Cm; top: Cm | null; [k: string]: unknown; }
+/**
+ * Barra: limite de ambiente sem parede (pedido do dono, 12/11/2026), ex.: borda de laje em balanço ou divisão de um
+ * ambiente em L. Só serve ao lançamento das lajes por ambiente; não entra na paginação nem no cálculo.
+ */
+export interface BarraL extends Seg { id: string; name: string; nv?: string; [k: string]: unknown; }
 export interface NivelL { id: string; name: string; /** cm acima da base do pavimento (face inferior das lajes do nível) */ z: Cm; }
 export interface PavimentoL {
   id: string; name: string; repeat: number;
@@ -35,12 +40,14 @@ export interface PavimentoL {
   num?: number;
   walls: ParedeL[]; openings: AberturaL[]; slabs: LajeL[]; beams: VigaL[]; stairs: EscadaL[]; grout: GrauteL[]; pillars: PilarL[];
   niveis: NivelL[];
+  /** limites de ambiente sem parede (opcional: arquivos antigos não têm) */
+  barras?: BarraL[];
 }
 
-export type TipoElemento = 'parede' | 'abertura' | 'laje' | 'viga' | 'escada' | 'graute' | 'pilar';
+export type TipoElemento = 'parede' | 'abertura' | 'laje' | 'viga' | 'escada' | 'graute' | 'pilar' | 'barra';
 /** lista do pavimento onde fica cada tipo de elemento */
 export const LISTA_DO_TIPO: Record<TipoElemento, keyof Omit<PavimentoL, 'id' | 'name' | 'repeat' | 'niveis'>> = {
-  parede: 'walls', abertura: 'openings', laje: 'slabs', viga: 'beams', escada: 'stairs', graute: 'grout', pilar: 'pillars'
+  parede: 'walls', abertura: 'openings', laje: 'slabs', viga: 'beams', escada: 'stairs', graute: 'grout', pilar: 'pillars', barra: 'barras'
 };
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -67,7 +74,7 @@ export function proximoNome(lista: {name?: string}[], prefixo: string): string {
  * Nomenclatura por pavimento (padrão do escritório): prefixo + centena do pavimento + sequência de dois dígitos.
  * Térreo (num 0): PAR001, V001, L001; superior (num 1): PAR101, V101, L101; 2º superior: PAR201…
  */
-export const PREFIXOS = {parede: 'PAR', viga: 'V', laje: 'L', escada: 'LE', pilar: 'P'} as const;
+export const PREFIXOS = {parede: 'PAR', viga: 'V', laje: 'L', escada: 'LE', pilar: 'P', barra: 'BR'} as const;
 const LISTAS_NOMEADAS: [keyof PavimentoL, string][] = [['walls', PREFIXOS.parede], ['beams', PREFIXOS.viga], ['slabs', PREFIXOS.laje], ['stairs', PREFIXOS.escada], ['pillars', PREFIXOS.pilar]];
 const escapar = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** próximo nome do pavimento num com o prefixo (continua da maior sequência já usada naquela centena) */
@@ -191,6 +198,54 @@ export function novaViga(pav: PavimentoL, a: Ponto, b: Ponto, C: ConfigLancament
  * Laje pelos cantos opostos (eixos das paredes), 10 cm, face inferior no pé-direito da configuração.
  * Num nível intermediário: patamar (nome LP…), face inferior no nível e sobrecarga de corredor/escada (3 kN/m²).
  */
+/** barra (limite de ambiente) entre dois pontos, só horizontal ou vertical */
+export function novaBarra(pav: PavimentoL, a: Ponto, b: Ponto, id: string, nivel?: NivelL | null): BarraL | null {
+  if ((a.x !== b.x && a.y !== b.y) || (a.x === b.x && a.y === b.y)) return null;
+  const r = normWall({id, name: nomePorPavimento(pav.barras ?? [], PREFIXOS.barra, pav.num ?? 0), x1: a.x, y1: a.y, x2: b.x, y2: b.y}) as BarraL;
+  return nivel ? {...r, nv: nivel.id} : r;
+}
+
+/** resultado da busca do ambiente sob o clique */
+export type AmbienteLaje = {ret: {x1: Cm; y1: Cm; x2: Cm; y2: Cm}} | {erro: 'aberto' | 'nao-retangular'};
+/**
+ * Ambiente que contém o ponto p, para lançar a laje com um clique (pedido do dono, 12/11/2026): região fechada pelos
+ * eixos das paredes estruturais, das vigas e das barras do pavimento (no nível intermediário ativo, só os elementos
+ * dele). Paredes de vedação não limitam: a laje passa sobre elas. As linhas são horizontais ou verticais, então a
+ * planta se divide numa malha pelas coordenadas das pontas; a busca anda pelas células sem atravessar linhas. Se sair
+ * da malha, o ambiente está aberto; se as células não formarem um retângulo, não é retangular (a laje é retangular:
+ * divida o ambiente com uma barra).
+ */
+export function ambienteEm(pav: PavimentoL, p: Ponto, nivel?: NivelL | null): AmbienteLaje {
+  const doNivel = (o: {nv?: string}) => (nivel ? o.nv === nivel.id : !o.nv);
+  const segs: Seg[] = [...pav.walls.filter(w => w.kind !== 'vedacao' && doNivel(w)), ...pav.beams.filter(doNivel), ...(pav.barras ?? []).filter(doNivel)]
+    .map(o => ({x1: Math.min(o.x1, o.x2), y1: Math.min(o.y1, o.y2), x2: Math.max(o.x1, o.x2), y2: Math.max(o.y1, o.y2)}));
+  const xs = [...new Set(segs.flatMap(g => [g.x1, g.x2]))].sort((a, b) => a - b), ys = [...new Set(segs.flatMap(g => [g.y1, g.y2]))].sort((a, b) => a - b);
+  // clique exatamente sobre uma coordenada da malha: fica na célula seguinte
+  const ci = xs.findIndex((x, i) => i < xs.length - 1 && p.x >= x && p.x < xs[i + 1]!), cj = ys.findIndex((y, j) => j < ys.length - 1 && p.y >= y && p.y < ys[j + 1]!);
+  if (ci < 0 || cj < 0) return {erro: 'aberto'};
+  const E = 1e-6;
+  // linha vertical em x cobrindo [y0, y1] / horizontal em y cobrindo [x0, x1]
+  const muroV = (x: number, y0: number, y1: number) => segs.some(g => g.x1 === g.x2 && Math.abs(g.x1 - x) < E && g.y1 <= y0 + E && g.y2 >= y1 - E);
+  const muroH = (y: number, x0: number, x1: number) => segs.some(g => g.y1 === g.y2 && Math.abs(g.y1 - y) < E && g.x1 <= x0 + E && g.x2 >= x1 - E);
+  const nx = xs.length - 1, ny = ys.length - 1, visto = new Set<number>(), fila: [number, number][] = [[ci, cj]];
+  visto.add(ci * ny + cj);
+  while (fila.length) {
+    const [i, j] = fila.pop()!;
+    const vizinhos: [number, number, boolean][] = [
+      [i - 1, j, muroV(xs[i]!, ys[j]!, ys[j + 1]!)], [i + 1, j, muroV(xs[i + 1]!, ys[j]!, ys[j + 1]!)],
+      [i, j - 1, muroH(ys[j]!, xs[i]!, xs[i + 1]!)], [i, j + 1, muroH(ys[j + 1]!, xs[i]!, xs[i + 1]!)]];
+    for (const [a, b, fechado] of vizinhos) {
+      if (fechado) continue;
+      if (a < 0 || b < 0 || a >= nx || b >= ny) return {erro: 'aberto'};
+      if (!visto.has(a * ny + b)) { visto.add(a * ny + b); fila.push([a, b]); }
+    }
+  }
+  const cel = [...visto].map(k => [Math.floor(k / ny), k % ny] as const);
+  const i0 = Math.min(...cel.map(c => c[0])), i1 = Math.max(...cel.map(c => c[0])), j0 = Math.min(...cel.map(c => c[1])), j1 = Math.max(...cel.map(c => c[1]));
+  if (cel.length !== (i1 - i0 + 1) * (j1 - j0 + 1)) return {erro: 'nao-retangular'};
+  return {ret: {x1: xs[i0]!, y1: ys[j0]!, x2: xs[i1 + 1]!, y2: ys[j1 + 1]!}};
+}
+
 export function novaLaje(pav: PavimentoL, a: Ponto, b: Ponto, C: ConfigLancamento, id: string, nivel?: NivelL | null): LajeL | null {
   if (a.x === b.x || a.y === b.y) return null;
   const base = {id, x1: a.x, y1: a.y, x2: b.x, y2: b.y, esp: 10, tipo: 'macica', g: null, q: null, dir: 'bi', pp: null};
@@ -221,6 +276,29 @@ export function novaAbertura(C: ConfigLancamento, w: ParedeL, tipo: 'porta' | 'j
   const pos = inicioModulado(C, w, largura, at ?? L / 2);
   const topo = snapMod(212, ch), sill = tipo === 'porta' ? 0 : snapMod(100, ch);
   return {id, wallId: w.id, type: tipo, pos, w: largura, sill, h: topo - sill};
+}
+/** medidas escolhidas antes de lançar a abertura (vazio = padrão modulado de novaAbertura) */
+export interface MedidasAbertura { w?: Cm | null; h?: Cm | null; sill?: Cm | null; }
+/** largura, altura e peitoril padrão de cada tipo (os de novaAbertura), para mostrar como sugestão */
+export function medidasPadrao(C: ConfigLancamento, tipo: 'porta' | 'janela'): {w: Cm; h: Cm; sill: Cm} {
+  const o = novaAbertura(C, {id: '', name: '', kind: 'estrutural', t: null, h: null, x1: 0, y1: 0, x2: 10000, y2: 0} as ParedeL, tipo, null, '');
+  return {w: o.w, h: o.h, sill: o.sill};
+}
+/**
+ * Abertura lançada pela ponta, como no QiBuilder (pedido do dono de 12/11/2026): o primeiro clique marca uma ponta do
+ * vão (posição `ponta` ao longo do eixo) e o segundo, o sentido em que ele segue (+1 para o fim da parede, −1 para o
+ * início). A ponta cai na malha de juntas (face do nó + k·M), como em inicioModulado, e o vão fica dentro da parede.
+ * Largura, altura e peitoril vêm das medidas escolhidas antes; sem elas, os padrões de novaAbertura. Com peitoril e sem
+ * altura, o topo padrão é mantido (altura = topo − peitoril).
+ */
+export function aberturaPelaPonta(C: ConfigLancamento, w: ParedeL, tipo: 'porta' | 'janela', ponta: Cm, sentido: 1 | -1, m: MedidasAbertura, id: string): AberturaL {
+  const pad = medidasPadrao(C, tipo), M = modulo(C), t = w.t ?? C.t, L = comprimento(w);
+  const largura = m.w != null && m.w > 0 ? m.w : pad.w;
+  const sill = tipo === 'porta' ? 0 : m.sill != null && m.sill >= 0 ? m.sill : pad.sill;
+  const h = m.h != null && m.h > 0 ? m.h : pad.h + pad.sill - sill;
+  const ini = sentido > 0 ? ponta : ponta - largura;
+  const pos = Math.max(t / 2, Math.min(snapMod(ini - t / 2, M) + t / 2, L - largura - t / 2));
+  return {id, wallId: w.id, type: tipo, pos, w: largura, sill, h};
 }
 /**
  * Início de um vão de largura `largura` com o centro perto de `centro`: na malha de juntas (face do nó + k·M)
@@ -365,7 +443,7 @@ export function transladar(s: Seg, dx: Cm, dy: Cm): void { s.x1 += dx; s.x2 += d
 
 /** exclui um elemento; a parede leva junto as aberturas e o graute dela. Altera `pav`. */
 export function excluirElemento(pav: PavimentoL, tipo: TipoElemento, id: string): boolean {
-  const k = LISTA_DO_TIPO[tipo], lista = pav[k] as {id: string}[], n = lista.length;
+  const k = LISTA_DO_TIPO[tipo], lista = (pav[k] ?? []) as {id: string}[], n = lista.length;
   (pav[k] as {id: string}[]) = lista.filter(o => o.id !== id);
   if (tipo === 'parede') limparOrfaos(pav);
   return (pav[k] as unknown[]).length < n;
@@ -442,6 +520,7 @@ export function copiarPavimento(f: PavimentoL, nome: string, novoId: () => strin
     openings: f.openings.map(o => ({...o, id: novoId(), wallId: idm.get(o.wallId) ?? o.wallId})),
     grout: f.grout.map(g => ({...g, id: novoId(), wallId: idm.get(g.wallId) ?? g.wallId})),
     slabs: f.slabs.map(o => comNivel({...o, id: novoId()})),
+    ...(f.barras?.length ? {barras: f.barras.map(o => comNivel({...o, id: novoId()}))} : {}),
     beams: f.beams.map(o => comNivel({...o, id: novoId(), cargas: [...(o.cargas ?? [])]})),
     stairs: f.stairs.map(o => comNivel({...o, id: novoId()})),
     pillars: f.pillars.map(o => ({...o, id: novoId()}))

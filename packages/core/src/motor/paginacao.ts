@@ -26,16 +26,18 @@ export type TipoPeca = 'inteiro' | 'meio' | 'especial' | 'compensador';
 export interface Bloco { name: string; L: number; kind: TipoPeca | string; active?: boolean; uso?: 'T' | 'L' | string; can?: boolean; soCan?: boolean; j?: boolean; }
 /** bloco J: altura da aba alta (lado de fora, fôrma da laje) e do lado baixo (onde a laje se apoia), cm */
 export interface BlocoJ { nome: string; alto: number; baixo: number; }
+/** bloco de altura reduzida da fiada de compensação (h = altura em cm; sem h, 9 cm) */
+export interface BlocoAlt { name: string; L: number; h?: number; }
 export interface Familia {
   sys: 'bloco' | 'ecologico'; label: string; grid: number; t?: number; bh?: number; joint?: number; cat?: string;
-  blocks: Bloco[]; alt9?: {name: string; L: number}[]; lines?: Record<string, Bloco[]>; jotas?: BlocoJ[];
+  blocks: Bloco[]; alt9?: BlocoAlt[]; lines?: Record<string, Bloco[]>; jotas?: BlocoJ[];
 }
 export interface ConfigPag {
   system: string; family: string; joint: number; t: number; bh: number; wallH: number; grid: number;
   respaldoL: boolean; cintasCorridas: boolean; pilMax: number; grampoEsp: number; cola: number; canalCada: number;
   respaldo: boolean; apoio: number; flip: boolean; folgaVed: number; apoioViga: number; coximL: number; coximF: number;
   autoGraute: boolean; barra: string; espelho: number;
-  blocks: Bloco[]; lines: Record<string, Bloco[]> | null; alt9: {name: string; L: number}[] | null;
+  blocks: Bloco[]; lines: Record<string, Bloco[]> | null; alt9: BlocoAlt[] | null;
   /** alturas comerciais do bloco J (peças marcadas com j) */ jotas?: BlocoJ[] | null;
   [k: string]: unknown;
 }
@@ -66,12 +68,14 @@ export interface Ret { x1: number; y1: number; x2: number; y2: number; }
 export type LajePag = Ret & {id: string; name: string; level: number; esp: number; nv?: string; [k: string]: unknown};
 /** alinhamento de paredes colineares contíguas do mesmo tipo (unidade de paginação e de cálculo) */
 export interface Linha {
-  ids: string[]; names: string[]; o: Orientacao; kind: string; t: number; hSet: number | null; vr: number; vi: number[]; cf: number[];
+  ids: string[]; names: string[]; o: Orientacao; kind: string; t: number; hSet: number | null;
+  /** junta vertical própria da parede (cm; ausente = a da configuração) */ ju?: number; vr: number; vi: number[]; cf: number[];
   x1: number; y1: number; x2: number; y2: number; ops: AberturaLinha[]; gr: GrauteLinha[];
   L: number; label: string; key: string; startO: Linha[]; endO: Linha[]; nodes: No[];
   sup: {s: LajePag; r: [number, number]}[]; topSrc: string; top: number; nC: number; ajuste: number; gap: number; ref?: number;
   ajusteBlocos?: {name: string; n: number}; ajusteViga?: number;
   /** respaldo com bloco J 19/9 numa fiada a mais, no lugar da fiada de compensação de 9 cm */ j19?: boolean;
+  /** J baixo usado nessa fiada a mais (ex.: '19/9', '19/11') */ jBaixo?: string;
   bands: Banda[]; cverga: {a: number; b: number; a1: number; b1: number; k0: number; k1: number; id: string}[]; cbeams: VigaParede[];
   pockets: {a: number; b: number; bot: number; top: number; name: string}[]; coxins: {k0: number; k1: number; a: number; b: number; name: string}[];
   pils: {a: number; b: number; bot: number; top: number; name: string; id: string}[];
@@ -100,6 +104,9 @@ export const SYSTEMS: Record<string, {label: string; short: string; piece: strin
  * faz a fôrma).
  */
 export const JOTAS: BlocoJ[] = [{nome: '29/19', alto: 29, baixo: 19}, {nome: '31/19', alto: 31, baixo: 19}, {nome: '19/9', alto: 19, baixo: 9}];
+/** bloco J da linha 19 (catálogo do QiBuilder): abas altas 27, 29 e 31 sobre 19; baixos 11, 9 e 7 sob a aba de 19 */
+export const JOTAS_19: BlocoJ[] = [{nome: '27/19', alto: 27, baixo: 19}, {nome: '29/19', alto: 29, baixo: 19}, {nome: '31/19', alto: 31, baixo: 19},
+  {nome: '19/11', alto: 19, baixo: 11}, {nome: '19/9', alto: 19, baixo: 9}, {nome: '19/7', alto: 19, baixo: 7}];
 export const FAMILIES: Record<string, Familia> = {
   '29': {sys: 'bloco', label: 'Família 29 (14×29)', grid: 15, blocks: [
     {name: '14×29', L: 29, kind: 'inteiro'},
@@ -138,9 +145,20 @@ export const FAMILIES: Record<string, Familia> = {
   lines: {'9': [{name: '9×39', L: 39, kind: 'inteiro', can: true}, {name: '9×19', L: 19, kind: 'meio'}, {name: '9×29', L: 29, kind: 'especial'}, {name: '9×9 (compensador)', L: 9, kind: 'compensador'}],
     '11.5': [{name: '11,5×39', L: 39, kind: 'inteiro'}, {name: '11,5×19', L: 19, kind: 'meio', j: true}, {name: '11,5×31,5', L: 31.5, kind: 'especial'}],
     '19': [{name: '19×39', L: 39, kind: 'inteiro', can: true}, {name: '19×19', L: 19, kind: 'meio', can: true}]}},
-  'blb19': {sys: 'bloco', label: 'Comercial · Linha 19 (família 39)', grid: 20, t: 19, cat: 'comercial', blocks: [
-    {name: '19×39', L: 39, kind: 'inteiro', can: true},
-    {name: '19×19', L: 19, kind: 'meio', can: true}],
+  // Linha 19: catálogo do QiBuilder, família 19×39×19 (dono, 12/11/2026). Com parede de 19 o canto amarra com o
+  // próprio 19×39 (19 + 1 + 19), lançado como "contrafiamento L" para a modulação partir dele; T com 19×59
+  // (20 + 19 + 20); ajuste com o contrafiamento compensador 19×24 e as pastilhas 4, 6,5 e 9.
+  'blb19': {sys: 'bloco', label: 'Comercial · Linha 19 (família 39)', grid: 20, t: 19, cat: 'comercial', jotas: JOTAS_19, blocks: [
+    {name: '19×39', L: 39, kind: 'inteiro', can: true, j: true},
+    {name: '19×19', L: 19, kind: 'meio', can: true, j: true},
+    {name: '19×39 (contrafiamento L)', L: 39, kind: 'especial', uso: 'L', can: true},
+    {name: '19×59 (contrafiamento T)', L: 59, kind: 'especial', uso: 'T', can: true},
+    {name: '19×24 (contrafiamento compensador)', L: 24, kind: 'especial'},
+    {name: '19×9 (pastilha)', L: 9, kind: 'compensador'},
+    {name: '19×6,5 (pastilha)', L: 6.5, kind: 'compensador'},
+    {name: '19×4 (pastilha)', L: 4, kind: 'compensador'}],
+  alt9: [{name: '19×39×11', L: 39, h: 11}, {name: '19×19×11', L: 19, h: 11}, {name: '19×39×9', L: 39, h: 9}, {name: '19×19×9', L: 19, h: 9},
+    {name: '19×39×7', L: 39, h: 7}, {name: '19×19×7', L: 19, h: 7}],
   lines: {'14': [{name: '14×39', L: 39, kind: 'inteiro', can: true}, {name: '14×19', L: 19, kind: 'meio', can: true, j: true}, {name: '14×54', L: 54, kind: 'especial', uso: 'T'}, {name: '14×34', L: 34, kind: 'especial', uso: 'L', can: true}, {name: '14×9 (compensador)', L: 9, kind: 'compensador'}, {name: '14×5 (compensador)', L: 5, kind: 'compensador'}],
     '9': [{name: '9×39', L: 39, kind: 'inteiro', can: true}, {name: '9×19', L: 19, kind: 'meio'}, {name: '9×9 (compensador)', L: 9, kind: 'compensador'}]}},
   'e125': {sys: 'ecologico', label: 'Tijolo 12,5×25 (h 7)', grid: 12.5, t: 12.5, bh: 7, joint: 0, blocks: [
@@ -171,6 +189,18 @@ export const CANTO_L_PEN = 10;
 /** pontas de trecho que são encontro de paredes (canto, parede que encosta, nó de outra parede, ligação por tela) */
 const JUNCAO = new Set(['canto', 'enc', 'no', 'tela']);
 export const GROUT_PEN = 5;
+/** faixa usual da junta vertical (cm): fora dela o programa avisa, sem bloquear (critério do dono, 12/11/2026) */
+export const JUNTA_USUAL: [number, number] = [0.8, 1.2];
+/** junta própria da parede: número ≥ 0 ou null (padrão da configuração) */
+export const juntaDe = (v: unknown): number | null => (v == null || v === '' || !Number.isFinite(+v!) || +v! < 0 ? null : +v!);
+/**
+ * Alerta da junta vertical fora de 0,8 a 1,2 cm. A NBR 16868-2 adota junta nominal de 1 cm; a faixa de alerta é
+ * critério do projeto (dono, 12/11/2026): o valor é aceito, só fica registrado.
+ */
+export function avisoJunta(v: number): string | null {
+  if (v >= JUNTA_USUAL[0] - 1e-9 && v <= JUNTA_USUAL[1] + 1e-9) return null;
+  return `Junta vertical de ${fmt(v)} cm, ${v < JUNTA_USUAL[0] ? 'abaixo' : 'acima'} da faixa usual de ${fmt(JUNTA_USUAL[0])} a ${fmt(JUNTA_USUAL[1])} cm (junta nominal de 1 cm, NBR 16868-2): confirme a execução`;
+}
 
 export function defaultConfig(fam?: string): ConfigPag {
   fam = fam && FAMILIES[fam] ? fam : '29';
@@ -227,7 +257,13 @@ export function migrate(S: any): any {
       if (!d || !b.soCan || d.soCan) return b;
       const {soCan: _s, ...r} = b; return r;
     });
-    if (Array.isArray(S.config.blocks)) S.config.blocks = sinc(S.config.blocks, famC.blocks);
+    if (Array.isArray(S.config.blocks)) {
+      S.config.blocks = sinc(S.config.blocks, famC.blocks).map(b => { const d = famC.blocks.find(x => x.L === b.L && x.kind === b.kind); return d?.j && b.j === undefined ? {...b, j: true} : b; });
+      // peça com função (ex.: contrafiamento L de 39 ao lado do 19×39 inteiro) ausente do arquivo
+      famC.blocks.forEach(d => { if (d.uso && !S.config.blocks.some((b: Bloco) => b.L === d.L && b.uso === d.uso)) S.config.blocks.push({...d, active: true}); });
+    }
+    if (famC.jotas && c0.jotas == null) S.config.jotas = famC.jotas.map(b => ({...b}));
+    if (famC.alt9 && c0.alt9 == null) S.config.alt9 = famC.alt9.map(b => ({...b}));
     if (S.config.lines && famC.lines) S.config.lines = {...S.config.lines};
     if (S.config.lines && famC.lines) for (const [t, defs] of Object.entries(famC.lines)) {
       const atual: Bloco[] = sinc(S.config.lines[t], defs);
@@ -316,7 +352,7 @@ export function parseFiadas(v: unknown): number[] { return [...new Set(String(v 
 export function buildLines(S: any): Linha[] {
   const C: ConfigPag = S.config;
   const lines = (S.walls as any[]).filter(w => wlen(w) > 0 && (w.x1 === w.x2 || w.y1 === w.y2)).map(w => ({
-    ids: [w.id], names: [w.name], o: orient(w), kind: w.kind || 'estrutural', t: w.t || C.t, hSet: (w.h ?? null), vr: (w.kind === 'vedacao' ? 0 : +w.vr || 0), vi: parseFiadas(w.vi), cf: parseFiadas(w.cf),
+    ids: [w.id], names: [w.name], o: orient(w), kind: w.kind || 'estrutural', t: w.t || C.t, hSet: (w.h ?? null), ...(juntaDe(w.junta) != null ? {ju: juntaDe(w.junta)!} : {}), vr: (w.kind === 'vedacao' ? 0 : +w.vr || 0), vi: parseFiadas(w.vi), cf: parseFiadas(w.cf),
     x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2,
     ops: (S.openings as AberturaLinha[]).filter(o => o.wallId === w.id).map(o => ({...o})),
     gr: (S.grout as GrauteLinha[]).filter(g => g.wallId === w.id).map(g => ({...g}))
@@ -327,7 +363,7 @@ export function buildLines(S: any): Linha[] {
     outer: for (let i = 0; i < lines.length; i++) for (let k = 0; k < lines.length; k++) {
       if (i === k) continue;
       const A = lines[i]!, B = lines[k]!;
-      if (A.o === B.o && A.x2 === B.x1 && A.y2 === B.y1 && A.kind === B.kind && A.t === B.t && A.hSet === B.hSet && A.vr === B.vr && A.vi.join() === B.vi.join() && A.cf.join() === B.cf.join()) {
+      if (A.o === B.o && A.x2 === B.x1 && A.y2 === B.y1 && A.kind === B.kind && A.t === B.t && A.hSet === B.hSet && A.ju === B.ju && A.vr === B.vr && A.vi.join() === B.vi.join() && A.cf.join() === B.cf.join()) {
         const off = wlen(A);
         B.ops.forEach(o => o.pos += off); B.gr.forEach(g => g.pos += off);
         A.ops.push(...B.ops); A.gr.push(...B.gr); A.x2 = B.x2; A.y2 = B.y2;
@@ -535,14 +571,20 @@ export function paginate(S: any): ResultadoPaginacao {
       const r = l.top - l.nC * ch;
       l.ajuste = r > 0.5 ? r : 0;
       // bloco J 19/9 (laje de um lado só): a laje se apoia no lado de 9 cm de uma fiada a mais, sem fiada de compensação
-      const j9 = (C.jotas ?? []).find(b => Math.abs(b.alto - C.bh) < 0.5 && b.baixo < C.bh);
-      if (l.ajuste && j9 && C.respaldo && C.respaldoL && Math.abs(l.ajuste - (j9.baixo + j)) <= 1.5 && !(l.vr > 0) && umLadoSo(l, main.filter(x => x.s.level === slabTop).map(x => x.s))) {
-        l.nC += 1; l.ajuste = 0; l.j19 = true;
+      // (com vários J baixos, ex.: 19/11, 19/9 e 19/7 na linha 19, o que mais se aproxima da sobra)
+      const aj = l.ajuste, j9 = (C.jotas ?? []).filter(b => Math.abs(b.alto - C.bh) < 0.5 && b.baixo < C.bh && Math.abs(aj - (b.baixo + j)) <= 1.5)
+        .sort((a2, b2) => Math.abs(aj - (a2.baixo + j)) - Math.abs(aj - (b2.baixo + j)))[0];
+      // fiada de compensação: blocos da altura mais próxima da sobra (h + junta), 9 cm quando a peça não diz
+      const hAlt = (b: BlocoAlt) => b.h ?? 9;
+      const h9 = (C.alt9 ?? []).map(hAlt).filter(h => Math.abs(aj - (h + j)) <= 1.5).sort((a2, b2) => Math.abs(aj - (a2 + j)) - Math.abs(aj - (b2 + j)))[0];
+      const alt = h9 == null ? [] : (C.alt9 ?? []).filter(b => hAlt(b) === h9);
+      if (l.ajuste && j9 && C.respaldo && C.respaldoL && !(l.vr > 0) && umLadoSo(l, main.filter(x => x.s.level === slabTop).map(x => x.s))) {
+        l.nC += 1; l.ajuste = 0; l.j19 = true; l.jBaixo = j9.nome;
         W('warn', l.label, `Respaldo a ${fmt(l.top)} cm com bloco J ${j9.nome} numa fiada a mais: a laje se apoia no lado de ${fmt(j9.baixo)} cm, sem fiada de compensação`);
-      } else if (l.ajuste && C.alt9 && C.alt9.length && Math.abs(l.ajuste - 10) <= 1.5 && !(l.vr > 0)) {
-        const b9 = C.alt9[0]!, n9 = Math.ceil((l.L + l.t) / (b9.L + j));
+      } else if (l.ajuste && alt.length && !(l.vr > 0)) {
+        const b9 = alt[0]!, n9 = Math.ceil((l.L + l.t) / (b9.L + j));
         l.ajusteBlocos = {name: b9.name, n: n9};
-        W('warn', l.label, `Respaldo a ${fmt(l.top)} cm: fiada de compensação de ${fmt(l.ajuste)} cm com blocos de altura 9 (${C.alt9.map(b => b.name).join(' / ')}), ≈ ${n9} peças`);
+        W('warn', l.label, `Respaldo a ${fmt(l.top)} cm: fiada de compensação de ${fmt(l.ajuste)} cm com blocos de altura ${fmt(h9!)} (${alt.map(b => b.name).join(' / ')}), ≈ ${n9} peças`);
       } else if (l.ajuste && !(l.vr > 0)) W('warn', l.label, `Respaldo a ${fmt(l.top)} cm não é múltiplo da fiada (${fmt(ch)} cm): complemento de ${fmt(l.ajuste)} cm na cinta`);
       l.gap = 0;
     } else {
@@ -741,6 +783,9 @@ export function paginate(S: any): ResultadoPaginacao {
 
   // 5) paginação fiada a fiada
   for (const l of lines) {
+    // junta vertical da parede (ajuste fino no painel da parede); a horizontal (altura da fiada) é sempre a da configuração
+    const j = l.ju ?? C.joint;
+    { const a = l.ju != null ? avisoJunta(l.ju) : null; if (a) W('warn', l.label, a); }
     const blocks = blocksFor(l.t), catFlags = blocks.some(b => b.can !== undefined || b.j !== undefined), hasJ = blocks.some(b => b.j);
     l.blockSet = blocks.map(b => b.name);
     const est = l.kind !== 'vedacao';
@@ -826,7 +871,7 @@ export function paginate(S: any): ResultadoPaginacao {
                   pc.lb = true; pc.flange = plus ? -1 : 1;
                   // bloco J comercial: 19/9 na fiada a mais; senão o de aba alta que cobre fiada + laje (o menor)
                   const esp = Math.max(0, ...topSlabs.filter(sl => inRect(sl, ...lineAt(l, mid, plus ? off : -off))).map(sl => sl.esp));
-                  const jt = (C.jotas ?? []).filter(b => (l.j19 ? b.baixo < C.bh : Math.abs(b.baixo - C.bh) < 0.5 && b.alto >= C.bh + esp - 1)).sort((a2, b2) => a2.alto - b2.alto)[0];
+                  const jt = (C.jotas ?? []).filter(b => (l.j19 ? (l.jBaixo ? b.nome === l.jBaixo : b.baixo < C.bh) : Math.abs(b.baixo - C.bh) < 0.5 && b.alto >= C.bh + esp - 1)).sort((a2, b2) => a2.alto - b2.alto)[0];
                   if (jt) pc.jTipo = jt.nome;
                 } else pc.semJ = true;
               }

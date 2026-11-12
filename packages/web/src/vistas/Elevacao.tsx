@@ -4,7 +4,7 @@
  * no SVG, y = −z.
  */
 import type {Linha} from '@hxf/core/motor';
-import {fmt} from '@hxf/core';
+import {fmt, blocosTransversais} from '@hxf/core';
 import {Desenho2D} from './Desenho2D';
 import {corPeca, furos} from './geometria';
 
@@ -33,6 +33,17 @@ export function Elevacao({l, ch, bh, medidas}: {l: Linha; ch: number; bh: number
           </g>
         );
       })}
+      {/* blocos das paredes que atravessam esta: retângulo com X */}
+      {blocosTransversais(l).map((b, i) => {
+        const y0 = -(b.k * ch + bh), y1 = -(b.k * ch);
+        return (
+          <g key={'x' + i} className="bloco-transversal">
+            <rect x={b.u0} y={y0} width={b.u1 - b.u0} height={bh} fill="var(--d-transversal)" stroke="var(--d-tinta-2)" strokeWidth={0.6} />
+            <path d={`M${b.u0} ${y0}L${b.u1} ${y1}M${b.u0} ${y1}L${b.u1} ${y0}`} stroke="var(--d-tinta-2)" strokeWidth={0.6} />
+            <title>Bloco da parede {b.parede}</title>
+          </g>
+        );
+      })}
       {/* complemento acima da última fiada (cinta/encunhamento) */}
       {topo > l.nC * ch + 0.5 && <rect x={u0} y={-topo} width={u1 - u0} height={topo - l.nC * ch} fill="url(#hachura-graute)" opacity={0.5} stroke="#3f4d49" strokeWidth={0.4} />}
       {/* vigas de concreto na parede (respaldo e intermediárias) */}
@@ -54,6 +65,13 @@ export function Elevacao({l, ch, bh, medidas}: {l: Linha; ch: number; bh: number
       {l.pils.map(p => <rect key={p.id} x={p.a} y={-p.top} width={p.b - p.a} height={p.top - p.bot} fill="#8a9a93" stroke="#c9d1cb" strokeWidth={0.8}><title>Pilar {p.name}</title></rect>)}
       {/* armaduras verticais nos pontos de graute */}
       {l.pts.map((p, i) => <line key={'a' + i} x1={p.d} y1={0} x2={p.d} y2={-topo} stroke="var(--vermelho)" strokeWidth={1.2} strokeDasharray={p.manual ? undefined : '6 3'}><title>{p.manual ? `Ponto lançado${p.bar ? ' · ' + p.bar : ''}` : 'Graute automático'}</title></line>)}
+      {/* lajes apoiadas abaixo do respaldo (platibanda acima delas) */}
+      {l.sup.filter(x => !x.s.nv && x.s.level < topo - 1).map(x => (
+        <g key={'lj' + x.s.id}>
+          <line x1={u0 - 20} y1={-x.s.level} x2={u1 + 20} y2={-x.s.level} stroke="var(--d-cota)" strokeWidth={1} strokeDasharray="8 4" />
+          <text x={u1 + 24} y={-x.s.level + fs * 0.35} fontSize={fs * 0.85} fill="var(--d-cota)">laje {x.s.name} · {fmt(x.s.level)}</text>
+        </g>
+      ))}
       {/* cotas */}
       <line x1={u0} y1={18} x2={u1} y2={18} stroke="var(--d-tinta-2)" strokeWidth={0.8} />
       <text x={(u0 + u1) / 2} y={18 + fs * 1.3} fontSize={fs} textAnchor="middle" fill="var(--d-tinta)">{fmt(l.L)} cm (eixo) · {fmt(u1 - u0)} cm (faces)</text>

@@ -9,7 +9,7 @@ import {
   excluirElemento, copiarPavimento, pavimentoVazio, sincronizarAtivo, numerarPavimentos, renomearPorPavimento, nomePorPavimento, vincularNivel, novoNivel, definirAlturaNivel, excluirNivel, alturaFiada,
   type PavimentoL, type TipoElemento, type ConfigLancamento
 } from '@hxf/core';
-import {USOS, stairInfo, parseFiadas, floorHeight, type ResultadoPaginacao} from '@hxf/core/motor';
+import {USOS, stairInfo, parseFiadas, floorHeight, avisoJunta, alturaPlatibanda, type ResultadoPaginacao} from '@hxf/core/motor';
 import type {Analise} from '../estado/analise';
 import {novoId, type Sel} from '../estado/lancamento';
 import {ResultadoParede} from './Partes';
@@ -34,8 +34,8 @@ interface Props {
 export function Propriedades(props: Props) {
   const {sel, pav, aoFechar, rotuloFechar} = props;
   const voltar = aoFechar && <button type="button" className="bt-secundario" onClick={aoFechar} style={{alignSelf: 'flex-start'}}>← {rotuloFechar ?? 'Voltar'}</button>;
-  const lista = sel ? ({parede: 'walls', abertura: 'openings', laje: 'slabs', viga: 'beams', escada: 'stairs', graute: 'grout', pilar: 'pillars'} as Record<string, string>)[sel.tipo] : undefined;
-  const existe = !!lista && (pav as any)[lista].some((o: any) => o.id === sel!.id);
+  const lista = sel ? ({parede: 'walls', abertura: 'openings', laje: 'slabs', viga: 'beams', escada: 'stairs', graute: 'grout', pilar: 'pillars', barra: 'barras'} as Record<string, string>)[sel.tipo] : undefined;
+  const existe = !!lista && ((pav as any)[lista] ?? []).some((o: any) => o.id === sel!.id);
   return (
     <aside className="lateral" aria-label="Propriedades">
       {voltar}
@@ -46,6 +46,7 @@ export function Propriedades(props: Props) {
         : sel.tipo === 'viga' ? <PainelViga {...props} id={sel.id} />
         : sel.tipo === 'escada' ? <PainelEscada {...props} id={sel.id} />
         : sel.tipo === 'graute' ? <PainelGraute {...props} id={sel.id} />
+        : sel.tipo === 'barra' ? <PainelBarra {...props} id={sel.id} />
         : <PainelPilar {...props} id={sel.id} />}
     </aside>
   );
@@ -82,6 +83,11 @@ function PainelParede(p: P) {
   const {pav, C, R, A, id} = p;
   const w = pav.walls.find(x => x.id === id)!, ved = w.kind === 'vedacao';
   const l = R.lines.find(x => x.ids.includes(id)) ?? null;
+  const ju = (w as any).junta as number | null | undefined;
+  // platibanda: a parede passa da laje principal mais alta que a apoia (respaldo = laje + platibanda)
+  const plat = l ? alturaPlatibanda(l) : null;
+  const lajesPrinc = l ? l.sup.filter(x => !x.s.nv).map(x => x.s.level) : [];
+  const lajeBase = plat ? plat.laje : lajesPrinc.length ? Math.max(...lajesPrinc) : null;
   const ops = pav.openings.filter(o => o.wallId === id).sort((a, b) => a.pos - b.pos);
   const grs = pav.grout.filter(g => g.wallId === id).sort((a, b) => a.pos - b.pos);
   const set = (k: string, v: any) => mudar(p, 'walls', o => { o[k] = v; });
@@ -102,6 +108,11 @@ function PainelParede(p: P) {
         <Campo rotulo="Espessura" sufixo="cm" valor={w.t} vazio faixa="t" ph={`${fmt(C.t)} (padrão)`} aoMudar={v => set('t', v)} />
         <Campo rotulo={ved ? 'Topo de referência' : 'Respaldo'} sufixo="cm" valor={w.h} vazio faixa="wallH" ph={l ? `${fmt(ved ? l.ref ?? l.top : l.top)} (auto)` : 'auto'} aoMudar={v => set('h', v)} />
       </Dois>
+      {!ved && lajeBase != null && (
+        <Campo rotulo="Platibanda acima da laje" sufixo="cm" valor={plat?.hp ?? null} vazio ph="sem platibanda"
+          validar={v => (v != null && v <= 0 ? 'Informe a altura acima da laje' : null)}
+          aoMudar={v => set('h', v == null ? null : lajeBase + v)} />
+      )}
       <Coordenadas o={w} ortogonal aoMudar={set} />
       <NivelDoElemento p={p} lista="walls" tipo="parede" o={w} />
       {!ved && <Escolha rotulo="Viga de concreto no respaldo" valor={String(+(w.vr as any) || 0)} opcoes={[['0', 'Não (cinta de blocos)'], ['1', 'Sim · 1 fiada'], ['2', 'Sim · 2 fiadas']]} aoMudar={v => set('vr', +v)} />}
@@ -128,8 +139,28 @@ function PainelParede(p: P) {
         <div className="acoes"><button type="button" className="bt-secundario" onClick={() => adicionar('graute')}>+ Ponto de graute</button></div>
       </section>
     )}
+    <section className="cartao" aria-label="Ajustes finos">
+      <div className="rotulo">Ajustes finos</div>
+      <Campo rotulo="Junta vertical entre blocos" sufixo="cm" valor={ju} vazio ph={`${fmt(C.joint)} (padrão)`}
+        validar={v => (v != null && v < 0 ? 'A junta não pode ser negativa' : null)} aoMudar={v => set('junta', v)} />
+      {ju != null && avisoJunta(ju) && <Aviso>{avisoJunta(ju)}</Aviso>}
+    </section>
     {l && <ResultadoParede l={l} A={A} />}
     <div className="acoes"><Excluir p={p} tipo="parede" rotulo="parede" /></div>
+  </>;
+}
+
+function PainelBarra(p: P) {
+  const b = (p.pav.barras ?? []).find(x => x.id === p.id)!;
+  const set = (k: string, v: any) => mudar(p, 'barras', o => { o[k] = v; });
+  return <>
+    <Titulo nome={`Barra ${b.name}`} tag="limite de ambiente" />
+    <div className="form">
+      <Campo rotulo="Nome" texto valor={b.name} aoMudar={v => set('name', v)} />
+      <Coordenadas o={b} ortogonal aoMudar={set} />
+    </div>
+    <p className="nota">Limite de ambiente sem parede: fecha o contorno para lançar a laje com um clique (laje em balanço, divisão de ambiente em L). Não entra na paginação nem no cálculo.</p>
+    <div className="acoes"><Excluir p={p} tipo="barra" rotulo="barra" /></div>
   </>;
 }
 

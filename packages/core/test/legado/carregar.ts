@@ -83,7 +83,26 @@ const CORRECOES: {arq: string; de: string; para: string; motivo: string}[] = [
       defs.forEach(d => { if (!atual.some(b => b.L === d.L)) atual.push({...d, active:true}); });
       S.config.lines[t] = atual;
     }
-  }`}
+  }`},
+  // linha 19 pelo catálogo do QiBuilder (dono, 12/11/2026): dados novos e compensação de altura pela sobra (cálculo 0.18.0)
+  {arq: 'engine', motivo: 'linha 19 pelo catálogo do QiBuilder — peças',
+    de: "    {name:'19×39', L:39, kind:'inteiro', can:true},\n    {name:'19×19', L:19, kind:'meio', can:true} ],\n    lines:{'14'",
+    para: `    {name:'19×39', L:39, kind:'inteiro', can:true, j:true},
+    {name:'19×19', L:19, kind:'meio', can:true, j:true},
+    {name:'19×39 (contrafiamento L)', L:39, kind:'especial', uso:'L', can:true},
+    {name:'19×59 (contrafiamento T)', L:59, kind:'especial', uso:'T', can:true},
+    {name:'19×24 (contrafiamento compensador)', L:24, kind:'especial'},
+    {name:'19×9 (pastilha)', L:9, kind:'compensador'},
+    {name:'19×6,5 (pastilha)', L:6.5, kind:'compensador'},
+    {name:'19×4 (pastilha)', L:4, kind:'compensador'} ],
+    alt9:[{name:'19×39×11', L:39, h:11}, {name:'19×19×11', L:19, h:11}, {name:'19×39×9', L:39, h:9}, {name:'19×19×9', L:19, h:9}, {name:'19×39×7', L:39, h:7}, {name:'19×19×7', L:19, h:7}],
+    lines:{'14'`},
+  {arq: 'engine', motivo: 'compensação de altura pela sobra (blocos de altura 11, 9 ou 7)',
+    de: "      if (l.ajuste && C.alt9 && C.alt9.length && Math.abs(l.ajuste - 10) <= 1.5 && !(l.vr > 0)) {\n        const b9 = C.alt9[0], n9 = Math.ceil((l.L + l.t) / (b9.L + j));\n        l.ajusteBlocos = {name:b9.name, n:n9};\n        W('warn', l.label, `Respaldo a ${fmt(l.top)} cm: fiada de compensação de ${fmt(l.ajuste)} cm com blocos de altura 9 (${C.alt9.map(b => b.name).join(' / ')}), ≈ ${n9} peças`);",
+    para: "      const aj = l.ajuste, hAlt = b => b.h ?? 9;\n      const h9 = (C.alt9 ?? []).map(hAlt).filter(h => Math.abs(aj - (h + j)) <= 1.5).sort((a2, b2) => Math.abs(aj - (a2 + j)) - Math.abs(aj - (b2 + j)))[0];\n      const alt = h9 == null ? [] : (C.alt9 ?? []).filter(b => hAlt(b) === h9);\n      if (l.ajuste && alt.length && !(l.vr > 0)) {\n        const b9 = alt[0], n9 = Math.ceil((l.L + l.t) / (b9.L + j));\n        l.ajusteBlocos = {name:b9.name, n:n9};\n        W('warn', l.label, `Respaldo a ${fmt(l.top)} cm: fiada de compensação de ${fmt(l.ajuste)} cm com blocos de altura ${fmt(h9)} (${alt.map(b => b.name).join(' / ')}), ≈ ${n9} peças`);"},
+  {arq: 'engine', motivo: 'linha 19 pelo catálogo do QiBuilder — arquivos antigos (flag J, contrafiamentos, alturas)',
+    de: "    if (Array.isArray(S.config.blocks)) S.config.blocks = sinc(S.config.blocks, famC.blocks);",
+    para: "    if (Array.isArray(S.config.blocks)) {\n      S.config.blocks = sinc(S.config.blocks, famC.blocks).map(b => { const d = famC.blocks.find(x => x.L === b.L && x.kind === b.kind); return d && d.j && b.j === undefined ? {...b, j:true} : b; });\n      famC.blocks.forEach(d => { if (d.uso && !S.config.blocks.some(b => b.L === d.L && b.uso === d.uso)) S.config.blocks.push({...d, active:true}); });\n    }\n    if (famC.alt9 && c0.alt9 == null) S.config.alt9 = famC.alt9.map(b => ({...b}));"}
 ];
 function corrigir(f: string, src: string): string {
   for (const c of CORRECOES.filter(c => c.arq === f)) {

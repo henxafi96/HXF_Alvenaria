@@ -7,10 +7,11 @@ import * as N from '../src/motor/index';
  * compensador, especial fora da função, graute) fica no meio do trecho, nunca encostado num canto ou encontro.
  */
 const w = (id: string, x1: number, y1: number, x2: number, y2: number) => ({id, name: id.toUpperCase(), x1, y1, x2, y2, kind: 'estrutural'});
-const paginar = (family: string, A: number, B: number) => {
+const paginar = (family: string, A: number, B: number, mod: (S: any) => void = () => {}) => {
   const S: any = N.migrate({config: {family}, floors: [{id: 'F1', name: 'T', repeat: 1,
     walls: [w('p1', 0, 0, A, 0), w('p2', A, 0, A, B), w('p3', 0, B, A, B), w('p4', 0, 0, 0, B)],
     openings: [], slabs: [{id: 's1', name: 'L1', x1: 0, y1: 0, x2: A, y2: B, esp: 10, level: 280}], beams: [], stairs: [], grout: [], pillars: [], niveis: []}]});
+  mod(S);
   return N.paginate(N.floorView(S, S.floors[0])) as any;
 };
 const JUNCAO = ['canto', 'enc', 'no'];
@@ -47,8 +48,8 @@ describe('modulação a partir dos cantos', () => {
     expect(idx.length).toBeGreaterThan(0);
     for (const i of idx) { expect(i).toBeGreaterThan(2); expect(i).toBeLessThan(f1.length - 3); }
   });
-  it('linha 19 fora do módulo (eixos 610 × 550, sem compensador): o vão de 9 cm vira graute no meio da parede, não na quina', () => {
-    const R = paginar('blb19', 610, 550);
+  it('linha 19 só com 19×39 e 19×19 (sem compensador), fora do módulo (610 × 550): o vão de 9 cm vira graute no meio da parede, não na quina', () => {
+    const R = paginar('blb19', 610, 550, S => { S.config.blocks = S.config.blocks.filter((b: any) => b.name === '19×39' || b.name === '19×19'); });
     const p1 = R.lines.find((l: any) => l.label === 'P1');
     // faces externas 610 + 19 = 629 = 15 × 39 + 19 + 9 (graute) + 16 juntas de 1 cm; módulo 20 deixa sobra de 9 cm
     for (const {l, c} of fiadas(R)) for (const p of c.pieces) if (p.kind === 'comp') {

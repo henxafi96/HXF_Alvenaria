@@ -9,7 +9,7 @@ export type Id = string;
 interface Segmento { id: Id; name: string; x1: Cm; y1: Cm; x2: Cm; y2: Cm; /** nível intermediário onde foi lançado */ nv?: Id; }
 
 export type TipoParede = 'estrutural' | 'vedacao';
-export interface Parede extends Segmento { kind: TipoParede; t: Cm | null; h: Cm | null; }
+export interface Parede extends Segmento { kind: TipoParede; t: Cm | null; h: Cm | null; /** junta vertical própria (ajuste fino; vazio = a da configuração) */ junta?: Cm | null; }
 
 export interface Abertura { id: Id; wallId: Id; type: 'porta' | 'janela'; /** posição do início ao longo da parede */ pos: Cm; w: Cm; h: Cm; /** peitoril */ sill: Cm; }
 
@@ -34,7 +34,7 @@ export interface Configuracao {
   system: 'concreto' | 'ceramico' | 'ecologico' | string; family: string;
   joint: Cm; t: Cm; bh: Cm; wallH: Cm; grid: Cm; respaldo: boolean; apoio: Cm; flip: boolean;
   folgaVed: Cm; apoioViga: Cm; coximL: Cm; coximF: number; autoGraute: boolean; barra: string; espelho: Cm;
-  blocks: Bloco[]; lines: Record<string, Bloco[]> | null; alt9: Bloco[] | null;
+  blocks: Bloco[]; lines: Record<string, Bloco[]> | null; alt9: (Bloco & {h?: Cm})[] | null;
   canalCada?: number; [k: string]: unknown;
 }
 

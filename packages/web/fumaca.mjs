@@ -27,7 +27,7 @@ await passo('lançamento', async () => {
   await pg.keyboard.press('Escape'); await pg.mouse.move(700, 500); await pg.mouse.wheel(0, 250); await pg.waitForTimeout(150);
   await pg.keyboard.press('w'); await clique(600, 0); await clique(750, 0); await clique(750, 450); await pg.keyboard.press('Escape');
   await pg.getByRole('heading', {name: 'Parede PAR002'}).waitFor({timeout: 3000});
-  await pg.keyboard.press('d'); await clique(750, 225); await pg.getByRole('heading', {name: 'Porta 91 × 220'}).waitFor({timeout: 3000});
+  await pg.keyboard.press('d'); await clique(750, 225); await clique(800, 225); // ponta e sentido await pg.getByRole('heading', {name: 'Porta 91 × 220'}).waitFor({timeout: 3000});
   await pg.keyboard.press('Escape');
   const [a, b] = await tela(750, 100), [c] = await tela(780, 100);
   await clique(750, 100); await pg.mouse.move(a, b); await pg.mouse.down(); for (let i = 1; i <= 6; i++) await pg.mouse.move(a + (c - a) * i / 6, b); await pg.mouse.up(); await pg.waitForTimeout(300);
@@ -35,6 +35,12 @@ await passo('lançamento', async () => {
   await pg.keyboard.press('Control+z'); await pg.waitForTimeout(300);
   if (await pg.getByLabel('X inicial (cm)').inputValue() !== '750') throw new Error('desfazer não voltou a parede');
   await pg.keyboard.press('Escape');
+});
+await passo('laje por ambiente', async () => {
+  await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape');
+  await pg.keyboard.press('l'); await clique(450, 120);
+  await pg.getByRole('heading', {name: /^Laje L0/}).waitFor({timeout: 3000});
+  await pg.keyboard.press('Escape'); await pg.keyboard.press('Control+z'); await pg.keyboard.press('Escape');
 });
 await passo('fundação e nível', async () => {
   await pg.getByRole('button', {name: 'Fundação', exact: true}).click(); await pg.getByRole('heading', {name: 'Fundação'}).waitFor({timeout: 3000});
@@ -179,4 +185,4 @@ await passo('quadrante', async () => {
 await b.close(); srv.close();
 const reais = erros.filter(e => !/fonts\.googleapis|ERR_FAILED/.test(e));
 if (reais.length) { console.error('falhou:\n' + reais.join('\n')); process.exit(1); }
-console.log('fumaça do frontend: ok (planta, lançamento, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, elevação, entregáveis, folha própria, organizar pranchas, pendências, exemplo, quadrante)');
+console.log('fumaça do frontend: ok (planta, lançamento, laje por ambiente, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, elevação, entregáveis, folha própria, organizar pranchas, pendências, exemplo, quadrante)');
