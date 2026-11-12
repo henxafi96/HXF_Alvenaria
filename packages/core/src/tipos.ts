@@ -34,7 +34,7 @@ export interface Configuracao {
   system: 'concreto' | 'ceramico' | 'ecologico' | string; family: string;
   joint: Cm; t: Cm; bh: Cm; wallH: Cm; grid: Cm; respaldo: boolean; apoio: Cm; flip: boolean;
   folgaVed: Cm; apoioViga: Cm; coximL: Cm; coximF: number; autoGraute: boolean; barra: string; espelho: Cm;
-  blocks: Bloco[]; lines: Record<string, Bloco[]> | null; alt9: Bloco[] | null;
+  blocks: Bloco[]; lines: Record<string, Bloco[]> | null; alt9: (Bloco & {h?: Cm})[] | null;
   canalCada?: number; [k: string]: unknown;
 }
 
