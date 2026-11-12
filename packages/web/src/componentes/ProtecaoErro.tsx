@@ -9,7 +9,11 @@ import {CHAVE, guardarReserva} from '../estado/armazenamento';
 export class ProtecaoErro extends Component<{children: ReactNode}, {erro: Error | null; tentativa: number}> {
   override state = {erro: null as Error | null, tentativa: 0};
   static getDerivedStateFromError(erro: Error) { return {erro}; }
-  override componentDidCatch(erro: Error, info: ErrorInfo) { console.error('HXF Alvenaria: erro na interface', erro, info.componentStack); }
+  override componentDidCatch(erro: Error, info: ErrorInfo) {
+    console.error('HXF Alvenaria: erro na interface', erro, info.componentStack);
+    // registro de erros da nuvem (nuvem/PainelNuvem.tsx), quando ela está ativa
+    try { window.dispatchEvent(new CustomEvent('hxf-erro', {detail: erro})); } catch { /* sem registro */ }
+  }
 
   private baixar = () => {
     let txt = '';

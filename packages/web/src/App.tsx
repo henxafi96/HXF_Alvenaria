@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import {useCallback, useEffect, useMemo, useState} from 'react';
+import {lazy, Suspense, useCallback, useEffect, useMemo, useState} from 'react';
 import {fmt, SCHEMA_VERSION, CALC_VERSION, excluirElemento, excluirFundacao, type PavimentoL, type ConfigLancamento, type TipoElemento, type TipoFundacao} from '@hxf/core';
 import {prepararProjeto, type EtapaId} from './estado/analise';
 import {useAnalise} from './estado/useAnalise';
@@ -19,10 +19,13 @@ import {Entregaveis} from './componentes/Entregaveis';
 import {Planta} from './vistas/Planta';
 import {chaveElemento3D, Vista3D, type Fund3D, type Opcoes3D} from './vistas/Vista3D';
 import {CHAVE, guardarReserva} from './estado/armazenamento';
+import {nuvemConfigurada} from './nuvem/config';
 import casa from './exemplos/casa-29.json';
 import sobrado from './exemplos/sobrado-blb39.json';
 
 const EXEMPLOS: Record<string, unknown> = {'casa-29': casa, 'sobrado-blb39': sobrado};
+/** conta e projetos na nuvem: só carregado (com o supabase-js) quando o Supabase está configurado */
+const PainelNuvem = nuvemConfigurada ? lazy(() => import('./nuvem/PainelNuvem')) : null;
 const teclas = (l: typeof FERRAMENTAS): Record<string, FerramentaId> => Object.fromEntries(l.map(f => [f.tecla.toLowerCase(), f.id]));
 const TECLAS = teclas(FERRAMENTAS), TECLAS_FUND = teclas(FERRAMENTAS_FUND);
 
@@ -156,7 +159,8 @@ export function App() {
       <Cabecalho nome={S.meta?.descricao || 'Projeto sem nome'} detalhe={`família ${S.config.family} · ${nPav} pavimento(s) · cálculo ${CALC_VERSION}${calculando ? ' · calculando…' : ''}`}
         aoAbrir={txt => { try { carregar(JSON.parse(txt)); } catch { setErro('O arquivo não é um projeto válido (JSON).'); } }}
         aoPremissas={() => setPagina(x => x === 'premissas' ? 'trabalho' : 'premissas')} premissas={pagina === 'premissas'}
-        aoExemplo={k => k === 'assistente' ? setAssistente(true) : carregar(k === 'vazio' ? {config: S.config, floors: [{id: 'F1', name: 'Térreo', repeat: 1}], meta: {descricao: 'Projeto novo'}} : EXEMPLOS[k])} aoSalvar={salvar} />
+        aoExemplo={k => k === 'assistente' ? setAssistente(true) : carregar(k === 'vazio' ? {config: S.config, floors: [{id: 'F1', name: 'Térreo', repeat: 1}], meta: {descricao: 'Projeto novo'}} : EXEMPLOS[k])} aoSalvar={salvar}
+        nuvem={PainelNuvem ? <Suspense fallback={<button type="button" className="bt-principal" disabled>Salvar</button>}><PainelNuvem S={S} abrir={carregar} baixarArquivo={salvar} /></Suspense> : undefined} />
       <BarraEtapas etapas={A.etapas} atual={etapa} aoEscolher={e => {
         setEtapa(e);
         if (e === 'alvenaria' || e === 'concreto' || e === 'fundacoes' || e === 'entregaveis') { setPagina(e); return; }

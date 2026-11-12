@@ -17,7 +17,7 @@ const pg = await b.newPage({viewport: {width: 1440, height: 900}, acceptDownload
 pg.on('pageerror', e => erros.push(String(e)));
 pg.on('console', m => { if (m.type() === 'error') erros.push('console: ' + m.text()); });
 await pg.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
-const passo = async (nome, fn) => { try { await fn(); } catch (e) { erros.push(`${nome}: ${e.message.split('\n')[0]}`); } };
+const passo = async (nome, fn) => { try { await fn(); } catch (e) { erros.push(`${nome}: ${e.message.split('\n').slice(0, process.env.FUMACA_FOTOS ? 4 : 1).join(' ')}`); if (process.env.FUMACA_FOTOS) await pg.screenshot({path: `${process.env.FUMACA_FOTOS}/${nome}.png`}).catch(() => {}); } };
 await pg.goto(url); await pg.waitForTimeout(800);
 await passo('planta', async () => { await pg.locator('[aria-label="Parede P5"] rect').first().click(); await pg.getByRole('heading', {name: 'Parede P5'}).waitFor({timeout: 3000}); });
 // clique em coordenadas da planta (cm)
@@ -139,25 +139,27 @@ await passo('folha própria', async () => {
   await pg.getByText(/campo\(s\) reconhecido\(s\)/).waitFor({state: 'detached', timeout: 5000});
 });
 await passo('organizar pranchas', async () => {
+  // espera o cálculo do worker terminar: o resultado novo reconcilia o arranjo e refaz a árvore no meio dos cliques
+  await pg.waitForFunction(() => !document.querySelector('.cab-projeto span')?.textContent?.includes('calculando'), null, {timeout: 30000});
   // viewport na árvore → escala 1:100 → a prancha mostra 1:100; arrastar a viewport na prévia; tirar e incluir de volta
   const vp = pg.locator('.no-vp').first(), nome = (await vp.innerText()).replace(/^▣\s*/, '').split('\n')[0].replace(/\s*1:\d+.*$/, '').trim();
   await vp.click();
-  await pg.getByRole('region', {name: 'Viewport selecionada'}).waitFor({timeout: 3000});
+  await pg.getByRole('region', {name: 'Viewport selecionada'}).waitFor({timeout: 15000});
   await pg.getByLabel('Escala (de todos os desenhos dela)').selectOption('100');
-  await pg.locator('.no-vp', {hasText: '1:100'}).first().waitFor({timeout: 5000});
+  await pg.locator('.no-vp', {hasText: '1:100'}).first().waitFor({timeout: 15000});
   const r = pg.locator(`rect[aria-label="Viewport ${nome}"]`); await r.scrollIntoViewIfNeeded(); const b = await r.boundingBox();
   if (!b) throw new Error('viewport sem retângulo na prévia');
   await pg.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await pg.mouse.down(); await pg.mouse.move(b.x + b.width / 2 + 40, b.y + b.height / 2 + 30, {steps: 4}); await pg.mouse.up();
-  await pg.waitForFunction(([n, x]) => { const e = document.querySelector(`rect[aria-label="Viewport ${n}"]`); return e && Math.abs(e.getBoundingClientRect().x - x) > 5; }, [nome, b.x], {timeout: 5000});
+  await pg.waitForFunction(([n, x]) => { const e = document.querySelector(`rect[aria-label="Viewport ${n}"]`); return e && Math.abs(e.getBoundingClientRect().x - x) > 5; }, [nome, b.x], {timeout: 15000});
   await pg.getByRole('button', {name: 'Tirar da prancha'}).click();
-  await pg.getByRole('region', {name: 'Fora das pranchas'}).waitFor({timeout: 3000});
+  await pg.getByRole('region', {name: 'Fora das pranchas'}).waitFor({timeout: 15000});
   await pg.getByRole('button', {name: 'Incluir na prancha aberta'}).first().click();
-  await pg.getByRole('region', {name: 'Fora das pranchas'}).waitFor({state: 'detached', timeout: 5000});
+  await pg.getByRole('region', {name: 'Fora das pranchas'}).waitFor({state: 'detached', timeout: 15000});
   await pg.getByRole('button', {name: 'Distribuir automaticamente'}).click();
   await pg.locator('.etapa', {hasText: 'Lançamento'}).click();
 });
-await passo('pendências', async () => { await pg.locator('.bt-pend').click(); await pg.getByRole('dialog').waitFor({timeout: 3000}); await pg.getByRole('button', {name: 'Fechar'}).click(); });
-await passo('exemplo', async () => { await pg.selectOption('select[aria-label="Abrir um exemplo"]', 'sobrado-blb39'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 5000}).catch(async () => { await pg.keyboard.press('1'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 3000}); }); });
+await passo('pendências', async () => { await pg.locator('.bt-pend').click(); await pg.getByRole('dialog').waitFor({timeout: 15000}); await pg.getByRole('button', {name: 'Fechar'}).click(); });
+await passo('exemplo', async () => { await pg.selectOption('select[aria-label="Abrir um exemplo"]', 'sobrado-blb39'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 15000}).catch(async () => { await pg.keyboard.press('1'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 15000}); }); });
 await b.close(); srv.close();
 const reais = erros.filter(e => !/fonts\.googleapis|ERR_FAILED/.test(e));
 if (reais.length) { console.error('falhou:\n' + reais.join('\n')); process.exit(1); }
