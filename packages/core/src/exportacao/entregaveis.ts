@@ -9,7 +9,7 @@ import {BARRA_CINTA_PADRAO, barrasDaParede, barrasHorizontais, desenhoModulacao,
 import {concretoEForma, decimais, desenhoArmacaoLajes, desenhoFormas, desenhoSecaoViga, desenhoViga, ESCALA_SECAO, linhasQuadroFerros, resumoComPerdas, vigasParaDetalhe} from './estrutura';
 import {floorHeight} from '../motor/paginacao';
 import {arranquesDasParedes, desenhoArmaduraRadier, desenhoSecaoRadier, embutimentoArranque} from './fundacao';
-import {arranqueDaEscada, desenhoCorteEscada, desenhoPlantaEscada, geometriaLance, linhaArranqueEscada, type ArranqueEscada, type GeometriaLance} from './escada';
+import {arranqueDaEscada, desenhoCorteEscada, desenhoPatamar, desenhoPlantaEscada, geometriaLance, linhaArranqueEscada, type ArranqueEscada, type GeometriaLance, type PatamarDetalhe} from './escada';
 import {desenhoPlantaVigotas, desenhoSecaoTrelicada, desenhoTabelasTrelicadas, desenhoVigota, quantidadeTelas, tabelasTrelicadas, telasNegativas, TELA_NEGATIVA, vigotasDosPaineis} from './trelicadas';
 import type {Linha, ResultadoPaginacao} from '../motor/paginacao';
 import type {ParamConc, ResultadoConcreto} from '../motor/concreto';
@@ -108,7 +108,11 @@ export function desenhosDoProjeto(E: EntradaEntregaveis, M: ModeloExportacao): {
     const rows = barrasDoProjeto(E), vigas = vigasParaDetalhe(E.S, conc, E.fund ?? null, bases);
     // escadas: planta do lance na escala das plantas e o corte longitudinal com as armaduras a 1:25
     const esc = escadasParaDetalhe(E);
-    if (esc.length) out.push({grupo: 'Escadas', escala: M.escalaPlanta, desenhos: esc.flatMap(({g, arr}) => [desenhoPlantaEscada(g, rows, `Planta da escada ${g.el}`), desenhoCorteEscada(g, rows, `Corte longitudinal da escada ${g.el}`, arr)]), escalas: esc.flatMap(() => [M.escalaPlanta, ESCALA_SECAO])});
+    // patamares: armaduras inferiores e superiores em planta a 1:25, depois dos lances
+    const pats = patamaresParaDetalhe(E, bases);
+    if (esc.length || pats.length) out.push({grupo: 'Escadas', escala: M.escalaPlanta,
+      desenhos: [...esc.flatMap(({g, arr}) => [desenhoPlantaEscada(g, rows, `Planta da escada ${g.el}`), desenhoCorteEscada(g, rows, `Corte longitudinal da escada ${g.el}`, arr)]), ...pats.map(P => desenhoPatamar(P, rows, `Patamar ${P.el}`))],
+      escalas: [...esc.flatMap(() => [M.escalaPlanta, ESCALA_SECAO]), ...pats.map(() => ESCALA_SECAO)]});
     if (vigas.length) out.push({grupo: 'Armação das vigas', escala: M.escalaPlanta, desenhos: vigas.flatMap(v => [desenhoViga(v, rows), desenhoSecaoViga(v, rows)]), escalas: vigas.flatMap(() => [M.escalaPlanta, ESCALA_SECAO])});
   }
   return out;
@@ -169,6 +173,36 @@ export function arranquesDoTerreo(E: Partial<Pick<EntradaEntregaveis, 'S' | 'pag
   const els = E.S?.fund?.els, f0 = E.S?.floors[0], R0 = f0 && E.pag ? E.pag[f0.id] : undefined;
   if (!R0 || !els || ![els.blocos, els.sapatas, els.baldrames, els.radiers].some((a: unknown[] | undefined) => a?.length)) return [];
   return arranquesDasParedes(R0, E.S!.fund, E.S!.config.esperaPhi).linhas;
+}
+
+/**
+ * Patamares das escadas: lajes de nível intermediário que encostam num lance do mesmo pavimento (o lance chega nelas
+ * ou sai delas). Para o detalhe a 1:25 vão o retângulo, o nível da face superior, as paredes de apoio em volta e os
+ * lances que tocam o patamar.
+ */
+export function patamaresParaDetalhe(E: Pick<EntradaEntregaveis, 'S' | 'pag' | 'conc'>, bases: Record<string, number> = {}): PatamarDetalhe[] {
+  const out: PatamarDetalhe[] = [], multi = E.S.floors.length > 1, tol = 1;
+  const toca = (a: {x1: number; y1: number; x2: number; y2: number}, b: typeof a) => a.x1 <= b.x2 + tol && b.x1 <= a.x2 + tol && a.y1 <= b.y2 + tol && b.y1 <= a.y2 + tol;
+  for (const f of E.S.floors) {
+    const R = E.pag[f.id]; if (!R) continue;
+    const lances = (E.conc?.stairs ?? []).filter(s => s.rec.f.id === f.id).map(s => ({nome: s.name, r: s.rec.si.r}));
+    for (const lj of E.conc?.slabs ?? []) {
+      if (lj.p.f?.id !== f.id || !lj.p.sl.nv || !lj.dirs) continue;
+      const r = {x1: lj.p.x1, y1: lj.p.y1, x2: lj.p.x2, y2: lj.p.y2}, junto = lances.filter(l => toca(l.r, r));
+      if (!junto.length) continue;
+      const perto = {x1: r.x1 - 30, y1: r.y1 - 30, x2: r.x2 + 30, y2: r.y2 + 30};
+      const paredes = R.lines.filter(l => toca(l.o === 'H' ? {x1: l.x1, y1: l.y1, x2: l.x1 + l.L, y2: l.y1} : {x1: l.x1, y1: l.y1, x2: l.x1, y2: l.y1 + l.L}, perto))
+        .map(l => ({label: l.label, o: l.o, x1: l.x1, y1: l.y1, L: l.L, t: l.t}));
+      // vigas que tocam o patamar também são apoio (ex.: viga do nível onde o lance chega)
+      for (const v of R.beams) {
+        const bm = v.bm, hz = bm.y1 === bm.y2, x1 = Math.min(bm.x1, bm.x2), y1 = Math.min(bm.y1, bm.y2), L = hz ? Math.abs(bm.x2 - bm.x1) : Math.abs(bm.y2 - bm.y1);
+        if (toca(hz ? {x1, y1, x2: x1 + L, y2: y1} : {x1, y1, x2: x1, y2: y1 + L}, perto)) paredes.push({label: String(bm.name), o: hz ? 'H' : 'V', x1, y1, L, t: +bm.b || 14});
+      }
+      const t = E.S.config.t; // a mesma espessura que slabBars usa no comprimento e na quantidade das barras
+      out.push({nome: lj.p.name, el: (multi ? f.name + ' · ' : '') + lj.p.name, r, h: lj.h, nivel: (bases[f.id] ?? 0) + lj.p.level + lj.h, t, paredes, lances: junto});
+    }
+  }
+  return out;
 }
 
 /** cobrimento + Ø/2 padrão da alvenaria armada (calc.cob; 5 cm desde 11/11/2026, decisão do revisor) */

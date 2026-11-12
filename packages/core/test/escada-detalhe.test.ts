@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {describe, expect, it} from 'vitest';
 import {
   arranqueDaEscada, desenhoCorteEscada, desenhoPlantaEscada, escadasParaDetalhe, geometriaLance, barrasDoProjeto, gerarPranchas, modeloPadrao,
+  desenhoPatamar, patamaresParaDetalhe,
   type Primitiva
 } from '../src';
 import {migrate, paginate, floorView, calcStructure, concAll, fundAll, fundAutoEls, hook90} from '../src/motor';
@@ -74,5 +75,42 @@ describe('arranque, valor de referência', () => {
   it('Ø6,3 sobre radier h 12 com cobrimento 4,5: 55 × 0,63 = 34,65 → 35; 35 + 7,5 + hook90(6,3) = 10 → 53 cm', () => {
     const {S, conc} = projeto(true), e1 = escadasParaDetalhe({S, conc}).find(x => x.g.nome === 'E1')!;
     expect(hook90(6.3)).toBe(10); expect(e1.arr).toMatchObject({phi: 6.3, espera: 35, embut: 7.5, comp: 53});
+  });
+});
+
+describe('patamar da escada com as armaduras em planta (1:25)', () => {
+  const linhasArm = (ps: Primitiva[]) => ps.filter((p): p is Extract<Primitiva, {t: 'linha'}> => p.t === 'linha' && p.c === 'armadura');
+  const txts = (ps: Primitiva[]) => ps.filter((p): p is Extract<Primitiva, {t: 'texto'}> => p.t === 'texto').map(p => p.s);
+  it('LP1 é patamar: laje do nível intermediário que encosta em E1 e E2; apoios P2, P3, P5 e a viga VP1; nível 140 + 10 = 150', () => {
+    const {S, pag, conc} = projeto(false), [P, ...resto] = patamaresParaDetalhe({S, pag, conc});
+    expect(resto).toEqual([]);
+    expect(P!).toMatchObject({nome: 'LP1', el: 'LP1', r: {x1: 360, y1: 330, x2: 600, y2: 450}, h: 10, nivel: 150, t: 14});
+    expect(P!.lances.map(l => l.nome).sort()).toEqual(['E1', 'E2']);
+    expect(P!.paredes.map(w => w.label).sort()).toEqual(['P2', 'P3', 'P5', 'VP1']);
+  });
+  it('inferior: 6 barras N1 em x e 12 N2 em y, como no quadro; comprimento 240 + 2·(14/2 − 2,5) = 249 em x', () => {
+    const {S, pag, conc} = projeto(false), P = patamaresParaDetalhe({S, pag, conc})[0]!, rows = barrasDoProjeto({S, pag, conc});
+    expect(rows.filter(r => r.el === 'LP1').map(r => [r.pos, r.n, r.comp])).toEqual([['N1', 6, 249], ['N2', 12, 129]]);
+    const d = desenhoPatamar(P, rows, 'Patamar LP1'), barras = linhasArm(d.prims);
+    const emX = barras.filter(b => b.y1 === b.y2), emY = barras.filter(b => b.x1 === b.x2);
+    expect([emX.length, emY.length]).toEqual([6, 12]);
+    expect(emX[0]!.x2 - emX[0]!.x1).toBeCloseTo(249, 9); expect(emY[0]!.y1 - emY[0]!.y2).toBeCloseTo(129, 9);
+    expect(txts(d.prims)).toEqual(expect.arrayContaining(['6 N1 Ø5 c/19 C=249', '12 N2 Ø5 c/19 C=129', 'Armadura inferior', 'Armadura superior', 'LP1 · h = 10 cm · nível +1,50']));
+  });
+  it('superior: bordas apoiadas → nota sem armadura; com negativa no quadro, as barras saem sobre a borda L', () => {
+    const {S, pag, conc} = projeto(false), P = patamaresParaDetalhe({S, pag, conc})[0]!, rows = barrasDoProjeto({S, pag, conc});
+    expect(txts(desenhoPatamar(P, rows, 'x').prims)).toContain('Sem armadura superior: bordas apoiadas');
+    const neg = [...rows, {el: 'LP1', pos: 'N3', phi: 6.3, n: 7, comp: 80, tot: 5.6, aco: 'CA-50' as const, obs: 'negativa x sobre a parede (Ø6,3 c/20)'}];
+    const d = desenhoPatamar(P, neg, 'x'), sup = linhasArm(d.prims).filter(b => b.y1 === b.y2 && Math.abs(b.x2 - b.x1 - 80) < 1e-9);
+    expect(sup).toHaveLength(7);
+    expect(txts(d.prims)).toContain('7 N3 Ø6,3 c/20 C=80');
+    expect(txts(d.prims)).not.toContain('Sem armadura superior: bordas apoiadas');
+  });
+  it('nas pranchas: o patamar entra no grupo das escadas, depois dos lances, a 1:25', () => {
+    const {S, pag, conc} = projeto(false);
+    const P = gerarPranchas({S, pag, conc}, modeloPadrao(), {obra: 'x', cliente: '', endereco: '', revisao: '0', data: '', preliminar: false});
+    const vistas = P.flatMap(p => p.vistas.map((v, i) => ({t: v.desenho.titulo, e: p.escalas[i]})));
+    const i = vistas.findIndex(v => v.t === 'Patamar LP1');
+    expect(i).toBeGreaterThan(vistas.findIndex(v => v.t === 'Corte longitudinal da escada E2'));
   });
 });

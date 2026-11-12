@@ -147,3 +147,87 @@ export function desenhoPlantaEscada(g: GeometriaLance, rows: readonly LinhaFerro
   prims.push(T(W / 2, 24, 7, `${g.nome} · ${g.n} degraus (e = ${fmt(g.espelho, 1)}, p = ${fmt(g.piso, 1)}) · h = ${fmt(g.h)}`, 'centro', true));
   return {titulo, prims, limites: limitesDe(prims)};
 }
+
+/** patamar (laje de nível intermediário onde chega ou de onde sai um lance) para o detalhe a 1:25 */
+export interface PatamarDetalhe {
+  nome: string; /** elemento no quadro (prefixo do pavimento + nome) */ el: string;
+  /** retângulo eixo a eixo em planta (cm, y para baixo) */ r: {x1: number; y1: number; x2: number; y2: number};
+  h: number; /** nível da face superior (cm, a partir da base do térreo) */ nivel: number; t: number;
+  /** paredes de apoio que tocam o patamar (eixo, em planta) */ paredes: {label: string; o: 'H' | 'V'; x1: number; y1: number; L: number; t: number}[];
+  /** lances que chegam ou saem do patamar */ lances: {nome: string; r: {x1: number; y1: number; x2: number; y2: number}}[];
+}
+
+/**
+ * Patamar da escada com as armaduras em planta, a 1:25 (projeto de referência: "Patamar: armaduras inferiores e
+ * superiores em planta"). Duas vistas lado a lado:
+ * - inferior: todas as barras positivas (ou de distribuição) das duas direções, com a contagem e o comprimento do
+ *   quadro (motor/concreto.ts, slabBars: C = vão + t − 2c, n = ⌊(largura − t)/s⌋ + 1 entre as faces dos apoios);
+ * - superior: negativas sobre as bordas contínuas (as mesmas que o quadro conta: L para x, B para y); sem borda
+ *   contínua, a nota de que o patamar não leva armadura superior.
+ * Paredes de apoio recortadas em volta e os lances que chegam ou saem tracejados, como referência.
+ */
+export function desenhoPatamar(P: PatamarDetalhe, rows: readonly LinhaFerro[], titulo: string): Desenho {
+  const {r} = P, W = r.x2 - r.x1, H = r.y2 - r.y1, m = 30, prims: Primitiva[] = [], h = 5;
+  const doEl = rows.filter(q => q.el === P.el);
+  const linha = (dd: string, tipos: string[]) => doEl.find(q => tipos.some(t => q.obs.startsWith(`${t} ${dd}`)));
+  const chamada = (q: LinhaFerro, s: number | null) => `${q.n} ${q.pos} Ø${fmt(q.phi, 1)}${s ? ` c/${fmt(s, 0)}` : ''} C=${fmt(q.comp, 0)}`;
+  const espac = (q: LinhaFerro) => { const m1 = /c\/(\d+)/.exec(q.obs); return m1 ? +m1[1]! : null; };
+  const vista = (ox: number, rotulo: string, superior: boolean) => {
+    // coordenadas locais: origem no canto (x1, y1) do patamar, y para cima
+    const X = (x: number) => ox + x - r.x1, Y = (y: number) => -(y - r.y1);
+    const clip = (a: number, b: number, lo: number, hi: number): [number, number] | null => { const p = Math.max(a, lo), q = Math.min(b, hi); return q > p ? [p, q] : null; };
+    for (const w of P.paredes) {
+      const [ax, bx] = w.o === 'H' ? [w.x1 - w.t / 2, w.x1 + w.L + w.t / 2] : [w.x1 - w.t / 2, w.x1 + w.t / 2];
+      const [ay, by] = w.o === 'H' ? [w.y1 - w.t / 2, w.y1 + w.t / 2] : [w.y1 - w.t / 2, w.y1 + w.L + w.t / 2];
+      const cx = clip(ax, bx, r.x1 - m, r.x2 + m), cy = clip(ay, by, r.y1 - m, r.y2 + m); if (!cx || !cy) continue;
+      prims.push({t: 'poli', c: 'referencia', pts: [X(cx[0]), Y(cy[0]), X(cx[1]), Y(cy[0]), X(cx[1]), Y(cy[1]), X(cx[0]), Y(cy[1])], fechada: true, fundo: [0.88, 0.89, 0.85]});
+      const meio = w.o === 'H' ? [X((cx[0] + cx[1]) / 2), Y(cy[0]) + 2] : [X(cx[1]) + 2, Y((cy[0] + cy[1]) / 2)];
+      prims.push(T(meio[0]!, meio[1]!, 4, w.label, w.o === 'H' ? 'centro' : 'esq', false, 'referencia'));
+    }
+    for (const l of P.lances) {
+      const cx = clip(l.r.x1, l.r.x2, r.x1 - m, r.x2 + m), cy = clip(l.r.y1, l.r.y2, r.y1 - m, r.y2 + m); if (!cx || !cy) continue;
+      const q = [X(cx[0]), Y(cy[0]), X(cx[1]), Y(cy[0]), X(cx[1]), Y(cy[1]), X(cx[0]), Y(cy[1])];
+      for (let i = 0; i < 4; i++) prims.push(L('referencia', q[2 * i]!, q[2 * i + 1]!, q[(2 * i + 2) % 8]!, q[(2 * i + 3) % 8]!, {tracejado: true}));
+      prims.push(T(X((cx[0] + cx[1]) / 2), Y((cy[0] + cy[1]) / 2) - 2, 4, `lance ${l.nome}`, 'centro', false, 'referencia'));
+    }
+    prims.push({t: 'poli', c: 'concreto', pts: [X(r.x1), Y(r.y1), X(r.x2), Y(r.y1), X(r.x2), Y(r.y2), X(r.x1), Y(r.y2)], fechada: true});
+    prims.push(T(X(r.x1), Y(r.y1) + m + 6, 6, rotulo, 'esq', true));
+    // cotas eixo a eixo
+    prims.push(L('cota', X(r.x1), Y(r.y2) - m - 6, X(r.x2), Y(r.y2) - m - 6), T(X(r.x1) + W / 2, Y(r.y2) - m - 13, h, fmt(W), 'centro', false, 'cota'));
+    prims.push(L('cota', X(r.x1) - m - 6, Y(r.y1), X(r.x1) - m - 6, Y(r.y2)), T(X(r.x1) - m - 8, Y(r.y1) - H / 2 - 2, h, fmt(H), 'dir', false, 'cota'));
+    const a = P.t / 2, vermelho = {cor: VERMELHO};
+    if (!superior) {
+      for (const dd of ['x', 'y'] as const) {
+        const q = linha(dd, ['positiva', 'distribuição', 'pré-laje, complemento']); if (!q) continue;
+        const s = espac(q), n = Math.max(1, Math.round(q.n)), larg = (dd === 'x' ? H : W) - P.t;
+        const cob = (q.comp - (dd === 'x' ? W : H)) / 2; // ponta além do eixo do apoio = t/2 − c
+        for (let i = 0; i < n; i++) {
+          const o = a + (n > 1 ? larg * i / (n - 1) : larg / 2);
+          if (dd === 'x') prims.push(L('armadura', X(r.x1 - cob), Y(r.y1 + o), X(r.x2 + cob), Y(r.y1 + o), vermelho));
+          else prims.push(L('armadura', X(r.x1 + o), Y(r.y1 - cob), X(r.x1 + o), Y(r.y2 + cob), vermelho));
+        }
+        // chamadas afastadas: x junto à primeira barra, a um terço do vão; y ao longo da barra a três quartos da largura
+        if (dd === 'x') prims.push(T(X(r.x1) + W / 3, Y(r.y1 + a) + 2, h, chamada(q, s), 'centro', true, 'armadura'));
+        else { const xb = r.x1 + a + (n > 1 ? larg * Math.round(0.75 * (n - 1)) / (n - 1) : larg / 2); prims.push(T(X(xb) + 2, Y(r.y1) - H / 2, h, chamada(q, s), 'centro', true, 'armadura', 90)); }
+      }
+    } else {
+      let algum = false;
+      for (const dd of ['x', 'y'] as const) {
+        const q = linha(dd, ['negativa']); if (!q) continue;
+        algum = true;
+        const s = espac(q), n = Math.max(1, Math.round(q.n)), meio = q.comp / 2, larg = dd === 'x' ? H : W;
+        for (let i = 0; i < n; i++) {
+          const o = n > 1 ? larg * i / (n - 1) : larg / 2;
+          if (dd === 'x') prims.push(L('armadura', X(r.x1 - meio), Y(r.y1 + o), X(r.x1 + meio), Y(r.y1 + o), vermelho)); // borda L
+          else prims.push(L('armadura', X(r.x1 + o), Y(r.y2 - meio), X(r.x1 + o), Y(r.y2 + meio), vermelho)); // borda B
+        }
+        prims.push(dd === 'x' ? T(X(r.x1) + meio + 3, Y(r.y1) - H / 2, h, chamada(q, s), 'esq', true, 'armadura') : T(X(r.x1) + W / 2, Y(r.y2) - meio - 7, h, chamada(q, s), 'centro', true, 'armadura'));
+      }
+      if (!algum) prims.push(T(X(r.x1) + W / 2, Y(r.y1) - H / 2, h, 'Sem armadura superior: bordas apoiadas', 'centro', false));
+    }
+  };
+  vista(0, 'Armadura inferior', false);
+  vista(W + 2 * m + 40, 'Armadura superior', true);
+  prims.push(T(0, m + 18, 6, `${P.nome} · h = ${fmt(P.h)} cm · nível ${P.nivel >= 0 ? '+' : '−'}${Math.abs(P.nivel / 100).toFixed(2).replace('.', ',')}`, 'esq', true));
+  return {titulo, prims, limites: limitesDe(prims)};
+}
