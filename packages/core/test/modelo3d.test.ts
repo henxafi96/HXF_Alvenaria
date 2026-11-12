@@ -1,5 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {alturaBaseSapata, limitesForma, posicoesEstacas, solidosEscada, solidosFundacao, solidosPavimento, volume, type Solido} from '../src/resultados/modelo3d';
+import type {ResultadoFundacao} from '../src/motor/fundacoes';
 
 const soma = (s: Solido[]) => s.reduce((a, x) => a + volume(x.forma), 0);
 const Fp = {hB: 30, bB: 15, radH: 12, radBb: 25, radHb: 30, estDef: 'e1', estacas: [{id: 'e1', nome: 'Escavada Ø25', tipo: 'escavada', D: 25, L: 6, Padm: null}]};
@@ -75,7 +76,7 @@ describe('fundação', () => {
     expect(limitesForma(s[0]!.forma).min[2]).toBe(-75);
   });
   it('bloco com as dimensões do motor e estacas abaixo dele', () => {
-    const K = {blocks: [{el: {id: 'b'}, a: 120, b: 60, h: 50, e: 75}]};
+    const K = {blocks: [{el: {id: 'b'}, a: 120, b: 60, h: 50, e: 75}]} as unknown as ResultadoFundacao; // só os campos lidos pelo 3D
     const s = solidosFundacao({blocos: [{id: 'b', name: 'B1', x: 200, y: 100, n: 2, dir: 'x', est: 'e1'}], sapatas: [], baldrames: [], radiers: []}, K, Fp);
     expect(s[0]!.forma).toEqual({t: 'caixa', x1: 140, y1: 70, z1: -80, x2: 260, y2: 130, z2: -30});
     expect(s.slice(1).map(x => x.forma)).toEqual([
@@ -89,7 +90,7 @@ describe('fundação', () => {
     expect(soma(s.slice(1))).toBe(765000);
   });
   it('baldrame com topo em z = 0 e sapata corrida embaixo', () => {
-    const K = {beams: [{vb: {id: 'v'}, b: 15, h: 30, Bc: 50, hc: 25}]};
+    const K = {beams: [{vb: {id: 'v'}, b: 15, h: 30, Bc: 50, hc: 25}]} as unknown as ResultadoFundacao;
     const s = solidosFundacao({blocos: [], sapatas: [], baldrames: [{id: 'v', name: 'VB1', x1: 0, y1: 0, x2: 0, y2: 300, b: null, h: null, corrida: true, Bc: null}], radiers: []}, K, Fp);
     expect(s[0]!.forma).toEqual({t: 'caixa', x1: -7.5, y1: -7.5, z1: -30, x2: 7.5, y2: 307.5, z2: 0});
     expect(s[1]!.forma).toEqual({t: 'caixa', x1: -25, y1: -7.5, z1: -55, x2: 25, y2: 307.5, z2: -30});

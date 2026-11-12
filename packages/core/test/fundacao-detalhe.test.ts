@@ -47,7 +47,7 @@ describe('radier', () => {
     expect(M.xbot ?? M.xtop).toBeTruthy();
     const t = textos(desenhoArmaduraRadier(el, R, pag.F1, S.fund, 'Radier').prims);
     expect(t.some(s => /^(inferior|superior) [xy]/.test(s) || /- (inferior|superior) [xy]/.test(s))).toBe(true);
-    expect(t).toContain(`${el.name} · h = ${R.h} cm`);
+    expect(t).toContain(`${el.name} · h = ${R!.h} cm`);
   });
   it('seção típica: arranque com espera, embutimento e gancho cotados e a chamada', () => {
     const s = textos(desenhoSecaoRadier({h: 12, bb: 25, hb: 30, cob: 4.5, t: 14, arranque: {phi: 10, espera: 55, embut: 7.5, gancho: 10, pos: 'N1', n: 9}}, 'Seção').prims);

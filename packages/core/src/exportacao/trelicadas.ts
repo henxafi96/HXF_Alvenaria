@@ -14,6 +14,7 @@
 import {fmt} from '../unidades';
 import type {ResultadoPaginacao} from '../motor/paginacao';
 import type {LinhaFerro} from '../motor/norma';
+import type {ResultadoLaje} from '../motor/concreto';
 import {limitesDe, type CamadaId, type Desenho, type Primitiva} from './desenho';
 import {tabelaDesenho} from './modulacao';
 
@@ -32,7 +33,7 @@ export interface TipoVigota {
 export const nomeVigota = (painel: string, dd: 'x' | 'y', bidirecional: boolean): string => (painel.startsWith('L') ? 'VT' + painel.slice(1) : 'VT-' + painel) + (bidirecional ? dd : '');
 
 /** tipos de vigota dos painéis treliçados (resultados de concAll do pavimento); el = prefixo + painel, como no quadro */
-export function vigotasDosPaineis(lajes: readonly any[], prefixo: string, rows: readonly LinhaFerro[]): TipoVigota[] {
+export function vigotasDosPaineis(lajes: readonly ResultadoLaje[], prefixo: string, rows: readonly LinhaFerro[]): TipoVigota[] {
   const out: TipoVigota[] = [];
   for (const r of lajes) {
     if ((r.tipo !== 'tre1' && r.tipo !== 'tre2') || !r.dirs) continue;
@@ -121,11 +122,11 @@ export function desenhoSecaoTrelicada(v: Pick<TipoVigota, 'ie' | 'bw' | 'capa' |
 export const TELA_NEGATIVA = {nome: 'Q92', fio: 4.2, malha: 15, kgm2: 1.48, painel: [2.45, 6.0] as const};
 
 /** faixas de tela negativa sobre os apoios contínuos dos painéis treliçados (planta, y para baixo, cm) */
-export function telasNegativas(lajes: readonly any[]): {laje: string; x1: number; y1: number; x2: number; y2: number; area: number}[] {
+export function telasNegativas(lajes: readonly ResultadoLaje[]): {laje: string; x1: number; y1: number; x2: number; y2: number; area: number}[] {
   const out: {laje: string; x1: number; y1: number; x2: number; y2: number; area: number}[] = [];
   for (const r of lajes) {
     if ((r.tipo !== 'tre1' && r.tipo !== 'tre2') || !r.p?.edges) continue;
-    const p = r.p, e = p.edges, wx = 0.25 * p.Lx, wy = 0.25 * p.Ly;
+    const p = r.p, e = p.edges!, wx = 0.25 * p.Lx, wy = 0.25 * p.Ly;
     const add = (x1: number, y1: number, x2: number, y2: number) => out.push({laje: p.name, x1, y1, x2, y2, area: (x2 - x1) * (y2 - y1) / 1e4});
     if (e.L?.t === 'E') add(p.x1, p.y1, p.x1 + wx, p.y2);
     if (e.R?.t === 'E') add(p.x2 - wx, p.y1, p.x2, p.y2);
@@ -144,7 +145,7 @@ export function quantidadeTelas(area: number): {paineis: number; kg: number} {
 export const comprimentoBloco = (ench: string): number => (ench === 'ceramica' ? 20 : 100);
 
 /** quantidades numéricas da laje treliçada (lista de materiais): enchimento, área por tipo e altura, treliças (m) e área de tela */
-export function quantidadesTrelicadas(tipos: readonly TipoVigota[], lajes: readonly any[]): {
+export function quantidadesTrelicadas(tipos: readonly TipoVigota[], lajes: readonly ResultadoLaje[]): {
   enchimento: {tipo: string; dim: string; n: number}[]; area: {tipo: string; h: number; A: number; capa: number; ie: number; bw: number}[]; trelicas: {nome: string; h: number; m: number}[]; telas: number;
 } {
   const ench = new Map<string, {dim: string; tipo: string; n: number}>();
@@ -165,7 +166,7 @@ export function quantidadesTrelicadas(tipos: readonly TipoVigota[], lajes: reado
 }
 
 /** tabelas da laje treliçada: blocos de enchimento, área por tipo e altura, e treliças (m e peças de 6 m com +10%) */
-export function tabelasTrelicadas(tipos: readonly TipoVigota[], lajes: readonly any[]): {enchimento: string[][]; area: string[][]; trelicas: string[][]; telas: string[][]} {
+export function tabelasTrelicadas(tipos: readonly TipoVigota[], lajes: readonly ResultadoLaje[]): {enchimento: string[][]; area: string[][]; trelicas: string[][]; telas: string[][]} {
   const ench = new Map<string, {dim: string; tipo: string; n: number}>();
   for (const v of tipos) {
     if (v.dd === 'y' && tipos.some(o => o.laje === v.laje && o.dd === 'x')) continue; // bidirecional: blocos contados uma vez

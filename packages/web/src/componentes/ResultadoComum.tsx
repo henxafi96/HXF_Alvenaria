@@ -6,6 +6,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {Fragment, useState, type ReactNode} from 'react';
 import {fmt, premissa, valorDe, opcoesDe, alterada} from '@hxf/core';
+import type {LinhaFerro, ResultadoConcreto} from '@hxf/core/motor';
 
 export const f3 = (v: number | null | undefined): string => (v == null || !Number.isFinite(v) ? '—' : fmt(v, 3));
 /** contagem com separador de milhar (1.227) */
@@ -15,7 +16,7 @@ export const f2 = (v: number | null | undefined): string => (v == null || !Numbe
 export type Tom = 'ok' | 'arm' | 'nok' | 'info';
 export const Situacao = ({tom, children}: {tom: Tom; children: ReactNode}) => <span className={`st ${tom}`}>{children}</span>;
 /** situação padrão dos elementos de concreto e fundação: não atende / conferir / OK */
-export const situacaoPadrao = (r: any) => !r.ok ? <Situacao tom="nok">não atende</Situacao> : r.pend ? <Situacao tom="arm">conferir</Situacao> : <Situacao tom="ok">OK</Situacao>;
+export const situacaoPadrao = (r: {ok?: boolean; pend?: boolean}) => !r.ok ? <Situacao tom="nok">não atende</Situacao> : r.pend ? <Situacao tom="arm">conferir</Situacao> : <Situacao tom="ok">OK</Situacao>;
 
 export function Conclusao({tom, titulo, texto, acao}: {tom: Tom; titulo: string; texto?: ReactNode; acao?: ReactNode}) {
   return (
@@ -119,31 +120,31 @@ export function MemoChecks({memo, checks}: {memo?: string[]; checks?: {k: string
 }
 
 /** quadro de ferros, resumo do aço e ancoragens (concreto e fundação) */
-export function QuadroFerros({titulo, bars, resumo, trel, anc}: {titulo: string; bars: any[]; resumo?: any[]; trel?: any[]; anc?: any[]}) {
+export function QuadroFerros({titulo, bars, resumo, trel, anc}: {titulo: string; bars: LinhaFerro[]; resumo?: ResultadoConcreto['resumo']; trel?: ResultadoConcreto['trel']; anc?: ResultadoConcreto['anc']}) {
   if (!bars?.length && !trel?.length) return null;
-  const tot = (resumo ?? []).reduce((a: number, r: any) => a + r.kg, 0);
+  const tot = (resumo ?? []).reduce((a: number, r) => a + r.kg, 0);
   const d = (v: number) => fmt(v).replace(/,0+$/, '');
   return (
     <details className="tabela-resultado">
-      <summary><h2 style={{display: 'inline'}}>{titulo}</h2> <span className="vazio">· {fmt(tot)} kg{trel?.length ? ` + ${fmt(trel.reduce((a: number, t: any) => a + t.m, 0))} m de treliça` : ''}</span></summary>
+      <summary><h2 style={{display: 'inline'}}>{titulo}</h2> <span className="vazio">· {fmt(tot)} kg{trel?.length ? ` + ${fmt(trel.reduce((a: number, t) => a + t.m, 0))} m de treliça` : ''}</span></summary>
       <div className="rolagem">
         <table className="ct">
           <thead><tr><th>Elemento</th><th>Pos.</th><th>Aço</th><th>Bitola</th><th className="num">Quant.</th><th className="num">Comp. unit. (cm)</th><th className="num">Comp. total (m)</th><th>Observação</th></tr></thead>
           <tbody>
-            {bars.map((r: any, i: number) => <tr key={i}><td>{r.el}</td><td>{r.pos}</td><td>{r.aco}</td><td>Ø{d(r.phi)}</td><td className="num">{r.n}</td><td className="num">{r.comp}</td><td className="num">{fmt(r.tot)}</td><td>{r.obs}</td></tr>)}
-            {(trel ?? []).map((t: any, i: number) => <tr key={'t' + i}><td>{t.el}</td><td>—</td><td>CA-60</td><td>{t.nome}</td><td className="num">{t.n}</td><td className="num">{Math.ceil(t.comp)}</td><td className="num">{fmt(t.m)}</td><td>treliça</td></tr>)}
+            {bars.map((r, i) => <tr key={i}><td>{r.el}</td><td>{r.pos}</td><td>{r.aco}</td><td>Ø{d(r.phi)}</td><td className="num">{r.n}</td><td className="num">{r.comp}</td><td className="num">{fmt(r.tot)}</td><td>{r.obs}</td></tr>)}
+            {(trel ?? []).map((t, i) => <tr key={'t' + i}><td>{t.el}</td><td>—</td><td>CA-60</td><td>{t.nome}</td><td className="num">{t.n}</td><td className="num">{Math.ceil(t.comp)}</td><td className="num">{fmt(t.m)}</td><td>treliça</td></tr>)}
           </tbody>
         </table>
       </div>
       {resumo?.length ? <table className="ct" style={{maxWidth: 560, marginTop: 12}}>
         <thead><tr><th>Aço</th><th>Bitola</th><th className="num">Comprimento (m)</th><th className="num">Peso (kg)</th></tr></thead>
-        <tbody>{resumo.map((r: any, i: number) => <tr key={i}><td>{r.aco}</td><td>Ø{d(r.phi)}</td><td className="num">{fmt(r.m)}</td><td className="num">{fmt(r.kg)}</td></tr>)}<tr className="tot"><td colSpan={3}>Total (sem perdas)</td><td className="num">{fmt(tot)}</td></tr></tbody>
+        <tbody>{resumo.map((r, i) => <tr key={i}><td>{r.aco}</td><td>Ø{d(r.phi)}</td><td className="num">{fmt(r.m)}</td><td className="num">{fmt(r.kg)}</td></tr>)}<tr className="tot"><td colSpan={3}>Total (sem perdas)</td><td className="num">{fmt(tot)}</td></tr></tbody>
       </table> : null}
       {anc?.length ? <>
         <h3 style={{marginTop: 16}}>Ancoragem e emendas <small className="vazio">NBR 6118, 9.4.2 e 9.5.2</small></h3>
         <table className="ct" style={{maxWidth: 760}}>
           <thead><tr><th>Bitola</th><th className="num">ℓ_b boa aderência (cm)</th><th className="num">ℓ_b má aderência</th><th className="num">ℓ_b,nec com gancho</th><th className="num">traspasse 50%</th><th className="num">traspasse 100%</th></tr></thead>
-          <tbody>{anc.map((a: any) => <tr key={a.d}><td>Ø{d(a.d)}</td><td className="num">{a.lb}</td><td className="num">{a.lbm}</td><td className="num">{a.lbg}</td><td className="num">{a.l50}</td><td className="num">{a.l100}</td></tr>)}</tbody>
+          <tbody>{anc.map((a) => <tr key={a.d}><td>Ø{d(a.d)}</td><td className="num">{a.lb}</td><td className="num">{a.lbm}</td><td className="num">{a.lbg}</td><td className="num">{a.l50}</td><td className="num">{a.l100}</td></tr>)}</tbody>
         </table>
       </> : null}
       <p className="nota">Comprimentos com ganchos e emendas, sem perdas de corte. Pavimentos tipo já multiplicados pelas repetições.</p>

@@ -12,6 +12,7 @@
 import {fmt} from '../unidades';
 import {barRow, hook90, type LinhaFerro} from '../motor/norma';
 import {stairInfo} from '../motor/paginacao';
+import type {ResultadoEscada} from '../motor/concreto';
 import {limitesDe, type CamadaId, type Desenho, type Primitiva} from './desenho';
 import {ESPERA_PADRAO_PHI} from './modulacao';
 
@@ -28,12 +29,12 @@ export interface GeometriaLance {
 }
 
 /** geometria a partir do resultado do motor (concAll → stairs) */
-export function geometriaLance(r: any, prefixo: string, C: {espelho?: number}, c: number): GeometriaLance {
+export function geometriaLance(r: Pick<ResultadoEscada, 'rec' | 'h'>, prefixo: string, C: {espelho?: number}, c: number): GeometriaLance {
   const st = r.rec.st, si = stairInfo(st, C), hz = st.dir === '+x' || st.dir === '-x';
   return {
     nome: st.name, el: prefixo + st.name, Lh: si.along, rise: st.top - st.base, n: si.n, espelho: si.espelho, piso: si.piso, h: r.h, c,
     base: st.base, top: st.top, largura: hz ? si.r.y2 - si.r.y1 : si.r.x2 - si.r.x1, cosA: r.rec.cosA, r: si.r, dir: st.dir,
-    apoios: {saida: r.rec.edges.find((e: any) => e.nm === 'saída')?.apoio ?? null, chegada: r.rec.edges.find((e: any) => e.nm === 'chegada')?.apoio ?? null}
+    apoios: {saida: r.rec.edges.find(e => e.nm === 'saída')?.apoio ?? null, chegada: r.rec.edges.find(e => e.nm === 'chegada')?.apoio ?? null}
   };
 }
 

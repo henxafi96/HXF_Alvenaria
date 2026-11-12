@@ -10,7 +10,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {fmt} from '../unidades';
 import {FBK_COMERCIAIS, TABELA_3_2, especificacao, faixaArgamassa} from '../alvenaria/materiais';
-import {floorHeight, inRect, lineAt, onLine, stairInfo, type Linha} from './paginacao';
+import {floorHeight, inRect, lineAt, onLine, stairInfo, type AberturaLinha, type InfoEscada, type Linha} from './paginacao';
+import type {Escada, Pavimento, Viga} from '../tipos';
 
 /** Linha (parede) produzida pela paginação. */
 type LinhaPag = Linha;
@@ -197,7 +198,7 @@ export interface PainelCalc {
 }
 export interface GrupoParedes { name: string; panels: PainelCalc[]; }
 export interface EscadaCargas {
-  f: Pav; st: any; si: any; Lh: number; width: number; cosA: number; pp: number; G: number; Q: number;
+  f: Pavimento; st: Escada; si: InfoEscada; Lh: number; width: number; cosA: number; pp: number; G: number; Q: number;
   edges: {nm: string; lev: number; Gk: number; Qk: number; apoio: string | null}[];
 }
 interface Lateral { B: number; ps: PainelCalc[]; sumI?: number; }
@@ -221,13 +222,42 @@ export interface NivelResultado {
   fbkAuto?: number; override?: boolean; spec?: EspecNivel; arg?: FaixaArgamassa; lkey?: string; nGraute?: number;
   fbkGraute?: number | null; matChecks?: Verif[];
 }
+/** viga aérea com as cargas do nível mais solicitado (entrada do concreto, concAll) */
+export interface CargasVigaAerea {
+  floor: Pavimento; level: string; bm: Viga; sb: ApoioLaje; Lc: number; BIN: number; G: Float64Array; Q: Float64Array;
+  P: {a: number; G: number; Q: number}[]; self: number; walls: string[]; total: number; hasWalls: boolean; R: number[][];
+}
+/** armadura da verga quando a verga é de concreto (dimensionada em concAll) ou a contraverga leva a armadura mínima */
+export interface ArmaduraSimples extends Partial<Omit<ResVergaArmada, 'ok' | 'As' | 'AsMin' | 'sol' | 'why'>> { ok: boolean; As: number; AsMin: number; sol: {txt: string; A?: number}; why?: undefined; }
+export type ArmaduraVerga = ResVergaArmada | ArmaduraSimples;
+/** tentativa de verga com n fiadas (n = 0: viga de concreto do respaldo ou intermediária) */
+export interface TentativaVerga {
+  n: number; hv: number; lef: number; qd: number; qWall: number; qSlab: number; qSelf: number; arch: boolean; Md: number; Vd: number;
+  r: ArmaduraVerga; alt: ResVergaArmada | null; tipo: string; gUp: number;
+}
+export interface VergaAlvenaria {
+  o: AberturaLinha; l: LinhaPag; floor: Pavimento; name: string; trial: TentativaVerga[]; rec: TentativaVerga; ok: boolean;
+  concreto: boolean; viaViga?: string; canaleta?: boolean; sugereConcreto: boolean; nSug: number;
+}
+export interface ContravergaAlvenaria {
+  o: AberturaLinha; l: LinhaPag; floor: Pavimento; name: string; /** comprimento (m) */ comp: number;
+  rec: {mode: string; Md: number; r: ArmaduraVerga}; ok: boolean;
+  /** a contraverga é sempre de alvenaria armada (campo existe só nas vergas) */ concreto?: undefined;
+}
+/** coxim sob o apoio de viga aérea (nomes do pavimento, da viga e da parede) */
+export interface Coxim { floor: string; beam: string; line: string; Rk: number; Rd: number; sd: number; lim: number; ok: boolean; }
+/** vento e desaprumo por nível */
+export interface NivelMeta {
+  i: number; name: string; f: Pavimento; z0: number; z1: number; Fx?: number; Fy?: number;
+  B: {x: number; y: number}; sumI: {x: number | undefined; y: number | undefined}; n: {x: number; y: number};
+}
 export interface ResultadoAlvenaria {
-  P: ParamCalc; levels: NivelResultado[]; floors: NivelResultado[]; panels: PainelCalc[]; vergas: any[]; contra: any[]; coxins: any[];
+  P: ParamCalc; levels: NivelResultado[]; floors: NivelResultado[]; panels: PainelCalc[]; vergas: VergaAlvenaria[]; contra: ContravergaAlvenaria[]; coxins: Coxim[];
   warnings: string[]; infl: Record<string, {cells: [number, number, number][]; cell: number}>; prep: Record<string, PavimentoPreparado>;
   found: {line: string; a: number; b: number; nG: number; nQ: number; l: LinhaPag}[] | null; stairs: EscadaCargas[];
-  wind?: {Htot: number; theta: number; q: number}; info?: string[]; beams?: any[];
+  wind?: {Htot: number; theta: number; q: number}; info?: string[]; beams?: CargasVigaAerea[];
   fbkAt?: (i: number) => number | null; fpkAt?: (i: number) => number; specAt?: (i: number) => EspecNivel; kArg?: number;
-  levelsMeta?: any[];
+  levelsMeta?: NivelMeta[];
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -406,7 +436,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
   // descida de cargas: do topo para a base
   let carry = new Map<LinhaPag, Faixas>(); // linha (do pavimento atual) → faixas vindas de cima
   let carryB = new Map<ApoioLaje, Faixas & {walls: Set<string>}>(); // viga (do pavimento atual) → paredes de cima apoiadas nela
-  const beamRes = new Map<string, any>();
+  const beamRes = new Map<string, CargasVigaAerea>();
   const info: string[] = out.info = [];
   const vergaLoads: Map<LinhaPag, Faixas & {Cg: Float64Array; Cq: Float64Array}>[] = []; // por nível
   for (let li = levels.length - 1; li >= 0; li--) {
@@ -609,7 +639,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
 
   // ------------------------------------------------------------------
   // vergas, contravergas e coxins: pior caso entre os níveis do pavimento
-  const vmap = new Map<string, any>(), cmap = new Map<string, any>(), xmap = new Map<string, any>();
+  const vmap = new Map<string, VergaAlvenaria>(), cmap = new Map<string, ContravergaAlvenaria>(), xmap = new Map<string, Coxim>();
   for (let li = 0; li < levels.length; li++) {
     const L = levels[li]!, F = L.F, tot = vergaLoads[li]!;
     const fpkL = fpkAt(L.i), fpkG = eco ? fpkL : specAt(L.i).fpks; arg = out.levels[L.i - 1]!.arg || arg;
@@ -643,7 +673,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
         }
         // verga de alvenaria armada: menor número de fiadas que atende (até P.vergaMax)
         const maxN = Math.max(1, Math.min(P.vergaMax, Math.floor(above / ch)));
-        const trial: any[] = []; let chosen: any = null;
+        const trial: TentativaVerga[] = []; let chosen: TentativaVerga | null = null;
         for (let n = Math.max(1, o.vergaN || 1); !o.vBeam && n <= maxN; n++) {
           const hv = n * ch - C.joint, lef = (o.w + 2 * Math.min(hv / 2, C.apoio / 2)) / 100;
           const wallAbove = Math.max(0, above - n * ch) / 100;
@@ -660,7 +690,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
           if (eco ? n === maxN : (r.ok || alt.ok)) { chosen = rec; break; }
         }
         if (!o.vBeam) {
-          const last = chosen || trial[trial.length - 1];
+          const last = (chosen || trial[trial.length - 1])!;
           const name = `${o.type === 'porta' ? 'P' : 'J'} ${fmt(o.w)}×${fmt(o.h)} · ${l.label} x=${fmt(o.pos)}`;
           const item = eco ? {o, l, floor: L.f, name, trial, rec: last, ok: true, concreto: true, canaleta: true, sugereConcreto: false, nSug: last.n}
             : {o, l, floor: L.f, name, trial, rec: last, ok: !!chosen, concreto: o.verga === 'concreto' || !chosen, sugereConcreto: !chosen, nSug: last.n};
@@ -670,7 +700,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
         // contraverga: armadura mínima ou dimensionada como viga invertida
         if (o.type === 'janela' && o.sill > 0 && !o.cBeam) {
           const hv = ch - C.joint, d = hv - P.cob, b = l.t;
-          let rec: {mode: string; Md: number; r: any};
+          let rec: ContravergaAlvenaria['rec'];
           if (P.contraMode === 'invertida') {
             const lvl = out.levels[li]!, adj = lvl.rows.filter(r => r.p.l === l && (Math.abs(r.p.b - o.pos) < 1 || Math.abs(r.p.a - (o.pos + o.w)) < 1));
             const q = adj.length ? Math.max(...adj.map(r => r.nG! + r.nQ!)) : 0, lef = (o.w + 2 * Math.min(hv / 2, C.apoio / 2)) / 100;

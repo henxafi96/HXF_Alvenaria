@@ -29,6 +29,7 @@
 import {fmt} from '../unidades';
 import {holeCenters, type Linha, type Peca, type ResultadoPaginacao} from '../motor/paginacao';
 import {barRow, type LinhaFerro} from '../motor/norma';
+import type {ContravergaAlvenaria, VergaAlvenaria} from '../motor/alvenaria';
 import {nomePeca} from '../resultados/quantitativo';
 import {CORES, limitesDe, type CamadaId, type Cor, type Desenho, type Primitiva} from './desenho';
 
@@ -74,7 +75,7 @@ export function trechosDeCanaleta(l: Linha, k: number): [number, number][] {
  * Armadura horizontal da parede (ver o cabeçalho): cintas, vergas e contravergas, numeradas a partir de "inicio".
  * vergas/contras: itens de calcStructure (alv.vergas, alv.contra) desta parede e pavimento.
  */
-export function barrasHorizontais(l: Linha, el: string, opc: {inicio: number; esperaPhi?: number; barraCinta?: string; cob?: number; apoio: number; rep?: number; vergas: any[]; contras: any[]}): {linhas: LinhaFerro[]; barras: BarraHorizontal[]; notas: string[]} {
+export function barrasHorizontais(l: Linha, el: string, opc: {inicio: number; esperaPhi?: number; barraCinta?: string; cob?: number; apoio: number; rep?: number; vergas: VergaAlvenaria[]; contras: ContravergaAlvenaria[]}): {linhas: LinhaFerro[]; barras: BarraHorizontal[]; notas: string[]} {
   const rep = opc.rep ?? 1, cob = opc.cob ?? 4, bc = lerBarra(opc.barraCinta ?? BARRA_CINTA_PADRAO) ?? {n: 1, phi: 10};
   const ancora = (phi: number) => Math.ceil((opc.esperaPhi ?? ESPERA_PADRAO_PHI) * phi / 10);
   const brutas: Omit<BarraHorizontal, 'pos'>[] = [], notas: string[] = [];
@@ -84,7 +85,7 @@ export function barrasHorizontais(l: Linha, el: string, opc: {inicio: number; es
   const feitas = new Set<string>();
   const abertura = (o: Linha['ops'][number], tipo: 'verga' | 'contraverga', k: number) => {
     const id = tipo[0] + o.id; if (feitas.has(id)) return; feitas.add(id);
-    const item = (tipo === 'verga' ? opc.vergas : opc.contras).find((v: any) => v.o?.id === o.id); if (!item) return;
+    const item = (tipo === 'verga' ? opc.vergas : opc.contras as (VergaAlvenaria | ContravergaAlvenaria)[]).find(v => v.o?.id === o.id); if (!item) return;
     const nome = tipo === 'verga' ? 'Verga' : 'Contraverga';
     if (item.concreto) { notas.push(`${nome} de concreto sobre ${o.type === 'porta' ? 'a porta' : 'a janela'} em ${fmt(o.pos)}: ver o detalhe da viga.`); return; }
     const txt: string = item.rec?.r?.sol?.txt ?? '', bb = lerBarra(txt);

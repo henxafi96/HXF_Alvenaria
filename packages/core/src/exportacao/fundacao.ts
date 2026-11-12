@@ -15,6 +15,7 @@ import {barRow, hook90, type LinhaFerro} from '../motor/norma';
 import type {Linha, ResultadoPaginacao} from '../motor/paginacao';
 import {limitesDe, type CamadaId, type Desenho, type Primitiva} from './desenho';
 import {ESPERA_PADRAO_PHI, lerBarra} from './modulacao';
+import type {ResultadoRadier} from '../motor/fundacoes';
 
 const T = (x: number, y: number, h: number, s: string, al: 'esq' | 'centro' | 'dir' = 'esq', negrito = false, c: CamadaId = 'texto', rot?: number): Primitiva => ({t: 'texto', c, x, y, h, s, al, negrito, rot});
 const ret = (c: CamadaId, x0: number, y0: number, x1: number, y1: number, fundo?: [number, number, number]): Primitiva => ({t: 'poli', c, pts: [x0, y0, x1, y0, x1, y1, x0, y1], fechada: true, fundo});
@@ -23,19 +24,19 @@ const VERMELHO: [number, number, number] = [0.78, 0.16, 0.1];
 /** malha de uma face e direção do radier: texto ("Ø8 c/15") e a linha do quadro, quando há */
 export interface MalhaRadier { txt: string; row?: LinhaFerro; }
 /** malhas do radier (inferior/superior em x e y) a partir do resultado do cálculo */
-export function malhasDoRadier(R: any): Record<'xbot' | 'xtop' | 'ybot' | 'ytop', MalhaRadier | null> {
+export function malhasDoRadier(R: ResultadoRadier | null | undefined): Record<'xbot' | 'xtop' | 'ybot' | 'ytop', MalhaRadier | null> {
   const out: Record<string, MalhaRadier | null> = {xbot: null, xtop: null, ybot: null, ytop: null};
   if (R?.mesh) {
     for (const k of Object.keys(out)) {
       const m = R.mesh[k]?.m; if (!m) continue;
       const face = k.endsWith('bot') ? 'inferior' : 'superior', D = k[0];
-      out[k] = {txt: m.txt, row: (R.bars ?? []).find((r: LinhaFerro) => r.obs.startsWith(`${face} ${D}`))};
+      out[k] = {txt: m.txt, row: (R.bars ?? []).find(r => r.obs.startsWith(`${face} ${D}`))};
     }
   } else for (const p of R?.panels ?? []) for (const d of p.dirs ?? []) {
     // método rígido (laje invertida): "top" é a face de cima (momento positivo), "bot" a de baixo sobre as paredes
     for (const [face, m] of [['top', d.top], ['bot', d.bot]] as const) {
       const k = `${d.d}${face}`, atual = out[k];
-      if (m && (!atual || (m.A ?? 0) > ((atual as any).A ?? 0))) out[k] = {txt: m.txt, ...{A: m.A}} as MalhaRadier;
+      if (m && (!atual || (m.A ?? 0) > ((atual as {A?: number}).A ?? 0))) out[k] = {txt: m.txt, ...{A: m.A}} as MalhaRadier;
     }
   }
   return out as Record<'xbot' | 'xtop' | 'ybot' | 'ytop', MalhaRadier | null>;
@@ -47,7 +48,7 @@ const chamadaMalha = (m: MalhaRadier | null, face: string, D: string) => !m ? ''
  * Planta de armaduras do radier: contorno, viga de borda (tracejada), paredes do térreo como referência e uma barra
  * representativa de cada malha (inferior e superior, x e y) com a chamada; chamada da viga de borda.
  */
-export function desenhoArmaduraRadier(el: {name: string; x1: number; y1: number; x2: number; y2: number}, R: any, R0: Pick<ResultadoPaginacao, 'lines'> | null, Fp: {radBb?: number}, titulo: string): Desenho {
+export function desenhoArmaduraRadier(el: {name: string; x1: number; y1: number; x2: number; y2: number}, R: ResultadoRadier | null | undefined, R0: Pick<ResultadoPaginacao, 'lines'> | null, Fp: {radBb?: number}, titulo: string): Desenho {
   const prims: Primitiva[] = [], x1 = Math.min(el.x1, el.x2), x2 = Math.max(el.x1, el.x2), y1 = -Math.max(el.y1, el.y2), y2 = -Math.min(el.y1, el.y2), bb = Fp.radBb ?? 25;
   prims.push(ret('fundacao', x1, y1, x2, y2));
   for (const [a, b, c, d] of [[x1 + bb, y1 + bb, x2 - bb, y1 + bb], [x2 - bb, y1 + bb, x2 - bb, y2 - bb], [x2 - bb, y2 - bb, x1 + bb, y2 - bb], [x1 + bb, y2 - bb, x1 + bb, y1 + bb]] as const) prims.push({t: 'linha', c: 'fundacao', x1: a, y1: b, x2: c, y2: d, tracejado: true});
@@ -96,9 +97,11 @@ export function desenhoSecaoRadier(o: {h: number; bb: number; hb: number; cob: n
   return {titulo, prims, limites: limitesDe(prims)};
 }
 
+/** parâmetros da fundação lidos para o arranque */
+export interface ParamArranque { els?: {radiers?: {h: number | null}[]} | null; radH?: number; hB?: number; cob?: number; }
 /** embutimento do arranque na fundação: radier (h) ou baldrame (hB), menos o cobrimento */
-export const embutimentoArranque = (Fp: any): number => {
-  const temRadier = (Fp?.els?.radiers ?? []).length > 0, h = temRadier ? ((Fp.els.radiers[0].h ?? Fp.radH) || 12) : (Fp?.hB ?? 30);
+export const embutimentoArranque = (Fp: ParamArranque | null | undefined): number => {
+  const temRadier = (Fp?.els?.radiers ?? []).length > 0, h = temRadier ? ((Fp!.els!.radiers![0]!.h ?? Fp!.radH) || 12) : (Fp?.hB ?? 30);
   return Math.max(5, h - (Fp?.cob ?? 4.5));
 };
 
@@ -106,7 +109,7 @@ export const embutimentoArranque = (Fp: any): number => {
  * Arranques das paredes do térreo: uma barra em L por ponto de graute (pontos de quina uma vez), agrupadas pela
  * bitola. C = espera (esperaPhi·φ) + embutimento + gancho de 90° (hook90).
  */
-export function arranquesDasParedes(R0: Pick<ResultadoPaginacao, 'lines'>, Fp: any, esperaPhi = ESPERA_PADRAO_PHI): {linhas: LinhaFerro[]; detalhe: {phi: number; espera: number; embut: number; gancho: number; pos: string; n: number}[]} {
+export function arranquesDasParedes(R0: Pick<ResultadoPaginacao, 'lines'>, Fp: ParamArranque | null | undefined, esperaPhi = ESPERA_PADRAO_PHI): {linhas: LinhaFerro[]; detalhe: {phi: number; espera: number; embut: number; gancho: number; pos: string; n: number}[]} {
   const por = new Map<number, number>();
   for (const l of R0.lines as Linha[]) {
     if (l.kind === 'vedacao') continue;

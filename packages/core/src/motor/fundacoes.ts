@@ -9,10 +9,10 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {fmt} from '../unidades';
-import {lineAt, onLine, type Linha} from './paginacao';
-import {BARR, CONC_DEF, C_DEF, M_NEG, M_POS, dstr, esc0, flexRect, mat, panelize, type ParamConc, type ResFlexao, type Verificacao} from './concreto';
+import {lineAt, onLine, type Linha, type ResultadoPaginacao} from './paginacao';
+import {BARR, CONC_DEF, C_DEF, M_NEG, M_POS, dstr, esc0, flexRect, mat, panelize, type Painel, type ParamConc, type ResFlexao, type Verificacao} from './concreto';
 import {barRow, crackCheck, hook90, l0t, lbBasic, lbNec, psiOf, skin, steelSummary, stirrupLen, withSplices, type LinhaFerro, type MatMotor} from './norma';
-import type {ParamCalc} from './alvenaria';
+import type {ParamCalc, ResultadoAlvenaria} from './alvenaria';
 
 type LinhaPag = Linha;
 
@@ -361,9 +361,40 @@ export function fundAuto(S: any, RESALL: Record<string, any>, CALC: any): any {
 // ---------------------------------------------------------------------------------------------------------------
 // radier pelo método rígido (sem dados de deformabilidade do solo)
 
-export interface PainelRadier { p: any; name: string; Lx: number; Ly: number; dirs: any[]; ok: boolean; }
+/** faixa de um painel do radier rígido numa direção (laje invertida, Grashof) */
+export interface DirecaoRadier {
+  d: string; k: number; Ls: number; nn: number; Mp: number; Mn: number; top: MalhaFund; bot: MalhaFund;
+  reac: number; VRd1: number; okF: boolean; okV: boolean; ok: boolean;
+}
+export interface PainelRadier { p: Painel; name: string; Lx: number; Ly: number; dirs: DirecaoRadier[]; ok: boolean; }
+interface RetCm { x1: number; x2: number; y1: number; y2: number; }
+/** apoio local de uma parede no radier rígido (espraiamento a 45°) */
+export interface ParedeRadier { l: LinhaPag; wq: number; borda: boolean; hl: number; bef: number; sl: number; ok: boolean; need: number; }
+/** radier pelo método rígido (sem dados do solo): σ = N/A ± N·e/I e laje invertida */
+export interface RadierRigido {
+  molas?: undefined; h: number; A: number; per: number; Nw: number; Ntot: number; smed: number; smax: number; exc: {x: number; y: number};
+  sig: number; qPiso: number; pp: number; ppB: number; rects: (RetCm & {id: string; name: string; level: number})[]; ex: RetCm[];
+  X0: number; X1: number; Y0: number; Y1: number; checks: Verificacao[]; memo: string[]; panels: PainelRadier[]; walls: ParedeRadier[];
+  ok: boolean; bars: LinhaFerro[]; /** só no radier em grelha */ mesh?: undefined;
+  /** preenchidos por fundAll */ el?: ElRadier; name?: string; hSug?: number; quant?: string[][];
+}
+/** malha uniforme de uma face e direção do radier em grelha */
+export interface MalhaRadier { Md: number; fl: ResFlexao; As: number; m: MalhaFund; fis: ReturnType<typeof crackCheck>; ok: boolean; }
+/** radier em grelha sobre molas de Winkler */
+export interface RadierGrelha {
+  molas: true; el: ElRadier; name: string; h: number; kv: number; sumR: number; sumF: number; sz: [number, number]; nx: number; ny: number;
+  A: number; Nw: number; /** recalques (mm) */ wmax: number; wmin: number; /** pressões (kPa) */ pmax: number; pmin: number; beta: number;
+  mom: {x: {bot: number; top: number}; y: {bot: number; top: number}}; V: {x: number; y: number};
+  checks: Verificacao[]; memo: string[]; bars: LinhaFerro[]; ex: RetCm[];
+  /** chaves xbot, xtop, ybot, ytop */ mesh: Record<string, MalhaRadier>;
+  borda: {Mb: number; Mt: number; V: number; inf: BarrasFund; sup: BarrasFund; est: EstriboFund | null};
+  ok: boolean; quant: string[][]; hSug?: number; /** só no radier rígido */ panels?: undefined;
+}
+/** radier rígido depois que fundAll associa o elemento lançado */
+export type RadierRigidoLancado = RadierRigido & {el: ElRadier; name: string; quant: string[][]};
+export type ResultadoRadier = RadierRigidoLancado | RadierGrelha;
 /** radier liso: tensões no solo (σ = N/A ± N·e/I), apoio local das paredes e flexão como laje invertida (Grashof) */
-export function radier(out: any, Fp: ParamFund, P: ParamCalc, _Pc: ParamConc, M: MatMotor, f0: any, res: any, CALC: any, segs: Map<LinhaPag, TrechoCarga[]>, user?: {x1: number; x2: number; y1: number; y2: number; id: string; name: string}): any {
+export function radier(out: {quant: string[][]; warn: string[]; radier?: RadierRigido | null}, Fp: ParamFund, P: ParamCalc, _Pc: ParamConc, M: MatMotor, f0: any, res: any, CALC: any, segs: Map<LinhaPag, TrechoCarga[]>, user?: {x1: number; x2: number; y1: number; y2: number; id: string; name: string}): any {
   const L0: LinhaPag[] = res.lines, h = Math.max(8, Fp.radH), bal = Fp.radBal, tMax = Math.max(...L0.map(l => l.t));
   let rects: {x1: number; x2: number; y1: number; y2: number; id: string; name: string; level: number}[], e: number, ex: {x1: number; x2: number; y1: number; y2: number}[];
   if (user) {
@@ -393,7 +424,7 @@ export function radier(out: any, Fp: ParamFund, P: ParamCalc, _Pc: ParamConc, M:
   const exc = {x: Nw ? mx / Nw - xg : 0, y: Nw ? my / Nw - yg : 0};
   const smed = Ntot / A;
   let smax = 0; for (const [x, y] of cells) smax = Math.max(smax, smed + Nw * exc.x / 100 * (x - xg) / 100 / Iyy + Nw * exc.y / 100 * (y - yg) / 100 / Ixx);
-  const R: any = {h, A, per, Nw, Ntot, smed, smax, exc, sig, qPiso, pp, ppB, rects, ex, X0, X1, Y0, Y1, checks: [], memo: [], panels: [] as PainelRadier[], walls: []};
+  const R = {h, A, per, Nw, Ntot, smed, smax, exc, sig, qPiso, pp, ppB, rects, ex, X0, X1, Y0, Y1, checks: [] as Verificacao[], memo: [] as string[], panels: [] as PainelRadier[], walls: [] as ParedeRadier[]} as RadierRigido;
   R.checks.push({k: 'tensão média', ok: smed <= sig + 1e-6, txt: `σ_méd = ΣN/A = ${fmt(Ntot)}/${fmt(A)} = ${fmt(smed)} kPa ≤ σ_adm = ${fmt(sig)} kPa`});
   R.checks.push({k: 'tensão máxima', ok: smax <= 1.3 * sig + 1e-6, txt: `σ_máx (excentricidade ${fmt(exc.x)}; ${fmt(exc.y)} cm) = ${fmt(smax)} kPa ≤ 1,3·σ_adm = ${fmt(1.3 * sig)} kPa`});
   R.checks.push({k: 'espessura', ok: h >= 10, txt: `h = ${fmt(h)} cm ${h >= 10 ? '≥' : '<'} 10 cm`});
@@ -405,7 +436,7 @@ export function radier(out: any, Fp: ParamFund, P: ParamCalc, _Pc: ParamConc, M:
     const need = Math.max(0, ceil5(wq / Math.max(1, sig - qPiso - pp) * 100 - 2 * hl));
     R.walls.push({l, wq, borda, hl, bef, sl, ok: sl <= sig + 1e-6, need});
   }
-  if (R.walls.some((w: any) => !w.ok)) R.checks.push({k: 'apoio das paredes', ok: false, txt: `σ sob ${R.walls.filter((w: any) => !w.ok).map((w: any) => w.l.label).join(', ')} acima de σ_adm: prever nervura (espessamento) sob essas paredes`});
+  if (R.walls.some(w => !w.ok)) R.checks.push({k: 'apoio das paredes', ok: false, txt: `σ sob ${R.walls.filter(w => !w.ok).map(w => w.l.label).join(', ')} acima de σ_adm: prever nervura (espessamento) sob essas paredes`});
   else R.checks.push({k: 'apoio das paredes', ok: true, txt: `σ local (b_ef = t + 2h) ≤ σ_adm em todas as paredes`});
   // flexão: painéis invertidos entre paredes estruturais, carga ascendente = ΣN_paredes/A
   const F = CALC.prep[f0.id], fake = {slabs: rects};
@@ -417,7 +448,7 @@ export function radier(out: any, Fp: ParamFund, P: ParamCalc, _Pc: ParamConc, M:
     const nx = nE('L', 'R'), ny = nE('B', 'T'), cx = C_DEF(nx), cy = C_DEF(ny);
     const bi = Math.max(Lx, Ly) / Math.min(Lx, Ly) <= 2;
     const kx = bi ? cy * Ly ** 4 / (cx * Lx ** 4 + cy * Ly ** 4) : (Lx <= Ly ? 1 : 0), ky = 1 - kx;
-    const dirs: any[] = [];
+    const dirs: DirecaoRadier[] = [];
     const direcoes: [string, number, number, number][] = [['x', kx, Lx, nx], ['y', ky, Ly, ny]];
     for (const [d, k, Ls, nn] of direcoes) {
       const Mp = k * pd * Ls * Ls / M_POS(nn) * 100, Mn = nn ? k * pd * Ls * Ls / M_NEG(nn) * 100 : 0;
@@ -430,8 +461,8 @@ export function radier(out: any, Fp: ParamFund, P: ParamCalc, _Pc: ParamConc, M:
     R.panels.push({p, name: p.name, Lx, Ly, dirs, ok: dirs.every(x => x.ok)});
   }
   {
-    const bad: PainelRadier[] = R.panels.filter((p: PainelRadier) => !p.ok);
-    const fl = bad.some(p => p.dirs.some((d: any) => !d.okF)), ci = bad.some(p => p.dirs.some((d: any) => !d.okV));
+    const bad: PainelRadier[] = R.panels.filter(p => !p.ok);
+    const fl = bad.some(p => p.dirs.some(d => !d.okF)), ci = bad.some(p => p.dirs.some(d => !d.okV));
     R.checks.push(bad.length ? {k: 'flexão e cisalhamento', ok: false, txt: `${bad.map(p => p.name).join(', ')}: ${fl ? 'flexão' : ''}${fl && ci ? ' e ' : ''}${ci ? 'cisalhamento' : ''} — aumente a espessura do radier`} : {k: 'flexão e cisalhamento', ok: true, txt: `painéis entre paredes com p_d = ${fmt(1.4 * Nw / A)} kN/m²`});
   }
   R.memo.push(`Radier liso de concreto armado, h = ${fmt(h)} cm, com viga de borda ${fmt(Fp.radBb)}×${fmt(Fp.radHb)} cm no perímetro (${fmt(per / 100)} m) e balanço de ${fmt(bal)} cm além da face externa das paredes. Área ${fmt(A)} m².`);
@@ -447,7 +478,7 @@ export function radier(out: any, Fp: ParamFund, P: ParamCalc, _Pc: ParamConc, M:
     R.bars = [] as LinhaFerro[];
     for (const D of ['x', 'y']) for (const face of ['bot', 'top'] as const) {
       let m: MalhaFund | null = null;
-      for (const pn of R.panels as any[]) for (const d of pn.dirs) if (d.d === D && d[face] && (!m || d[face].A > m.A)) m = d[face];
+      for (const pn of R.panels) for (const d of pn.dirs) if (d.d === D && d[face] && (!m || d[face].A > m.A)) m = d[face];
       if (!m) continue;
       const span = D === 'x' ? W : H, wid = D === 'x' ? H : W, sp = withSplices(span - 2 * cR + 2 * Math.max(10, h - 2 * cR), m.d, M, face === 'bot');
       R.bars.push(barRow(nome, 'N' + (R.bars.length + 1), m.d, Math.floor((wid - 2 * cR) / m.s) + 1, sp.len, `${face === 'bot' ? 'inferior' : 'superior'} ${D} (${m.txt})${sp.n ? `, ${sp.n} emenda(s) de ${sp.l0} cm` : ''}`));
@@ -556,19 +587,48 @@ export function sapataDesign(name: string, R: number, Bu: number | null, hu: num
 // cálculo da fundação lançada
 
 /** elemento de fundação pontual (bloco ou sapata) com a carga recebida */
-interface Pontual { t: 'bloco' | 'sapata'; el: any; x: number; y: number; sz: [number, number]; R: number; direct: number; }
+type Pontual = {x: number; y: number; sz: [number, number]; R: number; direct: number} & ({t: 'bloco'; el: ElBloco} | {t: 'sapata'; el: ElSapata});
 /** baldrame em cálculo */
-interface Baldrame {
+export interface Baldrame {
   vb: ElBaldrame; hz: boolean; x1: number; x2: number; y1: number; y2: number; L: number; b: number; h: number;
   loads: CargaTrecho[]; loadsG: CargaTrecho[]; pts: {s: number; P: number}[];
   sups: {s: number; f?: Pontual; beam?: Baldrame; sB?: number}[]; rests: Baldrame[]; R: number;
 }
 interface RadierEl { r: ElRadier; x1: number; x2: number; y1: number; y2: number; segs: Map<LinhaPag, TrechoCarga[]>; }
 
-export function fundAll(S: any, RESALL: Record<string, any>, CALC: any): any {
+/** armadura da baldrame quando não há dimensionamento (menos de 2 apoios): só o texto "—" */
+export interface SemArmadura { txt: string; A?: undefined; n?: undefined; d?: undefined; s?: undefined; }
+/** viga baldrame (com ou sem sapata corrida) calculada por fundAll */
+export interface ResultadoBaldrame {
+  vb: ElBaldrame; B: Baldrame; name: string; b: number; h: number; L: number; checks: Verificacao[]; memo: string[];
+  /** com sapata corrida */ corr: boolean;
+  inf?: BarrasFund | SemArmadura; sup?: BarrasFund | SemArmadura; est?: EstriboFund | SemArmadura | null;
+  nApoios?: number; vmax?: number; bal?: number; Mp?: number; Mn?: number; Vd?: number;
+  cb?: ResVigaContinua; pele?: ReturnType<typeof skin>;
+  // sapata corrida
+  Bc?: number; hc?: number; qk?: number; mt?: MalhaFund; ml?: BarrasFund; volC?: number;
+  /** volume de concreto da viga (m³) */ vol: number; /** carga total (kN) */ N: number; /** recalque (mm) */ w?: number; ok: boolean;
+}
+/** distorção angular entre dois apoios vizinhos */
+export interface Recalque { a: string; b: string; /** recalque diferencial (mm) */ dw: number; /** distância (cm) */ L: number; beta: number; ok: boolean; }
+/** bloco e sapata depois que fundAll associa o elemento lançado e a carga recebida */
+export type BlocoLancado = ResultadoBloco & {el: ElBloco; x: number; y: number; direct: number};
+export type SapataLancada = ResultadoSapata & {el: ElSapata; x: number; y: number; direct: number};
+/** resultado de fundAll */
+export interface ResultadoFundacao {
+  Fp: ParamFund; M: MatMotor; els: ElementosFundacao; warn: string[];
+  blocks: BlocoLancado[]; sapatas: SapataLancada[]; beams: ResultadoBaldrame[]; radiers: ResultadoRadier[];
+  /** linhas [descrição, quantidade, volume de concreto (m³)] */ quant: string[][];
+  /** paredes sem fundação embaixo */ free: {label: string; N: number}[];
+  perEl: Map<unknown, unknown>; bars: LinhaFerro[]; settle: Recalque[];
+  Nwalls?: number; estTypes?: DadosEstaca[]; info?: string; nEst?: number; ok?: boolean; empty?: boolean;
+  anc?: {d: number; lb: number; lbm: number; lbg: number; l50: number; l100: number}[]; resumo?: ReturnType<typeof steelSummary>;
+}
+
+export function fundAll(S: any, RESALL: Record<string, ResultadoPaginacao>, CALC: ResultadoAlvenaria): ResultadoFundacao {
   const Fp: ParamFund = {...FUND_DEF, ...(S.fund || {})}, P: ParamCalc = CALC.P, Pc: ParamConc = {...CONC_DEF, ...(S.conc || {}), fck: Fp.fck}, M = mat(Pc);
   const els: ElementosFundacao = {...fundElsDefault(), ...(Fp.els || {})};
-  const out: any = {Fp, M, els, warn: [] as string[], blocks: [] as ResultadoBloco[], sapatas: [] as ResultadoSapata[], beams: [] as any[], radiers: [] as any[], quant: [] as string[][], free: [] as {label: string; N: number}[], perEl: new Map(), bars: [] as LinhaFerro[], settle: [] as any[]};
+  const out: ResultadoFundacao = {Fp, M, els, warn: [] as string[], blocks: [] as BlocoLancado[], sapatas: [] as SapataLancada[], beams: [] as ResultadoBaldrame[], radiers: [] as ResultadoRadier[], quant: [] as string[][], free: [] as {label: string; N: number}[], perEl: new Map(), bars: [] as LinhaFerro[], settle: [] as Recalque[]};
   const ps = psiOf('', Pc), hasSoil = Fp.Es! > 0;
   const f0 = S.floors[0], res = RESALL[f0.id]; if (!res) return out;
   normFund(Fp);
@@ -655,7 +715,8 @@ export function fundAll(S: any, RESALL: Record<string, any>, CALC: any): any {
   for (const B of order) {
     const vb = B.vb, bB = B.b, hB = B.h, self = P.gConc * bB * hB / 1e4 / 100; // kN/cm
     const loads: CargaTrecho[] = [...B.loads, {a: 0, b: B.L, w: self}, ...B.pts.map(p => ({a: p.s - 5, b: p.s + 5, w: p.P / 10}))];
-    const r: any = {vb, B, name: vb.name, b: bB, h: hB, L: B.L, checks: [] as Verificacao[], memo: [] as string[], corr: !!vb.corrida};
+    // vol, N e ok são preenchidos abaixo, antes de entrar em out.beams
+    const r = {vb, B, name: vb.name, b: bB, h: hB, L: B.L, checks: [] as Verificacao[], memo: [] as string[], corr: !!vb.corrida} as ResultadoBaldrame;
     const totN = loads.reduce((a, q) => a + q.w * (Math.min(B.L, q.b) - Math.max(0, q.a)), 0);
     if (vb.corrida) {
       // sapata corrida sob a baldrame (apoio contínuo)
@@ -699,7 +760,7 @@ export function fundAll(S: any, RESALL: Record<string, any>, CALC: any): any {
     r.vol = bB * hB * B.L / 1e6; r.N = totN;
     // recalque da sapata corrida
     if (vb.corrida && r.Bc) {
-      if (hasSoil) { r.w = settle(r.qk / (r.Bc / 100), r.Bc / 100, B.L / r.Bc, Fp); r.checks.push({k: 'recalque', ok: r.w <= Fp.wlim + 1e-9, txt: `w = σ·B·(1 − ν²)·I_w/E_s = ${fmt(r.w)} mm ≤ ${fmt(Fp.wlim)} mm`}); }
+      if (hasSoil) { r.w = settle(r.qk! / (r.Bc! / 100), r.Bc! / 100, B.L / r.Bc!, Fp); r.checks.push({k: 'recalque', ok: r.w <= Fp.wlim + 1e-9, txt: `w = σ·B·(1 − ν²)·I_w/E_s = ${fmt(r.w)} mm ≤ ${fmt(Fp.wlim)} mm`}); }
     }
     // quadro de ferros
     const nm = vb.name, Lb = B.L + bB - 2 * c;
@@ -709,13 +770,13 @@ export function fundAll(S: any, RESALL: Record<string, any>, CALC: any): any {
     else if (vb.corrida) out.bars.push(barRow(nm, 'N3', 5, Math.ceil(Lb / 20) + 1, stirrupLen(bB, hB, c, 5), 'estribo c/20'));
     if (r.pele) out.bars.push(barRow(nm, 'N4', r.pele.d, 2 * r.pele.n, Lb, 'pele (2 faces)'));
     if (vb.corrida && r.mt) {
-      out.bars.push(barRow(nm + ' (sapata corrida)', 'N5', r.mt.d, Math.floor(B.L / r.mt.s) + 1, r.Bc - 2 * c + 2 * hook90(r.mt.d), `transversal ${r.mt.txt}`));
-      const s3 = withSplices(B.L - 2 * c, r.ml.d, M); out.bars.push(barRow(nm + ' (sapata corrida)', 'N6', r.ml.d, r.ml.n, s3.len, 'longitudinal (distribuição)'));
+      out.bars.push(barRow(nm + ' (sapata corrida)', 'N5', r.mt.d, Math.floor(B.L / r.mt.s) + 1, r.Bc! - 2 * c + 2 * hook90(r.mt.d), `transversal ${r.mt.txt}`));
+      const s3 = withSplices(B.L - 2 * c, r.ml!.d, M); out.bars.push(barRow(nm + ' (sapata corrida)', 'N6', r.ml!.d, r.ml!.n, s3.len, 'longitudinal (distribuição)'));
     }
     r.ok = r.checks.every((x: Verificacao) => x.ok);
     out.beams.push(r);
   }
-  out.beams.sort((a: any, b: any) => els.baldrames.indexOf(a.vb) - els.baldrames.indexOf(b.vb));
+  out.beams.sort((a, b) => els.baldrames.indexOf(a.vb) - els.baldrames.indexOf(b.vb));
   // blocos e sapatas
   for (const f of FO) {
     const bB = Fp.bB;
@@ -731,12 +792,12 @@ export function fundAll(S: any, RESALL: Record<string, any>, CALC: any): any {
         out.bars.push(barRow(nm, 'N2', 8, Math.floor((a - 2 * c) / 15) + 1 + (n > 2 ? Math.floor((b - 2 * c) / 15) + 1 : 0), n > 2 ? Math.max(a, b) - 2 * c + 2 * hook90(8) : stirrupLen(b, h, c, 8), n > 2 ? 'malha inferior c/15' : 'estribo vertical c/15'));
         out.bars.push(barRow(nm, 'N3', 8, Math.floor((h - 2 * c) / 15) + 1, stirrupLen(a, b, c, 8), 'estribo horizontal (pele) c/15'));
       }
-      out.blocks.push(bl);
+      out.blocks.push(bl as BlocoLancado);
     } else {
       const sp = sapataDesign(f.el.name, f.R, f.el.B, f.el.h, Fp, M, bB, P.gConc); sp.el = f.el; sp.x = f.x; sp.y = f.y; sp.direct = f.direct;
       if (hasSoil) { sp.w = settle(sp.sigE, sp.B / 100, 1, Fp); sp.checks.push({k: 'recalque', ok: sp.w <= Fp.wlim + 1e-9, txt: `w = σ·B·(1 − ν²)·I_w/E_s = ${fmt(sp.w)} mm ≤ ${fmt(Fp.wlim)} mm (I_w = 0,82, sapata rígida)`}); sp.ok = sp.checks.every(c => c.ok); }
       const c = Fp.cob, nb = Math.floor((sp.B - 2 * c) / sp.mt.s) + 1; out.bars.push(barRow(sp.name, 'N1', sp.mt.d, 2 * nb, sp.B - 2 * c + 2 * hook90(sp.mt.d), `malha ${sp.mt.txt} nas 2 direções`));
-      out.sapatas.push(sp);
+      out.sapatas.push(sp as SapataLancada);
     }
   }
   // distorção angular entre apoios vizinhos (sapatas ao longo das baldrames; sapatas corridas que se encontram)
@@ -747,21 +808,21 @@ export function fundAll(S: any, RESALL: Record<string, any>, CALC: any): any {
         const a = B.sups[i]!, b = B.sups[i + 1]!; if (!a.f || !b.f || a.f.t !== 'sapata' || b.f.t !== 'sapata') continue;
         const fa = a.f, fb = b.f;
         const sa = out.sapatas.find((x: ResultadoSapata) => x.el === fa.el), sb = out.sapatas.find((x: ResultadoSapata) => x.el === fb.el); if (!sa || !sb || sa.w == null) continue;
-        const beta = Math.abs(sa.w - sb.w) / 10 / (b.s - a.s); out.settle.push({a: sa.name, b: sb.name, dw: Math.abs(sa.w - sb.w), L: b.s - a.s, beta, ok: beta <= lim + 1e-12});
+        const beta = Math.abs(sa.w - sb.w!) / 10 / (b.s - a.s); out.settle.push({a: sa.name, b: sb.name, dw: Math.abs(sa.w - sb.w!), L: b.s - a.s, beta, ok: beta <= lim + 1e-12});
       }
     }
-    const cor = out.beams.filter((r: any) => r.corr && r.w != null);
+    const cor = out.beams.filter(r => r.corr && r.w != null);
     for (let i = 0; i < cor.length; i++) for (let j = i + 1; j < cor.length; j++) {
-      const A = cor[i].B, B = cor[j].B; if (A.hz === B.hz) continue;
+      const A = cor[i]!.B, B = cor[j]!.B; if (A.hz === B.hz) continue;
       const H = A.hz ? A : B, V = A.hz ? B : A; if (V.x1 < H.x1 - 1 || V.x1 > H.x2 + 1 || H.y1 < V.y1 - 1 || H.y1 > V.y2 + 1) continue;
-      const L = Math.min(A.L, B.L) / 2, beta = Math.abs(cor[i].w - cor[j].w) / 10 / L; out.settle.push({a: cor[i].name, b: cor[j].name, dw: Math.abs(cor[i].w - cor[j].w), L, beta, ok: beta <= lim + 1e-12});
+      const L = Math.min(A.L, B.L) / 2, beta = Math.abs(cor[i]!.w! - cor[j]!.w!) / 10 / L; out.settle.push({a: cor[i]!.name, b: cor[j]!.name, dw: Math.abs(cor[i]!.w! - cor[j]!.w!), L, beta, ok: beta <= lim + 1e-12});
     }
-    out.settle.filter((x: any) => !x.ok).forEach((x: any) => out.warn.push(`Distorção angular entre ${x.a} e ${x.b}: 1/${fmt(1 / Math.max(x.beta, 1e-9))} > 1/${Fp.blim} (recalque diferencial de ${fmt(x.dw)} mm em ${fmt(x.L / 100)} m).`));
+    out.settle.filter(x => !x.ok).forEach(x => out.warn.push(`Distorção angular entre ${x.a} e ${x.b}: 1/${fmt(1 / Math.max(x.beta, 1e-9))} > 1/${Fp.blim} (recalque diferencial de ${fmt(x.dw)} mm em ${fmt(x.L / 100)} m).`));
   } else if (els.sapatas.length || els.radiers.length || els.baldrames.some(b => b.corrida)) out.warn.push('Informe o módulo de deformabilidade do solo (E_s) nos parâmetros para verificar recalques (NBR 6122) e analisar o radier sobre base elástica.');
   if (els.blocos.length) out.info = 'Recalque de estacas e efeito de grupo: avaliar no módulo geotécnico (dados de investigação do solo).';
   for (let a = 0; a < out.sapatas.length; a++) for (let b = a + 1; b < out.sapatas.length; b++) {
-    const A1 = out.sapatas[a], B1 = out.sapatas[b];
-    if (Math.abs(A1.x - B1.x) < (A1.B + B1.B) / 2 && Math.abs(A1.y - B1.y) < (A1.B + B1.B) / 2) out.warn.push(`Sapatas ${A1.name} e ${B1.name} se sobrepõem — junte-as ou use sapata corrida.`);
+    const A1 = out.sapatas[a]!, B1 = out.sapatas[b]!;
+    if (Math.abs(A1.x! - B1.x!) < (A1.B + B1.B) / 2 && Math.abs(A1.y! - B1.y!) < (A1.B + B1.B) / 2) out.warn.push(`Sapatas ${A1.name} e ${B1.name} se sobrepõem — junte-as ou use sapata corrida.`);
   }
   // radiers: grelha sobre molas quando há dados do solo; senão método rígido
   for (const rd of RD) {
@@ -770,11 +831,11 @@ export function fundAll(S: any, RESALL: Record<string, any>, CALC: any): any {
       if (!R.ok) for (let hh = Math.ceil(R.h) + 2; hh <= Math.ceil(R.h) + 30; hh += 2) { if (radierGrid(rd, Fp, P, Pc, M, L0, hh).ok) { R.hSug = hh; break; } }
       out.radiers.push(R); out.bars.push(...R.bars); continue;
     }
-    const tmp: any = {quant: [], warn: []}, Fr = {...Fp, radH: rd.r.h || Fp.radH};
+    const tmp = {quant: [] as string[][], warn: [] as string[]}, Fr = {...Fp, radH: rd.r.h || Fp.radH};
     const o = radier(tmp, Fr, P, Pc, M, f0, res, CALC, rd.segs, {x1: rd.x1, x2: rd.x2, y1: rd.y1, y2: rd.y2, id: rd.r.id, name: rd.r.name});
-    const R = o.radier; R.el = rd.r; R.name = rd.r.name;
+    const R = o.radier!; R.el = rd.r; R.name = rd.r.name;
     if (!R.ok) for (let hh = Math.ceil(R.h) + 1; hh <= 40; hh++) { const t = radier({quant: [], warn: []}, {...Fp, radH: hh}, P, Pc, M, f0, res, CALC, rd.segs, {x1: rd.x1, x2: rd.x2, y1: rd.y1, y2: rd.y2, id: rd.r.id, name: rd.r.name}); if (t.radier.ok) { R.hSug = hh; break; } }
-    R.quant = tmp.quant; out.radiers.push(R); out.bars.push(...(R.bars ?? []));
+    R.quant = tmp.quant; out.radiers.push(R as RadierRigidoLancado); out.bars.push(...(R.bars ?? []));
   }
   // quantitativo
   const q = out.quant;
@@ -785,10 +846,10 @@ export function fundAll(S: any, RESALL: Record<string, any>, CALC: any): any {
     q.push(['Blocos de coroamento', `${out.blocks.length} un. (${out.blocks.filter((b: ResultadoBloco) => b.n === 2).length} de 2 estacas)`, fmt(out.blocks.reduce((a: number, b: ResultadoBloco) => a + b.a! * b.b! * b.h! / 1e6, 0))]);
   }
   if (out.sapatas.length) q.push(['Sapatas isoladas', `${out.sapatas.length} un.`, fmt(out.sapatas.reduce((a: number, s: ResultadoSapata) => a + s.vol, 0))]);
-  const cor = out.beams.filter((b: any) => b.corr); if (cor.length) q.push(['Sapatas corridas', `${fmt(cor.reduce((a: number, b: any) => a + b.L, 0) / 100)} m`, fmt(cor.reduce((a: number, b: any) => a + b.volC, 0))]);
-  if (out.beams.length) q.push(['Vigas baldrame', `${fmt(out.beams.reduce((a: number, b: any) => a + b.L, 0) / 100)} m`, fmt(out.beams.reduce((a: number, b: any) => a + b.vol, 0))]);
-  out.radiers.forEach((R: any) => R.quant.forEach((x: string[]) => q.push([x[0] + ' ' + R.name, x[1]!, x[2]!])));
-  out.ok = !out.free.length && [...out.blocks, ...out.sapatas, ...out.beams, ...out.radiers].every((x: any) => x.ok);
+  const cor = out.beams.filter(b => b.corr); if (cor.length) q.push(['Sapatas corridas', `${fmt(cor.reduce((a: number, b) => a + b.L, 0) / 100)} m`, fmt(cor.reduce((a: number, b) => a + b.volC!, 0))]);
+  if (out.beams.length) q.push(['Vigas baldrame', `${fmt(out.beams.reduce((a: number, b) => a + b.L, 0) / 100)} m`, fmt(out.beams.reduce((a: number, b) => a + b.vol, 0))]);
+  out.radiers.forEach(R => R.quant.forEach((x: string[]) => q.push([x[0] + ' ' + R.name, x[1]!, x[2]!])));
+  out.ok = !out.free.length && [...out.blocks, ...out.sapatas, ...out.beams, ...out.radiers].every(x => x.ok);
   out.empty = !els.blocos.length && !els.sapatas.length && !els.baldrames.length && !els.radiers.length;
   const ds = [...new Set<number>(out.bars.map((r: LinhaFerro) => r.phi))].filter(d => d >= 6.3).sort((a, b) => a - b);
   out.anc = ds.map(d => ({d, lb: lbBasic(d, M, true), lbm: lbBasic(d, M, false), lbg: lbNec(d, M, 1, 1, true).lbn, l50: l0t(d, M, 1, 1, 50), l100: l0t(d, M, 1, 1, 100)}));
@@ -801,7 +862,7 @@ export function fundAll(S: any, RESALL: Record<string, any>, CALC: any): any {
 // θx = ∂w/∂y e θy = ∂w/∂x. Barras na direção x: flexão (w, θy) e torção (θx); na direção y, o inverso.
 
 interface ElemGrelha { n1: number; n2: number; a: number; wid: number; EI: number; fp: number; edge: boolean; dirX: boolean; rot: number; }
-export function radierGrid(rd: RadierEl, Fp: ParamFund, P: ParamCalc, Pc: ParamConc, M: MatMotor, L0: LinhaPag[], h: number): any {
+export function radierGrid(rd: RadierEl, Fp: ParamFund, P: ParamCalc, Pc: ParamConc, M: MatMotor, L0: LinhaPag[], h: number): RadierGrelha {
   h = Math.max(8, h);
   const W = rd.x2 - rd.x1, H = rd.y2 - rd.y1, sz = Math.max(15, ceil5(Math.max(W, H) / 40));
   const nx = Math.max(3, Math.round(W / sz) + 1), ny = Math.max(3, Math.round(H / sz) + 1), sx = W / (nx - 1), sy = H / (ny - 1);
@@ -873,20 +934,21 @@ export function radierGrid(rd: RadierEl, Fp: ParamFund, P: ParamCalc, Pc: ParamC
   // dimensionamento por metro (ELU 1,4; ELS-F proporcional)
   const ps = psiOf('', Pc), Ttot = Nw + (qPiso + pp) * area, rf = Ttot > 0 ? (Ttot - Nw + NwG + ps.p1 * (Nw - NwG)) / Ttot : 1;
   const c = Fp.cob, d = h - c - 0.6, minF = 0.67 * M.rmin * 100 * h, sig = +Fp.sigma || 150;
-  const R: any = {el: rd.r, name: rd.r.name, h, molas: true, kv, sumR, sumF: Ftot, sz: [sx, sy], nx, ny, A: area, Nw, wmax: wmax * 10, wmin: wmin * 10, pmax, pmin, beta, mom, V, checks: [] as Verificacao[], memo: [] as string[], bars: [] as LinhaFerro[], ex: [{x1: rd.x1, x2: rd.x2, y1: rd.y1, y2: rd.y2}]};
+  // mesh, borda, ok e quant são preenchidos abaixo
+  const R = {el: rd.r, name: rd.r.name, h, molas: true, kv, sumR, sumF: Ftot, sz: [sx, sy], nx, ny, A: area, Nw, wmax: wmax * 10, wmin: wmin * 10, pmax, pmin, beta, mom, V, checks: [] as Verificacao[], memo: [] as string[], bars: [] as LinhaFerro[], ex: [{x1: rd.x1, x2: rd.x2, y1: rd.y1, y2: rd.y2}]} as RadierGrelha;
   R.mesh = {};
   for (const D of ['x', 'y'] as const) for (const face of ['bot', 'top'] as const) {
     const Md = 1.4 * mom[D][face] * 100, fl = flexRect(Md, 100, d, M), As = Math.max(fl.As || 0, minF), m = pickMesh(As, true);
     const fis = crackCheck(rf * mom[D][face] * 100, {b: 100, h, d, As: m.A, phi: m.d, s: m.s}, M, Pc);
     R.mesh[D + face] = {Md, fl, As, m, fis, ok: fl.ok && m.A >= As - 1e-6 && fis.ok};
   }
-  const tRd = 0.25 * M.fctd, kk = Math.max(1, 1.6 - d / 100), VRd1 = tRd * kk * (1.2 + 40 * Math.min(0.02, R.mesh.xbot.m.A / (100 * d))) * 100 * d, Vd = 1.4 * Math.max(V.x, V.y) * 100;
+  const tRd = 0.25 * M.fctd, kk = Math.max(1, 1.6 - d / 100), VRd1 = tRd * kk * (1.2 + 40 * Math.min(0.02, R.mesh.xbot!.m.A / (100 * d))) * 100 * d, Vd = 1.4 * Math.max(V.x, V.y) * 100;
   R.checks.push({k: 'pressão no solo', ok: pmax <= sig + 1e-6, txt: `p_máx = k_v·w_máx = ${fmt(pmax)} kPa ≤ σ_adm = ${fmt(sig)} kPa`});
   if (pmin < -1e-6) R.checks.push({k: 'descolamento', ok: false, txt: `recalque negativo (levantamento) de ${fmt(-wmin * 10)} mm em parte do radier — a mola não resiste à tração; aumente a rigidez ou revise as cargas`});
   R.checks.push({k: 'recalque', ok: wmax * 10 <= Fp.wlim + 1e-9, txt: `w_máx = ${fmt(wmax * 10)} mm ≤ ${fmt(Fp.wlim)} mm`});
   R.checks.push({k: 'distorção angular', ok: beta <= 1 / Fp.blim + 1e-12, txt: `β = ${beta > 0 ? '1/' + fmt(1 / beta) : '0'} ≤ 1/${Fp.blim} (ao longo das paredes)`});
   for (const D of ['x', 'y']) {
-    const b = R.mesh[D + 'bot'], t = R.mesh[D + 'top'];
+    const b = R.mesh[D + 'bot']!, t = R.mesh[D + 'top']!;
     R.checks.push({k: `flexão ${D}`, ok: b.fl.ok && t.fl.ok && b.m.A >= b.As - 1e-6 && t.m.A >= t.As - 1e-6, txt: `inferior M_d = ${fmt(b.Md / 100)} kN·m/m → ${b.m.txt} · superior M_d = ${fmt(t.Md / 100)} kN·m/m → ${t.m.txt}`});
     R.checks.push({k: `fissuração ${D}`, ok: b.fis.ok && t.fis.ok, txt: `inferior ${b.fis.txt} · superior ${t.fis.txt}`});
   }
@@ -898,7 +960,7 @@ export function radierGrid(rd: RadierEl, Fp: ParamFund, P: ParamCalc, Pc: ParamC
   R.memo.push(`Resultados: recalque ${fmt(wmin * 10)} a ${fmt(wmax * 10)} mm; pressão ${fmt(pmin)} a ${fmt(pmax)} kPa. Momentos característicos máximos por metro: x inferior ${fmt(mom.x.bot / 1)} / superior ${fmt(mom.x.top)} kN·cm/cm; y inferior ${fmt(mom.y.bot)} / superior ${fmt(mom.y.top)} kN·cm/cm (momentos volventes não somados). Malhas uniformes pelo maior momento de cada face e direção, mínimo 0,67·ρ_mín.`);
   // quadro de ferros
   for (const D of ['x', 'y']) for (const face of ['bot', 'top']) {
-    const m = R.mesh[D + face].m, span = D === 'x' ? W : H, wid = D === 'x' ? H : W, sp = withSplices(span - 2 * c + 2 * Math.max(10, h - 2 * c), m.d, M, face === 'bot');
+    const m = R.mesh[D + face]!.m, span = D === 'x' ? W : H, wid = D === 'x' ? H : W, sp = withSplices(span - 2 * c + 2 * Math.max(10, h - 2 * c), m.d, M, face === 'bot');
     R.bars.push(barRow(R.name, 'N' + (R.bars.length + 1), m.d, Math.floor((wid - 2 * c) / m.s) + 1, sp.len, `${face === 'bot' ? 'inferior' : 'superior'} ${D} (${m.txt})${sp.n ? `, ${sp.n} emenda(s) de ${sp.l0} cm` : ''}`));
   }
   const db = hb - c - 1, fbB = flexRect(1.4 * MB.bot, bb, db, M), fbT = flexRect(1.4 * MB.top, bb, db, M), AminB = M.rmin * bb * hb;

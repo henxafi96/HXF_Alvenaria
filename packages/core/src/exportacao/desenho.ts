@@ -9,6 +9,7 @@ import {fmt} from '../unidades';
 import {pillarRect, holeCenters, type Linha, type ResultadoPaginacao, type Peca} from '../motor/paginacao';
 import {estType} from '../motor/fundacoes';
 import {posicoesEstacas} from '../resultados/modelo3d';
+import type {ElementosFundacao, ParamFund, ResultadoFundacao} from '../motor/fundacoes';
 
 export type Cor = [number, number, number];
 export type CamadaId = 'bloco' | 'especial' | 'canaleta' | 'graute' | 'armadura' | 'vao' | 'concreto' | 'fundacao' | 'estaca' | 'referencia' | 'cota' | 'eixo' | 'texto';
@@ -129,9 +130,9 @@ export function desenhoElevacao(l: Linha, ch: number, bh: number, medidas = fals
 }
 
 /** locação da fundação: paredes do primeiro pavimento como referência, blocos com estacas, sapatas, baldrames e radier */
-export function desenhoFundacao(R0: ResultadoPaginacao, els: {blocos: any[]; sapatas: any[]; baldrames: any[]; radiers: any[]}, K: any | null, Fp: any): Desenho {
+export function desenhoFundacao(R0: ResultadoPaginacao, els: ElementosFundacao, K: Partial<Pick<ResultadoFundacao, 'radiers' | 'sapatas' | 'blocks'>> | null, Fp: Pick<ParamFund, 'radH' | 'bB' | 'hB' | 'estacas' | 'estDef'>): Desenho {
   const prims: Primitiva[] = [];
-  const res = (lista: any[] | undefined, id: string, campo = 'el') => lista?.find((r: any) => r[campo]?.id === id);
+  const res = <T extends object>(lista: readonly T[] | undefined, id: string, campo = 'el') => lista?.find(r => (r as Record<string, {id?: string} | undefined>)[campo]?.id === id);
   for (const l of R0.lines) prims.push(retParede(l, -l.t / 2, l.L + l.t / 2, -l.t / 2, l.t / 2, 'referencia'));
   for (const o of els.radiers) {
     prims.push(ret('fundacao', o.x1, -o.y2, o.x2, -o.y1, CORES.radier));
@@ -150,7 +151,7 @@ export function desenhoFundacao(R0: ResultadoPaginacao, els: {blocos: any[]; sap
     prims.push({t: 'texto', c: 'texto', x: o.x, y: -o.y + B / 2 + 4, h: 8, s: `${o.name} ${fmt(B)}×${fmt(B)}`, al: 'centro'});
   }
   for (const o of els.blocos) {
-    const r = res(K?.blocks, o.id), [w, h] = r ? (o.dir === 'y' ? [r.b, r.a] : [r.a, r.b]) : [60, 60];
+    const r = res(K?.blocks, o.id), [w, h] = r ? (o.dir === 'y' ? [r.b!, r.a!] : [r.a!, r.b!]) : [60, 60];
     const E = estType(Fp, o.est), D = E.D, n = Math.max(1, Math.min(4, +o.n || 1)), e = r?.e ?? Math.max(3 * D, D + 60);
     prims.push(ret('fundacao', o.x - w / 2, -o.y - h / 2, o.x + w / 2, -o.y + h / 2, CORES.fundacao));
     for (const [u, v] of posicoesEstacas(n, e)) { const cx = o.x + (o.dir === 'y' ? v : u), cy = -(o.y + (o.dir === 'y' ? u : v)); prims.push({t: 'circulo', c: 'estaca', x: cx, y: cy, r: D / 2}); prims.push({t: 'linha', c: 'estaca', x1: cx - D / 2, y1: cy, x2: cx + D / 2, y2: cy}, {t: 'linha', c: 'estaca', x1: cx, y1: cy - D / 2, x2: cx, y2: cy + D / 2}); }
