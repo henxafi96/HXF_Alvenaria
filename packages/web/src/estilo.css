@@ -304,3 +304,7 @@ table.ct select { min-height: 34px; border: 1px solid var(--linha-2); border-rad
 .falha h1 { font-family: var(--fonte-titulo); font-size: 20px; margin: 0 0 8px; }
 .falha pre { white-space: pre-wrap; background: rgba(0, 0, 0, .05); padding: 8px 10px; border-radius: 4px; font-size: 12px; }
 .falha-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 8px; }
+
+.folha-propria { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; }
+.campos-folha td { font-size: 13px; padding: 2px 4px; }
+.campos-folha select { width: 100%; min-height: 30px; }

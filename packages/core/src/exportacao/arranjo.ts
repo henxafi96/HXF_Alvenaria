@@ -11,7 +11,7 @@
  *  - quando o projeto muda, o arranjo é conciliado: somem os desenhos que deixaram de existir e os novos entram
  *    sozinhos, na viewport do grupo deles ou no primeiro espaço livre (os que o usuário tirou continuam fora).
  */
-import {areaUtil, escalaQueCabe, tamanho, type Formato, type Leiaute, type ModeloExportacao} from './prancha';
+import {areaDoModelo, areaUtil, escalaQueCabe, tamanho, tituloEmbaixo, type Formato, type Leiaute, type ModeloExportacao} from './prancha';
 import type {Desenho, Limites} from './desenho';
 
 /** desenho do catálogo: chave estável, grupo de prancha (família), escala padrão e o grupo de viewport, se tiver */
@@ -19,16 +19,19 @@ export interface ItemCatalogo { chave: string; desenho: Desenho; escala: number;
 export interface DesenhoArranjo { chave: string; /** canto inferior esquerdo do desenho na folha (mm) */ x: number; y: number; }
 export interface ViewportArranjo { id: string; /** grupo (vigas, seções…); null: viewport de um desenho só */ gid: string | null; nome: string; escala: number; desenhos: DesenhoArranjo[]; }
 export interface FolhaArranjo { id: string; viewports: ViewportArranjo[]; }
-export interface ArranjoPranchas { versao: 1; formato: Formato; leiaute: Leiaute; folhas: FolhaArranjo[]; /** desenhos que o usuário tirou das pranchas */ fora: string[]; }
+export interface ArranjoPranchas { versao: 1; formato: Formato; leiaute: Leiaute; /** área para desenhos (folha própria) */ area?: Limites; folhas: FolhaArranjo[]; /** desenhos que o usuário tirou das pranchas */ fora: string[]; }
+type ModeloArr = Pick<ModeloExportacao, 'formato' | 'leiaute' | 'escalaAuto' | 'folhaPropria'>;
+/** área para desenhos do arranjo */
+const areaArr = (a: Pick<ArranjoPranchas, 'formato' | 'leiaute' | 'area'>) => a.area ?? areaUtil(a.formato, a.leiaute);
 
 /** espaço entre viewports e entre desenhos de uma viewport (mm) */
 export const ESPACO_VP = 10;
 /** faixa do nome de cada desenho acima dele, nas viewports de grupo (mm) */
 export const FAIXA_NOME = 7;
 /** faixa do título da viewport: embaixo (coluna, 16 mm) ou em cima (NBR, 8 mm) */
-export const faixaTitulo = (lei: Leiaute) => (lei === 'coluna' ? 16 : 8);
+export const faixaTitulo = (lei: Leiaute) => (tituloEmbaixo(lei) ? 16 : 8);
 /** largura reservada para o título da viewport (mm) */
-const larguraTitulo = (nome: string, lei: Leiaute) => (lei === 'coluna' ? nome.length * 4.6 * 0.56 + 16 : 0);
+const larguraTitulo = (nome: string, lei: Leiaute) => (tituloEmbaixo(lei) ? nome.length * 4.6 * 0.56 + 16 : 0);
 
 let seq = 0;
 const novoId = (p: string) => `${p}${Date.now().toString(36).slice(-4)}${(seq++).toString(36)}`;
@@ -50,7 +53,7 @@ export function limitesDaViewport(vp: ViewportArranjo, cat: ReadonlyMap<string, 
 export function moldura(vp: ViewportArranjo, cat: ReadonlyMap<string, ItemCatalogo>, lei: Leiaute): Limites | null {
   const b = limitesDaViewport(vp, cat); if (!b) return null;
   const tit = faixaTitulo(lei), nomes = vp.gid ? FAIXA_NOME : 0;
-  return {x0: b.x0, x1: Math.max(b.x1, b.x0 + larguraTitulo(vp.nome, lei)), y0: b.y0 - (lei === 'coluna' ? tit : 0), y1: b.y1 + nomes + (lei === 'coluna' ? 0 : tit)};
+  return {x0: b.x0, x1: Math.max(b.x1, b.x0 + larguraTitulo(vp.nome, lei)), y0: b.y0 - (tituloEmbaixo(lei) ? tit : 0), y1: b.y1 + nomes + (tituloEmbaixo(lei) ? 0 : tit)};
 }
 
 /**
@@ -74,22 +77,22 @@ function fileiras(itens: {chave: string; w: number; h: number}[], x0: number, to
  * direita. Coluna (padrão do escritório): os grupos dividem as folhas. NBR: cada família começa uma folha.
  * A escala é a pedida ou, com o ajuste automático, a primeira maior em que o desenho cabe.
  */
-export function arranjoAutomatico(cat: readonly ItemCatalogo[], M: Pick<ModeloExportacao, 'formato' | 'leiaute' | 'escalaAuto'>): ArranjoPranchas {
-  const lei = M.leiaute ?? 'nbr', A = areaUtil(M.formato, lei), TIT = faixaTitulo(lei), W = A.x1 - A.x0, H = A.y1 - A.y0;
+export function arranjoAutomatico(cat: readonly ItemCatalogo[], M: ModeloArr): ArranjoPranchas {
+  const lei = M.leiaute ?? 'nbr', A = areaDoModelo(M), TIT = faixaTitulo(lei), W = A.x1 - A.x0, H = A.y1 - A.y0;
   // blocos: um desenho só, ou os desenhos seguidos do mesmo grupo
   const blocos: {itens: ItemCatalogo[]; vp: ItemCatalogo['vp']; familia: string}[] = [];
   for (const it of cat) {
     const u = blocos[blocos.length - 1];
     if (it.vp && u?.vp?.gid === it.vp.gid) u.itens.push(it); else blocos.push({itens: [it], vp: it.vp, familia: it.familia});
   }
-  const arr: ArranjoPranchas = {versao: 1, formato: M.formato, leiaute: lei, folhas: [], fora: []};
+  const arr: ArranjoPranchas = {versao: 1, formato: M.formato, leiaute: lei, ...(lei === 'propria' ? {area: A} : {}), folhas: [], fora: []};
   let folha: FolhaArranjo | null = null, x = A.x0, topo = A.y1, altFila = 0, familia: string | null = null;
   const nova = () => { folha = {id: novoId('f'), viewports: []}; arr.folhas.push(folha); x = A.x0; topo = A.y1; altFila = 0; };
   for (const b of blocos) {
-    if (!folha || (lei !== 'coluna' && b.familia !== familia)) nova();
+    if (!folha || (lei === 'nbr' && b.familia !== familia)) nova();
     familia = b.familia;
     // escala do bloco: a maior das escalas que cabem (todos os desenhos de uma viewport têm a mesma)
-    const esc = Math.max(...b.itens.map(it => escalaQueCabe(it.desenho.limites, it.escala, M.formato, M.escalaAuto, lei).escala));
+    const esc = Math.max(...b.itens.map(it => escalaQueCabe(it.desenho.limites, it.escala, M.formato, M.escalaAuto, lei, A).escala));
     const nome = b.vp ? b.vp.nome : b.itens[0]!.desenho.titulo;
     let resto = b.itens.map(it => { const [w, h] = tamanhoDesenho(it.desenho, esc); return {chave: it.chave, w, h}; });
     while (resto.length) {
@@ -100,7 +103,7 @@ export function arranjoAutomatico(cat: readonly ItemCatalogo[], M: Pick<ModeloEx
       const w = Math.max(lay.w, larguraTitulo(nome, lei)), h = lay.h + TIT;
       if (x + w > A.x1 && x > A.x0 + 0.1) { x = A.x0; topo -= altFila + ESPACO_VP; altFila = 0; }
       if (topo - h < A.y0 && (folha as FolhaArranjo | null)?.viewports.length) nova();
-      const y0 = lei === 'coluna' ? topo : topo - TIT;
+      const y0 = tituloEmbaixo(lei) ? topo : topo - TIT;
       const pos = fileiras(parte, x, y0, W, !!b.vp).pos;
       (folha as unknown as FolhaArranjo).viewports.push({id: novoId('v'), gid: b.vp?.gid ?? null, nome, escala: esc, desenhos: pos});
       x += w + ESPACO_VP; altFila = Math.max(altFila, h);
@@ -110,8 +113,8 @@ export function arranjoAutomatico(cat: readonly ItemCatalogo[], M: Pick<ModeloEx
 }
 
 /** retângulo livre de w × h (mm) numa folha, de cima para baixo e da esquerda para a direita, ou null */
-export function espacoLivre(f: FolhaArranjo, w: number, h: number, cat: ReadonlyMap<string, ItemCatalogo>, M: Pick<ModeloExportacao, 'formato' | 'leiaute'>, ignorar?: ViewportArranjo): Limites | null {
-  const lei = M.leiaute ?? 'nbr', A = areaUtil(M.formato, lei), g = ESPACO_VP / 2;
+export function espacoLivre(f: FolhaArranjo, w: number, h: number, cat: ReadonlyMap<string, ItemCatalogo>, arr: Pick<ArranjoPranchas, 'formato' | 'leiaute' | 'area'>, ignorar?: ViewportArranjo): Limites | null {
+  const lei = arr.leiaute ?? 'nbr', A = areaArr(arr), g = ESPACO_VP / 2;
   const ocup = f.viewports.filter(v => v !== ignorar).map(v => moldura(v, cat, lei)).filter((r): r is Limites => !!r).map(r => ({x0: r.x0 - g, y0: r.y0 - g, x1: r.x1 + g, y1: r.y1 + g}));
   for (let y1 = A.y1; y1 - h >= A.y0 - 0.01; y1 -= 5) for (let x0 = A.x0; x0 + w <= A.x1 + 0.01; x0 += 5) {
     const r = {x0, y0: y1 - h, x1: x0 + w, y1};
@@ -121,7 +124,7 @@ export function espacoLivre(f: FolhaArranjo, w: number, h: number, cat: Readonly
 }
 
 /** põe um desenho novo: na viewport do grupo dele, se houver lugar ao lado; senão numa viewport nova no primeiro espaço livre */
-export function colocar(arr: ArranjoPranchas, it: ItemCatalogo, cat: ReadonlyMap<string, ItemCatalogo>, M: Pick<ModeloExportacao, 'formato' | 'leiaute' | 'escalaAuto'>): void {
+export function colocar(arr: ArranjoPranchas, it: ItemCatalogo, cat: ReadonlyMap<string, ItemCatalogo>, M: ModeloArr): void {
   const lei = arr.leiaute, TIT = faixaTitulo(lei), fx = it.vp ? FAIXA_NOME : 0;
   if (it.vp) for (const f of [...arr.folhas].reverse()) {
     const vp = f.viewports.find(v => v.gid === it.vp!.gid); if (!vp) continue;
@@ -129,18 +132,18 @@ export function colocar(arr: ArranjoPranchas, it: ItemCatalogo, cat: ReadonlyMap
     // à direita dos desenhos, na fileira de cima, ou embaixo deles (a viewport cresce para lá)
     const tent = [{x: b.x1 + ESPACO_VP, y: b.y1 - h}, {x: b.x0, y: b.y0 - ESPACO_VP - fx - h}];
     for (const t of tent) {
-      const A = areaUtil(arr.formato, lei), r = {x0: t.x, y0: t.y - (lei === 'coluna' ? TIT : 0), x1: t.x + w, y1: t.y + h + fx};
+      const A = areaArr(arr), r = {x0: t.x, y0: t.y - (tituloEmbaixo(lei) ? TIT : 0), x1: t.x + w, y1: t.y + h + fx};
       if (r.x0 < A.x0 || r.x1 > A.x1 || r.y0 < A.y0 || r.y1 > A.y1) continue;
       const g = ESPACO_VP / 2, outras = f.viewports.filter(v => v !== vp).map(v => moldura(v, cat, lei)).filter((q): q is Limites => !!q);
       if (outras.some(o => r.x0 < o.x1 + g && r.x1 > o.x0 - g && r.y0 < o.y1 + g && r.y1 > o.y0 - g)) continue;
       vp.desenhos.push({chave: it.chave, x: t.x, y: t.y}); return;
     }
   }
-  const esc = escalaQueCabe(it.desenho.limites, it.escala, arr.formato, M.escalaAuto, lei).escala, [w, h] = tamanhoDesenho(it.desenho, esc);
+  const esc = escalaQueCabe(it.desenho.limites, it.escala, arr.formato, M.escalaAuto, lei, areaArr(arr)).escala, [w, h] = tamanhoDesenho(it.desenho, esc);
   const nome = it.vp ? it.vp.nome : it.desenho.titulo, ww = Math.max(w, larguraTitulo(nome, lei)), hh = h + TIT + fx;
   let f = arr.folhas[arr.folhas.length - 1], r = f ? espacoLivre(f, ww, hh, cat, arr) : null;
-  if (!r) { f = {id: novoId('f'), viewports: []}; arr.folhas.push(f); const A = areaUtil(arr.formato, lei); r = {x0: A.x0, y0: A.y1 - hh, x1: A.x0 + ww, y1: A.y1}; }
-  f!.viewports.push({id: novoId('v'), gid: it.vp?.gid ?? null, nome, escala: esc, desenhos: [{chave: it.chave, x: r.x0, y: lei === 'coluna' ? r.y0 + TIT : r.y0}]});
+  if (!r) { f = {id: novoId('f'), viewports: []}; arr.folhas.push(f); const A = areaArr(arr); r = {x0: A.x0, y0: A.y1 - hh, x1: A.x0 + ww, y1: A.y1}; }
+  f!.viewports.push({id: novoId('v'), gid: it.vp?.gid ?? null, nome, escala: esc, desenhos: [{chave: it.chave, x: r.x0, y: tituloEmbaixo(lei) ? r.y0 + TIT : r.y0}]});
 }
 
 /**
@@ -148,8 +151,10 @@ export function colocar(arr: ArranjoPranchas, it: ItemCatalogo, cat: ReadonlyMap
  * ficarem vazias) e põe os desenhos novos. Formato ou leiaute diferentes do modelo: o arranjo não serve e a
  * distribuição automática é refeita.
  */
-export function conciliarArranjo(salvo: ArranjoPranchas | null | undefined, catalogo: readonly ItemCatalogo[], M: Pick<ModeloExportacao, 'formato' | 'leiaute' | 'escalaAuto'>): ArranjoPranchas {
-  if (!salvo || salvo.versao !== 1 || salvo.formato !== M.formato || salvo.leiaute !== (M.leiaute ?? 'nbr')) return arranjoAutomatico(catalogo, M);
+export function conciliarArranjo(salvo: ArranjoPranchas | null | undefined, catalogo: readonly ItemCatalogo[], M: ModeloArr): ArranjoPranchas {
+  // outra folha própria (área diferente) também refaz a distribuição
+  const A = (M.leiaute ?? 'nbr') === 'propria' ? areaDoModelo(M) : null, mesmaArea = !A || (!!salvo?.area && ['x0', 'y0', 'x1', 'y1'].every(k => Math.abs(salvo.area![k as 'x0'] - A[k as 'x0']) < 0.01));
+  if (!salvo || salvo.versao !== 1 || salvo.formato !== M.formato || salvo.leiaute !== (M.leiaute ?? 'nbr') || !mesmaArea) return arranjoAutomatico(catalogo, M);
   const cat = new Map(catalogo.map(i => [i.chave, i]));
   const arr: ArranjoPranchas = JSON.parse(JSON.stringify(salvo));
   arr.fora = (arr.fora ?? []).filter(k => cat.has(k));
@@ -183,7 +188,8 @@ export function mudarEscala(arr: ArranjoPranchas, id: string, escala: number, ca
   const a = acharVp(arr, id); if (!a) return;
   const cat = new Map(catalogo.map(i => [i.chave, i])), b = limitesDaViewport(a.v, cat); if (!b) return;
   a.v.escala = escala;
-  const lei = arr.leiaute, A = areaUtil(arr.formato, lei);
+  const lei = arr.leiaute, A = areaArr(arr);
+  void lei;
   const itens = a.v.desenhos.map(d => { const [w, h] = tamanhoDesenho(cat.get(d.chave)!.desenho, escala); return {chave: d.chave, w, h}; });
   a.v.desenhos = fileiras(itens, b.x0, b.y1 + (a.v.gid ? FAIXA_NOME : 0), Math.max(b.x1 - b.x0, A.x1 - b.x0), !!a.v.gid).pos;
 }
@@ -199,16 +205,16 @@ export function tirarViewport(arr: ArranjoPranchas, id: string): void {
   a.f.viewports = a.f.viewports.filter(v => v !== a.v);
 }
 /** inclui de novo um desenho que estava fora: na viewport do grupo dele ou no primeiro espaço livre */
-export function incluirDesenho(arr: ArranjoPranchas, chave: string, catalogo: readonly ItemCatalogo[], M: Pick<ModeloExportacao, 'formato' | 'leiaute' | 'escalaAuto'>, folha?: string): void {
+export function incluirDesenho(arr: ArranjoPranchas, chave: string, catalogo: readonly ItemCatalogo[], M: ModeloArr, folha?: string): void {
   const cat = new Map(catalogo.map(i => [i.chave, i])), it = cat.get(chave); if (!it) return;
   arr.fora = arr.fora.filter(k => k !== chave);
   if (folha) {
     // numa folha escolhida: espaço livre nela, ou no fim se não houver
     const f = arr.folhas.find(x => x.id === folha);
     if (f) {
-      const lei = arr.leiaute, esc = escalaQueCabe(it.desenho.limites, it.escala, arr.formato, M.escalaAuto, lei).escala, [w, h] = tamanhoDesenho(it.desenho, esc);
+      const lei = arr.leiaute, esc = escalaQueCabe(it.desenho.limites, it.escala, arr.formato, M.escalaAuto, lei, areaArr(arr)).escala, [w, h] = tamanhoDesenho(it.desenho, esc);
       const r = espacoLivre(f, w, h + faixaTitulo(lei), cat, arr);
-      if (r) { f.viewports.push({id: novoId('v'), gid: null, nome: it.desenho.titulo, escala: esc, desenhos: [{chave, x: r.x0, y: lei === 'coluna' ? r.y0 + faixaTitulo(lei) : r.y0}]}); return; }
+      if (r) { f.viewports.push({id: novoId('v'), gid: null, nome: it.desenho.titulo, escala: esc, desenhos: [{chave, x: r.x0, y: tituloEmbaixo(lei) ? r.y0 + faixaTitulo(lei) : r.y0}]}); return; }
     }
   }
   colocar(arr, it, cat, M);
@@ -219,7 +225,7 @@ export function levarViewport(arr: ArranjoPranchas, id: string, folha: string | 
   const cat = new Map(catalogo.map(i => [i.chave, i])), lei = arr.leiaute, m = moldura(a.v, cat, lei)!, b = limitesDaViewport(a.v, cat)!;
   let f = folha ? arr.folhas.find(x => x.id === folha) : undefined;
   if (!f) { f = {id: novoId('f'), viewports: []}; arr.folhas.push(f); }
-  const r = espacoLivre(f, m.x1 - m.x0, m.y1 - m.y0, cat, arr) ?? (() => { const A = areaUtil(arr.formato, lei); return {x0: A.x0, y0: A.y1 - (m.y1 - m.y0), x1: A.x0 + m.x1 - m.x0, y1: A.y1}; })();
+  const r = espacoLivre(f, m.x1 - m.x0, m.y1 - m.y0, cat, arr) ?? (() => { const A = areaArr(arr); return {x0: A.x0, y0: A.y1 - (m.y1 - m.y0), x1: A.x0 + m.x1 - m.x0, y1: A.y1}; })();
   const dx = r.x0 - m.x0, dy = r.y0 - m.y0;
   a.f.viewports = a.f.viewports.filter(v => v !== a.v);
   for (const d of a.v.desenhos) { d.x += dx; d.y += dy; }
@@ -243,7 +249,7 @@ export function moverFolha(arr: ArranjoPranchas, id: string, passo: -1 | 1): voi
  * Problemas do arranjo: viewports fora da área de desenho ou sobrepostas (avisos de cada folha, por índice).
  */
 export function problemasDoArranjo(arr: ArranjoPranchas, catalogo: readonly ItemCatalogo[]): string[][] {
-  const cat = new Map(catalogo.map(i => [i.chave, i])), A = areaUtil(arr.formato, arr.leiaute);
+  const cat = new Map(catalogo.map(i => [i.chave, i])), A = areaArr(arr);
   return arr.folhas.map(f => {
     const out: string[] = [], ms = f.viewports.map(v => ({v, m: moldura(v, cat, arr.leiaute)!}));
     for (const {v, m} of ms) if (m.x0 < A.x0 - 0.5 || m.x1 > A.x1 + 0.5 || m.y0 < A.y0 - 0.5 || m.y1 > A.y1 + 0.5) out.push(`${v.nome} sai da área de desenho.`);

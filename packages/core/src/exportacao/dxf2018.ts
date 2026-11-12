@@ -68,16 +68,22 @@ export function escreverDxf2018(doc: DocumentoCad): string {
     } else if (e.t === 'hachura') {
       comum('HATCH', dono, papel, cam, cor);
       g(100, 'AcDbHatch'); g(10, 0); g(20, 0); g(30, 0); g(210, 0); g(220, 0); g(230, 1); g(2, 'SOLID'); g(70, 1); g(71, 0);
-      g(91, 1); g(92, 3); g(72, 0); g(73, 1); g(93, e.pts.length / 2);
-      for (let i = 0; i < e.pts.length; i += 2) { g(10, e.pts[i]!); g(20, e.pts[i + 1]!); }
-      g(97, 0); g(75, 1); g(76, 1); g(98, 0);
+      const aneis = [e.pts, ...(e.aneis ?? [])];
+      g(91, aneis.length);
+      aneis.forEach((r, k) => {
+        g(92, k ? 2 : 3); g(72, 0); g(73, 1); g(93, r.length / 2);
+        for (let i = 0; i < r.length; i += 2) { g(10, r[i]!); g(20, r[i + 1]!); }
+        g(97, 0);
+      });
+      g(75, 0); g(76, 1); g(98, 0);
     } else if (e.t === 'circulo') {
       comum('CIRCLE', dono, papel, cam, () => { cor(); g(370, Math.round(e.peso * 100)); });
       g(100, 'AcDbCircle'); g(10, e.x); g(20, e.y); g(30, 0); g(40, e.r);
     } else {
       comum('TEXT', dono, papel, cam, cor);
       const al = e.al === 'centro' ? 1 : e.al === 'dir' ? 2 : 0;
-      g(100, 'AcDbText'); g(10, e.x); g(20, e.y); g(30, 0); g(40, e.h); g(1, textoDxf(e.s)); if (e.rot) g(50, e.rot);
+      // altura do TEXT no CAD = altura de maiúscula = 0,72 do corpo da fonte usado no PDF
+      g(100, 'AcDbText'); g(10, e.x); g(20, e.y); g(30, 0); g(40, e.h * 0.72); g(1, textoDxf(e.s)); if (e.rot) g(50, e.rot);
       g(7, e.titulo ? 'HXF-TITULO' : e.negrito ? 'HXF-NEGRITO' : 'HXF-TEXTO');
       if (al) { g(72, al); g(11, e.x); g(21, e.y); g(31, 0); }
       g(100, 'AcDbText');

@@ -18,7 +18,7 @@ import type {ResultadoAlvenaria} from '../motor/alvenaria';
 import type {ElementosFundacao, ParamFund, ResultadoFundacao} from '../motor/fundacoes';
 import {quantitativoAlvenaria} from '../resultados/quantitativo';
 import {desenhoFiada, desenhoFundacao, limitesDe, type Desenho, type Primitiva} from './desenho';
-import {distribuirItens, papelDaPrancha, tabelaPapel, tabelasEmFolhas, areaUtil, limitesNaFolha, ordemDeLeitura, tituloDaViewport, type ModeloExportacao, type DadosProjeto, type Prancha, type ViewportPrancha, type Vista} from './prancha';
+import {distribuirItens, papelDaPrancha, tabelaPapel, tabelasEmFolhas, areaDoModelo, tituloEmbaixo, limitesNaFolha, ordemDeLeitura, tituloDaViewport, type ModeloExportacao, type DadosProjeto, type Prancha, type ViewportPrancha, type Vista} from './prancha';
 import {conciliarArranjo, problemasDoArranjo, type ArranjoPranchas, type ItemCatalogo} from './arranjo';
 import {legendaBlocos, notasDeProjeto, tabelaPinos} from './notas';
 import {vistas3D, type Cena3D} from './vistas3d';
@@ -280,7 +280,7 @@ export function pranchasDoArranjo(arr: ArranjoPranchas, catalogo: readonly ItemC
     }
     // folhas seguidas com o mesmo título, no leiaute NBR: "(1/3)"
     const iguais = titulos.map((t, j) => [t, j] as const).filter(([t]) => t === titulos[i]), n = iguais.findIndex(([, j]) => j === i);
-    const titulo = (M.leiaute ?? 'nbr') !== 'coluna' && iguais.length > 1 ? `${titulos[i]} (${n + 1}/${iguais.length})` : titulos[i]!;
+    const titulo = (M.leiaute ?? 'nbr') === 'nbr' && iguais.length > 1 ? `${titulos[i]} (${n + 1}/${iguais.length})` : titulos[i]!;
     const escalas = [...new Set(f.viewports.filter(v => !v.desenhos.every(d => cat.get(d.chave)!.desenho.semEscala)).map(v => v.escala))];
     return {titulo, formato: M.formato, vistas, viewports, escalas, avisos: prob[i] ?? []};
   });
@@ -307,11 +307,11 @@ export function gerarPranchas(E: EntradaEntregaveis, M: ModeloExportacao, D: Dad
       ...(trel.length > 1 ? [{titulo: 'Treliças (+10%, peças de 6 m)', linhas: trel, larguras: [40, 40, 40]}] : []),
       ...(telasA > 0 ? [{titulo: `Telas soldadas (+10%, painéis 2,45 x 6,00)`, linhas: [['Tela', 'Área (m²)', 'Painéis', 'Peso (kg)'], [TELA_NEGATIVA.nome, decimais(telasA, 2), String(quantidadeTelas(telasA).paineis), decimais(quantidadeTelas(telasA).kg, 1)]], larguras: [30, 30, 30, 30]}] : []),
       ...(cf.length ? [{titulo: 'Concreto e forma', linhas: [['Elemento', 'Concreto (m³)', 'Forma (m²)'], ...cf.map(x => [x.item, decimais(x.concreto, 2), decimais(x.forma, 2)])], larguras: [70, 40, 40]}] : [])
-    ], M.formato, 2.5, M.leiaute);
+    ], M.formato, 2.5, M.leiaute, areaDoModelo(M));
     folhas.forEach((fl, i) => { extras.set(base.length, fl); base.push({titulo: folhas.length > 1 ? `Quadro de ferros (${i + 1}/${folhas.length})` : 'Quadro de ferros', formato: M.formato, vistas: [], escalas: [], avisos: []}); });
   }
   if (M.pranchas.quantitativo) {
-    const Q = quantitativoAlvenaria(E.S, E.pag), A = areaUtil(M.formato, M.leiaute), pr: Primitiva[] = [];
+    const Q = quantitativoAlvenaria(E.S, E.pag), A = areaDoModelo(M), pr: Primitiva[] = [];
     const n = (v: number, c = 0) => fmt(v, c);
     let y = A.y1;
     const t1 = tabelaPapel([['Peça', 'Quantidade'], ...Q.nomes.map(k => [k, n(Q.totais[k]!)]), ['Total de peças', n(Q.total)]], [90, 30], A.x0, y);
@@ -332,13 +332,13 @@ export function gerarPranchas(E: EntradaEntregaveis, M: ModeloExportacao, D: Dad
   if (M.pranchas.vistas3d) {
     const ds = vistas3D(cenaDoProjeto(E));
     if (ds.length) {
-      const lei = M.leiaute ?? 'nbr', A = areaUtil(M.formato, lei), TIT = lei === 'coluna' ? 16 : 8;
+      const lei = M.leiaute ?? 'nbr', A = areaDoModelo(M), TIT = tituloEmbaixo(lei) ? 16 : 8;
       const cw = (A.x1 - A.x0) / 2, chh = (A.y1 - A.y0) / 2, tam = (d: Desenho, e: number) => [(d.limites.x1 - d.limites.x0) * 10 / e, (d.limites.y1 - d.limites.y0) * 10 / e] as const;
       const cabe = (e: number) => ds.every(d => { const [w, h] = tam(d, e); return w <= cw - 10 && h + TIT <= chh - 10; });
       const esc = ESCALAS_3D.find(cabe) ?? ESCALAS_3D[ESCALAS_3D.length - 1]!;
       const vistas = ds.map((desenho, i) => {
         const [w, h] = tam(desenho, esc), col = i % 2, lin = Math.floor(i / 2), base0 = A.y1 - (lin + 1) * chh;
-        return {desenho, escala: esc, x: A.x0 + col * cw + (cw - w) / 2, y: lei === 'coluna' ? base0 + TIT + (chh - TIT - h) / 2 : base0 + (chh - TIT - h) / 2};
+        return {desenho, escala: esc, x: A.x0 + col * cw + (cw - w) / 2, y: tituloEmbaixo(lei) ? base0 + TIT + (chh - TIT - h) / 2 : base0 + (chh - TIT - h) / 2};
       });
       base.push({titulo: 'Vistas 3D', formato: M.formato, vistas, escalas: [], avisos: cabe(esc) ? [] : [`As vistas 3D não cabem na folha ${M.formato}: use uma folha maior.`]});
     }

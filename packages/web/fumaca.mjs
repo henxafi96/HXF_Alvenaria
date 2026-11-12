@@ -124,6 +124,20 @@ await passo('entregáveis', async () => {
   const mem = (await readFile(await m.path())).toString('utf8');
   if (!mem.includes('word/document.xml') || !mem.includes('1 IDENTIFICAÇÃO E OBJETO') || !m.suggestedFilename().endsWith('.docx')) throw new Error('memorial inválido');
 });
+await passo('folha própria', async () => {
+  // folha A3 mínima: papel, moldura, coluna lateral e um carimbo com rótulos
+  const L = [], g = (c, v) => L.push(String(c), String(v));
+  const ret = (a, b, c, d) => { g(0, 'LWPOLYLINE'); g(8, 'M'); g(90, 4); g(70, 1); for (const [x, y] of [[a, b], [c, b], [c, d], [a, d]]) { g(10, x); g(20, y); } };
+  const txt = (x, y, h, t) => { g(0, 'TEXT'); g(8, 'T'); g(10, x); g(20, y); g(40, h); g(1, t); };
+  g(0, 'SECTION'); g(2, 'ENTITIES'); ret(0, 0, 420, 297); ret(25, 10, 410, 287); g(0, 'LINE'); g(8, 'M'); g(10, 330); g(20, 10); g(11, 330); g(21, 287);
+  txt(335, 60, 1.5, 'PROJETO:'); txt(337, 55, 3, 'NOME'); txt(382, 30, 1.5, 'FOLHA'); txt(385, 20, 4, '01/05'); g(0, 'ENDSEC'); g(0, 'EOF');
+  await pg.getByLabel('Enviar folha em DXF').setInputFiles({name: 'escritorio.dxf', mimeType: 'application/dxf', buffer: Buffer.from(L.join('\n'))});
+  await pg.getByText(/campo\(s\) reconhecido\(s\)/).waitFor({timeout: 5000});
+  if (await pg.getByLabel('Leiaute da folha').inputValue() !== 'propria') throw new Error('a folha própria não virou o leiaute');
+  await pg.locator('[aria-label^="Prévia da prancha 1"]').waitFor({timeout: 5000});
+  await pg.getByRole('button', {name: 'Remover a folha própria'}).click();
+  await pg.getByText(/campo\(s\) reconhecido\(s\)/).waitFor({state: 'detached', timeout: 5000});
+});
 await passo('organizar pranchas', async () => {
   // viewport na árvore → escala 1:100 → a prancha mostra 1:100; arrastar a viewport na prévia; tirar e incluir de volta
   const vp = pg.locator('.no-vp').first(), nome = (await vp.innerText()).replace(/^▣\s*/, '').split('\n')[0].replace(/\s*1:\d+.*$/, '').trim();
@@ -147,4 +161,4 @@ await passo('exemplo', async () => { await pg.selectOption('select[aria-label="A
 await b.close(); srv.close();
 const reais = erros.filter(e => !/fonts\.googleapis|ERR_FAILED/.test(e));
 if (reais.length) { console.error('falhou:\n' + reais.join('\n')); process.exit(1); }
-console.log('fumaça do frontend: ok (planta, lançamento, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, elevação, entregáveis, organizar pranchas, pendências, exemplo)');
+console.log('fumaça do frontend: ok (planta, lançamento, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, elevação, entregáveis, folha própria, organizar pranchas, pendências, exemplo)');

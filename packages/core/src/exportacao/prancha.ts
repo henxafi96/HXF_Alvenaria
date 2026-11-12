@@ -12,9 +12,13 @@
 import {fmt} from '../unidades';
 import {CALC_VERSION} from '../versao';
 import {CAMADAS_PADRAO, limitesDe, type CamadaId, type Cor, type Desenho, type Primitiva, type Limites} from './desenho';
+import {camposDoModelo, colunaDoModelo, FORMATOS_FOLHA, modeloNoFormato, primitivasDoModelo, resolverModelo, type ContextoFolha, type ModeloFolha} from './folhaModelo';
 
 export type Formato = 'A4' | 'A3' | 'A2' | 'A1' | 'A0';
-export type Leiaute = 'coluna' | 'nbr';
+/** coluna lateral (padrão do escritório), carimbo NBR 10582 no canto, ou a folha própria do usuário (DXF) */
+export type Leiaute = 'coluna' | 'nbr' | 'propria';
+/** título da vista embaixo do desenho (coluna e folha própria) ou em cima (NBR) */
+export const tituloEmbaixo = (l: Leiaute | undefined) => (l ?? 'nbr') !== 'nbr';
 /** NBR 10068: dimensões da série A, na horizontal (mm) */
 export const FORMATOS: Record<Formato, [number, number]> = {A4: [297, 210], A3: [420, 297], A2: [594, 420], A1: [841, 594], A0: [1189, 841]};
 export const ESCALAS = [20, 25, 50, 75, 100, 125, 200, 250] as const;
@@ -30,6 +34,8 @@ export interface ModeloExportacao {
   notas: string;
   /** contato do responsável no carimbo (telefone, e-mail), uma informação por linha */
   contato?: string;
+  /** folha própria do escritório (leiaute 'propria') e os valores dos outros campos do carimbo dela */
+  folhaPropria?: ModeloFolha | null; camposFolha?: Record<string, string>;
   unidadeDxf: 'mm' | 'cm' | 'm'; medidas: boolean;
   camadas: Record<CamadaId, {nome: string; cor: number}>;
   pranchas: {fiada1: boolean; fiada2: boolean; elevacoes: boolean; fundacao: boolean; formas: boolean; armacao: boolean; ferros: boolean; quantitativo: boolean; /** folha de perspectivas (vistas 3D opacas e transparentes) */ vistas3d: boolean};
@@ -56,18 +62,31 @@ export interface Prancha {
 /** largura da coluna lateral (mm): 190 na A1 e A0, proporcional à largura nas menores (mínimo 95) */
 export const larguraColuna = (f: Formato): number => Math.max(95, Math.min(190, Math.round(FORMATOS[f][0] * 0.226)));
 /** área útil para desenho (mm): dentro das margens, fora do carimbo (nbr) ou à esquerda da coluna lateral */
-export function areaUtil(f: Formato, leiaute: Leiaute = 'nbr'): Limites {
+export function areaUtil(f: Formato, leiaute: Leiaute = 'nbr', folha?: ModeloFolha | null): Limites {
+  if (leiaute === 'propria' && folha) return folha.area;
   const [W, H] = FORMATOS[f];
   if (leiaute === 'coluna') return {x0: MARGEM.esq + 5, y0: MARGEM.outras + 5, x1: W - MARGEM.outras - larguraColuna(f) - 6, y1: H - MARGEM.outras - 5};
   return {x0: MARGEM.esq + 5, y0: MARGEM.outras + CARIMBO.h + 8, x1: W - MARGEM.outras - 5, y1: H - MARGEM.outras - 5};
 }
+const cacheFolha = new WeakMap<ModeloFolha, Map<string, ModeloFolha>>();
+/** folha própria do modelo no formato escolhido (reescalada a partir do original, com cache), ou null */
+export function folhaDoModelo(M: Pick<ModeloExportacao, 'leiaute' | 'folhaPropria' | 'formato'>): ModeloFolha | null {
+  const f = M.leiaute === 'propria' ? M.folhaPropria : null;
+  if (!f) return null;
+  if (f.formato === M.formato || !FORMATOS_FOLHA[M.formato]) return f;
+  let c = cacheFolha.get(f); if (!c) cacheFolha.set(f, (c = new Map()));
+  let r = c.get(M.formato); if (!r) c.set(M.formato, (r = modeloNoFormato(f, M.formato)));
+  return r;
+}
+/** área para desenhos do modelo de exportação (da folha própria, quando é ela) */
+export const areaDoModelo = (M: Pick<ModeloExportacao, 'leiaute' | 'folhaPropria' | 'formato'>): Limites => areaUtil(M.formato, M.leiaute, folhaDoModelo(M));
 export const tamanho = (L: Limites, escala: number): [number, number] => [(L.x1 - L.x0) * 10 / escala, (L.y1 - L.y0) * 10 / escala];
 /**
  * Escala que cabe: a pedida, ou (com ajuste automático) a primeira maior da lista em que o desenho cabe na área útil.
  * Ex.: 30 m de planta a 1:50 dão 600 mm, mais que os 380 mm úteis da A3 → 1:100 (300 mm).
  */
-export function escalaQueCabe(L: Limites, pedida: number, f: Formato, auto: boolean, leiaute: Leiaute = 'nbr'): {escala: number; cabe: boolean} {
-  const A = areaUtil(f, leiaute), w = A.x1 - A.x0, h = A.y1 - A.y0 - (leiaute === 'coluna' ? 16 : 10);
+export function escalaQueCabe(L: Limites, pedida: number, f: Formato, auto: boolean, leiaute: Leiaute = 'nbr', area?: Limites): {escala: number; cabe: boolean} {
+  const A = area ?? areaUtil(f, leiaute), w = A.x1 - A.x0, h = A.y1 - A.y0 - (tituloEmbaixo(leiaute) ? 16 : 10);
   const cabe = (e: number) => { const [a, b] = tamanho(L, e); return a <= w && b <= h; };
   if (cabe(pedida) || !auto) return {escala: pedida, cabe: cabe(pedida)};
   const e = ESCALAS.find(x => x > pedida && cabe(x));
@@ -83,18 +102,18 @@ export function distribuir(desenhos: Desenho[], escala: number, M: ModeloExporta
 }
 /** como distribuir, mas cada desenho com a escala pedida para ele (vários grupos na mesma folha) */
 export function distribuirItens(itens: {desenho: Desenho; escala: number}[], M: ModeloExportacao): {vistas: Vista[]; escalas: number[]; avisos: string[]}[] {
-  const lei = M.leiaute ?? 'nbr', A = areaUtil(M.formato, lei), folhas: {vistas: Vista[]; escalas: number[]; avisos: string[]}[] = [];
+  const lei = M.leiaute ?? 'nbr', A = areaDoModelo(M), folhas: {vistas: Vista[]; escalas: number[]; avisos: string[]}[] = [];
   let atual = {vistas: [] as Vista[], escalas: [] as number[], avisos: [] as string[]}, x = A.x0, topo = A.y1, alturaFila = 0;
   // coluna: título embaixo do desenho (16 mm); nbr: título acima (8 mm)
-  const TIT = lei === 'coluna' ? 16 : 8, ESP = 10;
+  const TIT = tituloEmbaixo(lei) ? 16 : 8, ESP = 10;
   for (const {desenho: d, escala} of itens) {
-    const {escala: e, cabe} = escalaQueCabe(d.limites, escala, M.formato, M.escalaAuto, lei);
+    const {escala: e, cabe} = escalaQueCabe(d.limites, escala, M.formato, M.escalaAuto, lei, A);
     const [w0, h] = tamanho(d.limites, e);
     // no leiaute em coluna o título fica embaixo e pode ser mais largo que o desenho (seção de viga a 1:25)
-    const w = lei === 'coluna' ? Math.max(w0, d.titulo.length * 4.6 * 0.56 + 16) : w0;
+    const w = tituloEmbaixo(lei) ? Math.max(w0, d.titulo.length * 4.6 * 0.56 + 16) : w0;
     if (x + w > A.x1 && atual.vistas.length) { x = A.x0; topo -= alturaFila + ESP; alturaFila = 0; }
     if (topo - TIT - h < A.y0 && atual.vistas.length) { folhas.push(atual); atual = {vistas: [], escalas: [], avisos: []}; x = A.x0; topo = A.y1; alturaFila = 0; }
-    atual.vistas.push({desenho: d, escala: e, x, y: lei === 'coluna' ? topo - h : topo - TIT - h});
+    atual.vistas.push({desenho: d, escala: e, x, y: tituloEmbaixo(lei) ? topo - h : topo - TIT - h});
     if (!d.semEscala && !atual.escalas.includes(e)) atual.escalas.push(e);
     if (!cabe) atual.avisos.push(`${d.titulo} não cabe na folha ${M.formato} nem em 1:${e}: use uma folha maior.`);
     x += w + ESP; alturaFila = Math.max(alturaFila, h + TIT);
@@ -195,24 +214,36 @@ function papelColuna(p: {titulo: string; formato: Formato; folha: number; total:
   const resp = [M.responsavel || 'Responsável técnico', M.registro || '', ...(M.contato ?? '').split(/\n/)].filter(x => x.trim());
   resp.slice(0, 4).forEach((l, i) => out.push(T(X(127.3), Y(76 - 3.4 - i * 3.3), 2.55 * k, l, 'centro')));
   // de cima para baixo: legenda (área de tabelas), pinos e notas
-  const topo = y1 - 4, base = Y(100.1) + 4, ht = 2.1 * k, alt = ht * 1.45, wTxt = cw - 8;
-  const notas = (C?.notas ?? []).map((n, i) => quebrarTexto(`${i + 1}. ${n}`, wTxt, ht));
-  const titH = 11 * k, hNotas = titH + notas.reduce((a, l) => a + l.length * alt + 1.2 * k, 0);
-  const hPinos = C?.pinos.length ? titH + C.pinos.length * 4.4 * k + 6 : 0, hLeg = C?.legenda.length ? titH + C.legenda.length * 5.2 * k + 4 : 0;
+  out.push(...conteudoDaColuna(cx, x1, y1 - 4, Y(100.1) + 4, k, C, {divisa: Y(293.5)}));
+  if (D.preliminar) out.push(T(x0 + 3, y0 + 3, 4.5, 'PRELIMINAR · há pendências', 'esq', true));
+  return out;
+}
+
+/**
+ * Conteúdo da coluna lateral entre `topo` e `base` (mm): legenda dos blocos em cima (área de tabelas, com a linha
+ * divisória quando `divisa` é dado) e, embaixo, pinos de dobramento e notas de projeto, cada bloco com o título
+ * sobre a faixa dupla. Se não couber, sai a legenda e depois a tabela de pinos; as notas ficam sempre.
+ */
+function conteudoDaColuna(cx: number, x1: number, topo: number, base: number, k: number, C: ConteudoColuna | undefined, o: {divisa?: number; semPinos?: boolean; semNotas?: boolean} = {}): Primitiva[] {
+  const out: Primitiva[] = [], cw = x1 - cx, ht = 2.1 * k, alt = ht * 1.45, wTxt = cw - 8;
+  const notas = o.semNotas ? [] : (C?.notas ?? []).map((n, i) => quebrarTexto(`${i + 1}. ${n}`, wTxt, ht));
+  const titH = 11 * k, hNotas = notas.length ? titH + notas.reduce((a, l) => a + l.length * alt + 1.2 * k, 0) : 0;
+  const hPinos = C?.pinos.length && !o.semPinos ? titH + C.pinos.length * 4.4 * k + 6 : 0, hLeg = C?.legenda.length ? titH + C.legenda.length * 5.2 * k + 4 : 0;
   const livre = topo - base;
   const comLeg = hLeg && hNotas + hPinos + hLeg <= livre, comPinos = hPinos && hNotas + hPinos + (comLeg ? hLeg : 0) <= livre;
-  // linha da área de tabelas: na altura do padrão, ou acima se pinos e notas não couberem embaixo dela
-  const inf = (comPinos ? hPinos : 0) + hNotas + 4, divisa = Math.min(topo - (comLeg ? hLeg : 0), Math.max(Y(293.5), base + inf));
-  out.push(L(cx, divisa, x1, divisa));
+  let yt = topo;
   const tituloBloco = (s: string, y: number) => {
     out.push({...T(cx + cw / 2, y - 6 * k, 4.24 * k, s, 'centro', true), fonte: 'titulo'}, ...faixaDupla(cx + cw / 2 - 35 * k, cx + cw / 2 + 35 * k, y - 9.2 * k, k));
   };
-  let yt = topo;
   if (comLeg && C) {
     tituloBloco('LEGENDA', yt); yt -= titH;
     for (const l of C.legenda) { out.push({t: 'poli', c: 'texto', pts: [cx + 6, yt - 3.6 * k, cx + 20 * k, yt - 3.6 * k, cx + 20 * k, yt, cx + 6, yt], fechada: true, fundo: l.cor}, T(cx + 24 * k, yt - 3 * k, 2.6 * k, l.nome)); yt -= 5.2 * k; }
   }
-  yt = divisa - 4;
+  if (o.divisa != null) {
+    // linha da área de tabelas: na altura do padrão, ou acima se pinos e notas não couberem embaixo dela
+    const inf = (comPinos ? hPinos : 0) + hNotas + 4, divisa = Math.min(topo - (comLeg ? hLeg : 0), Math.max(o.divisa, base + inf));
+    out.push(L(cx, divisa, x1, divisa)); yt = divisa - 4;
+  } else yt -= 4;
   if (comPinos && C) {
     tituloBloco('DIÂMETRO DOS PINOS DE DOBRAMENTO', yt); yt -= titH;
     const t = tabelaPapel(C.pinos, [cw * 0.38, cw * 0.27, cw * 0.27], cx + 4, yt, 2 * k);
@@ -224,7 +255,26 @@ function papelColuna(p: {titulo: string; formato: Formato; folha: number; total:
     tituloBloco('NOTAS DE PROJETO', yt); yt -= titH;
     for (const ls of notas) { for (const l of ls) { out.push(T(cx + 4, yt - ht, ht, l)); yt -= alt; } yt -= 1.2 * k; }
   }
-  if (D.preliminar) out.push(T(x0 + 3, y0 + 3, 4.5, 'PRELIMINAR · há pendências', 'esq', true));
+  return out;
+}
+
+/**
+ * Folha própria do escritório (DXF lido por lerFolhaDxf): o modelo com os campos preenchidos e, na coluna lateral
+ * dele (se houver), a legenda dos blocos; os pinos de dobramento e as notas só entram se o modelo não os trouxer
+ * (tabela de pinos desenhada ou campo NOTAS).
+ */
+function papelPropria(p: {titulo: string; formato: Formato; folha: number; total: number; escalas: number[]}, f: ModeloFolha, M: ModeloExportacao, D: DadosProjeto, C: ConteudoColuna | undefined): Primitiva[] {
+  const ctx: ContextoFolha = {
+    folha: p.folha, total: p.total, titulo: p.titulo, escala: p.escalas.length ? p.escalas.map(e => `1:${e}`).join(' e ') : 'INDICADA', formato: p.formato, data: D.data,
+    obra: D.obra, endereco: D.endereco, cliente: D.cliente, empresa: M.empresa, responsavel: M.responsavel, registro: M.registro, contato: M.contato ?? '', revisao: D.revisao,
+    notas: (C?.notas ?? []).map((n, i) => `${i + 1}. ${n}`).join('\n'), campos: M.camposFolha
+  };
+  const out = primitivasDoModelo(f, resolverModelo(f, ctx)), col = colunaDoModelo(f);
+  if (col) {
+    const temPinos = f.entidades.some(e => e.k === 'text' && /PINOS?\s+DE\s+DOBRA/i.test(e.s)), temNotas = camposDoModelo(f).includes('NOTAS');
+    out.push(...conteudoDaColuna(col.x0, col.x1 - 4, col.y1 - 4, col.y0 + 4, Math.min(1, (col.x1 - col.x0) / 190), C, {semPinos: temPinos, semNotas: temNotas}));
+  }
+  if (D.preliminar) out.push(T(f.area.x0 + 2, f.area.y0 + 2, 4.5, 'PRELIMINAR · há pendências', 'esq', true));
   return out;
 }
 
@@ -248,7 +298,7 @@ export function ordemDeLeitura<T extends {L: Limites}>(xs: readonly T[]): T[] {
 /** título de uma viewport cujos desenhos ocupam L0 na folha */
 export function tituloDaViewport(L0: Limites, nome: string, escala: number, semEscala: boolean, n: number, M: Pick<ModeloExportacao, 'leiaute'>): Primitiva[] {
   const v = {desenho: {titulo: nome, semEscala}, escala};
-  if ((M.leiaute ?? 'nbr') !== 'coluna') return [T(L0.x0, L0.y1 + 2.5, 3.5, `${v.desenho.titulo} · ${v.desenho.semEscala ? 'sem escala' : `1:${v.escala}`}`, 'esq', true)];
+  if (!tituloEmbaixo(M.leiaute)) return [T(L0.x0, L0.y1 + 2.5, 3.5, `${v.desenho.titulo} · ${v.desenho.semEscala ? 'sem escala' : `1:${v.escala}`}`, 'esq', true)];
   // origem do arquivo do título: o anel começa na borda esquerda da vista e o topo do nome fica 3 mm abaixo dela
   const titulo = v.desenho.titulo.toUpperCase(), ox = L0.x0 - 3.7, oy = L0.y0 - 3 - 10.3;
   const P = (x: number, y: number) => [ox + x * 10, oy + y * 10] as const;
@@ -265,6 +315,8 @@ export function tituloDaViewport(L0: Limites, nome: string, escala: number, semE
 /** moldura, carimbo (NBR 10582) e marca de preliminar; folha "nn/NN" */
 export function papelDaPrancha(p: {titulo: string; formato: Formato; folha: number; total: number; escalas: number[]}, M: ModeloExportacao, D: DadosProjeto, coluna?: ConteudoColuna): Primitiva[] {
   if ((M.leiaute ?? 'nbr') === 'coluna') return papelColuna(p, M, D, coluna);
+  const folha = folhaDoModelo(M);
+  if (M.leiaute === 'propria' && folha) return papelPropria(p, folha, M, D, coluna);
   const [W, H] = FORMATOS[p.formato], out: Primitiva[] = [];
   const x0 = MARGEM.esq, y0 = MARGEM.outras, x1 = W - MARGEM.outras, y1 = H - MARGEM.outras;
   out.push({t: 'poli', c: 'texto', pts: [x0, y0, x1, y0, x1, y1, x0, y1], fechada: true});
@@ -305,8 +357,8 @@ export function tabelaPapel(linhas: string[][], larguras: number[], x: number, y
  * Tabelas longas na folha: cada bloco (título, cabeçalho e linhas) corre em colunas da área útil, repetindo o
  * cabeçalho quando passa para a coluna ou folha seguinte. Devolve as primitivas de cada folha.
  */
-export function tabelasEmFolhas(blocos: {titulo: string; linhas: string[][]; larguras: number[]}[], f: Formato, h = 2.5, leiaute: Leiaute = 'nbr'): Primitiva[][] {
-  const A = areaUtil(f, leiaute), alt = h * 2.2, larg = Math.max(...blocos.map(b => b.larguras.reduce((x, y) => x + y, 0))), ESP = 8;
+export function tabelasEmFolhas(blocos: {titulo: string; linhas: string[][]; larguras: number[]}[], f: Formato, h = 2.5, leiaute: Leiaute = 'nbr', area?: Limites): Primitiva[][] {
+  const A = area ?? areaUtil(f, leiaute), alt = h * 2.2, larg = Math.max(...blocos.map(b => b.larguras.reduce((x, y) => x + y, 0))), ESP = 8;
   const nCol = Math.max(1, Math.floor((A.x1 - A.x0 + ESP) / (larg + ESP)));
   const folhas: Primitiva[][] = [[]];
   let col = 0, y = A.y1;

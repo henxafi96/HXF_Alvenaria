@@ -108,7 +108,16 @@ export function PranchaSvg({p, indice, arranjo, sel, setSel, editar}: {p: Pranch
   const [arrasto, setArrasto] = useState<{alvo: SelecaoPrancha; x0: number; y0: number; dx: number; dy: number} | null>(null);
   const el = (q: Primitiva, X: (x: number) => number, Y: (y: number) => number, e: number, i: number, lw: number) => {
     if (q.t === 'linha') return <line key={i} x1={X(q.x1)} y1={Y(q.y1)} x2={X(q.x2)} y2={Y(q.y2)} stroke={q.cor ? rgb(q.cor) : '#222'} strokeWidth={q.espessura ? q.espessura * 25.4 / 72 : lw} strokeDasharray={q.tracejado ? '1.2 0.8' : undefined} />;
-    if (q.t === 'poli') { const pts = []; for (let k = 0; k < q.pts.length; k += 2) pts.push(`${X(q.pts[k]!)},${Y(q.pts[k + 1]!)}`); return q.fechada ? <polygon key={i} points={pts.join(' ')} fill={rgb(q.fundo)} stroke={q.semContorno ? 'none' : '#222'} strokeWidth={lw} /> : <polyline key={i} points={pts.join(' ')} fill="none" stroke="#222" strokeWidth={lw} />; }
+    if (q.t === 'poli') {
+      const w = q.espessura ? q.espessura * 25.4 / 72 : lw;
+      if (q.aneis?.length) {
+        // preenchimento com furos (logotipos): caminho com todos os anéis, regra par-ímpar
+        const d = [q.pts, ...q.aneis].map(r => { let c = ''; for (let k = 0; k < r.length; k += 2) c += `${k ? 'L' : 'M'}${X(r[k]!)} ${Y(r[k + 1]!)}`; return c + 'Z'; }).join('');
+        return <path key={i} d={d} fill={rgb(q.fundo)} fillRule="evenodd" stroke="none" />;
+      }
+      const pts = []; for (let k = 0; k < q.pts.length; k += 2) pts.push(`${X(q.pts[k]!)},${Y(q.pts[k + 1]!)}`);
+      return q.fechada ? <polygon key={i} points={pts.join(' ')} fill={rgb(q.fundo)} stroke={q.semContorno ? 'none' : '#222'} strokeWidth={w} /> : <polyline key={i} points={pts.join(' ')} fill="none" stroke="#222" strokeWidth={w} />;
+    }
     if (q.t === 'circulo') return <circle key={i} cx={X(q.x)} cy={Y(q.y)} r={q.r * e} fill={rgb(q.fundo)} stroke="#222" strokeWidth={lw} />;
     return <text key={i} x={X(q.x)} y={Y(q.y)} transform={q.rot ? `rotate(${-q.rot} ${X(q.x)} ${Y(q.y)})` : undefined} fontSize={q.h * e} fontWeight={q.negrito ? 700 : 400} fill={q.cor ? rgb(q.cor) : '#000'} fontFamily="Helvetica, Arial, sans-serif" textAnchor={q.al === 'centro' ? 'middle' : q.al === 'dir' ? 'end' : 'start'}>{q.s}</text>;
   };

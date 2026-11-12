@@ -156,7 +156,7 @@ function opsEntidade(q: EntidadeCad, T: (x: number, y: number) => [number, numbe
     const [a, b] = T(q.x1, q.y1), [c, d] = T(q.x2, q.y2), cor = q.cor ? `${q.cor.map(n3).join(' ')} RG ` : '';
     return `${cor}${q.tracejada ? '[3 2] 0 d ' : ''}${w(q.peso)} w ${n3(a)} ${n3(b)} m ${n3(c)} ${n3(d)} l S${q.tracejada ? ' [] 0 d' : ''}${q.cor ? ' 0 G' : ''}\n`;
   }
-  if (q.t === 'hachura') return `${q.cor.map(n3).join(' ')} rg ${caminho(q.pts, true)}f\n`;
+  if (q.t === 'hachura') return `${q.cor.map(n3).join(' ')} rg ${caminho(q.pts, true)}${(q.aneis ?? []).map(r => caminho(r, true)).join('')}${q.aneis?.length ? 'f*' : 'f'}\n`;
   if (q.t === 'poli') return `${w(q.peso)} w ${caminho(q.pts, q.fechada)}S\n`;
   if (q.t === 'circulo') {
     const [x, y] = T(q.x, q.y), r = q.r * e, c = r * 0.5523;
