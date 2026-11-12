@@ -11,7 +11,8 @@
 
 create table public.perfis (
   id uuid primary key references auth.users (id) on delete cascade,
-  nome text not null default '',
+  nome text not null default '' check (length(nome) <= 120),
+  email text not null default '',
   criado_em timestamptz not null default now()
 );
 
@@ -151,6 +152,14 @@ language sql stable security definer set search_path = '' as $$
        + (select count(*) from public.convites where org_id = p_org and aceito_em is null and expira_em > now())::int
 $$;
 
+-- perfil com o e-mail do login (auth.users não é legível pelo cliente; os colegas veem nome e e-mail por aqui)
+create function public.garantir_perfil() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.perfis (id, email) values (auth.uid(), lower(coalesce(auth.jwt() ->> 'email', '')))
+  on conflict (id) do update set email = excluded.email;
+end $$;
+
 -- ───────────────────────────── operações ─────────────────────────────
 
 create function public.assumir_sessao(p_sessao uuid, p_dispositivo text default '') returns void
@@ -160,7 +169,7 @@ begin
   insert into public.sessoes (user_id, sessao_id, dispositivo) values (u, p_sessao, left(coalesce(p_dispositivo, ''), 200))
   on conflict (user_id) do update set sessao_id = excluded.sessao_id, dispositivo = excluded.dispositivo,
     iniciada_em = now(), visto_em = now();
-  insert into public.perfis (id) values (u) on conflict do nothing;
+  perform public.garantir_perfil();
 end $$;
 
 create function public.criar_organizacao(p_nome text) returns uuid
@@ -169,7 +178,7 @@ declare u uuid := public.exigir_usuario(); o uuid;
 begin
   insert into public.organizacoes (nome, criada_por) values (trim(p_nome), u) returning id into o;
   insert into public.membros (org_id, user_id, papel) values (o, u, 'dono');
-  insert into public.perfis (id) values (u) on conflict do nothing;
+  perform public.garantir_perfil();
   return o;
 end $$;
 
@@ -202,8 +211,19 @@ begin
   -- o próprio convite já ocupa um assento: aceitar só troca convite por membro
   insert into public.membros (org_id, user_id, papel) values (c.org_id, u, c.papel) on conflict do nothing;
   update public.convites set aceito_em = now() where id = c.id;
-  insert into public.perfis (id) values (u) on conflict do nothing;
+  perform public.garantir_perfil();
   return c.org_id;
+end $$;
+
+create function public.cancelar_convite(p_convite uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare o uuid;
+begin
+  perform public.exigir_usuario();
+  select org_id into o from public.convites where id = p_convite and aceito_em is null;
+  if o is null then return; end if;
+  if not public.e_gestor(o) then raise exception 'sem_permissao' using errcode = '42501'; end if;
+  delete from public.convites where id = p_convite;
 end $$;
 
 create function public.remover_membro(p_org uuid, p_user uuid) returns void
@@ -342,10 +362,11 @@ revoke all on public.perfis, public.organizacoes, public.membros, public.convite
 grant select on public.perfis, public.organizacoes, public.membros, public.convites, public.projetos,
   public.projeto_versoes, public.sessoes, public.minhas_organizacoes to authenticated;
 grant update (nome) on public.perfis, public.organizacoes to authenticated;
+-- o e-mail do perfil só muda pelo login (garantir_perfil)
 
 revoke execute on all functions in schema public from public, anon, authenticated;
 grant execute on function public.assumir_sessao(uuid, text), public.criar_organizacao(text), public.convidar(uuid, text, text),
-  public.aceitar_convite(uuid), public.remover_membro(uuid, uuid), public.mudar_papel(uuid, uuid, text),
+  public.aceitar_convite(uuid), public.cancelar_convite(uuid), public.remover_membro(uuid, uuid), public.mudar_papel(uuid, uuid, text),
   public.criar_projeto(uuid, uuid, text, jsonb, int, text),
   public.salvar_projeto(uuid, uuid, int, jsonb, int, text, text, text), public.restaurar_versao(uuid, uuid, int),
   public.excluir_projeto(uuid, uuid), public.registrar_evento(uuid, text, text, jsonb),

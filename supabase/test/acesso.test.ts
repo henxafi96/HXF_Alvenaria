@@ -45,6 +45,24 @@ describe('organização, convites e assentos', () => {
     const ms = await B.como(beto, 'select papel from public.membros where org_id = $1 order by papel', [org]);
     expect(ms.map(m => m.papel)).toEqual(['dono', 'membro']);
   });
+  it('colegas veem nome e e-mail pelo perfil; o e-mail não é editável', async () => {
+    const ps = await B.como(beto, 'select email from public.perfis order by email');
+    expect(ps.map(p => p.email)).toEqual(['ana@escritorio.com.br', 'beto@escritorio.com.br']);
+    await falha(B.como(beto, `update public.perfis set email = 'x@x.com' where id = $1`, [beto.id]), 'permission denied');
+    await B.como(beto, `update public.perfis set nome = 'Beto' where id = $1`, [beto.id]);
+    expect(await B.como(ana, 'select nome from public.perfis where id = $1', [beto.id])).toEqual([{nome: 'Beto'}]);
+    expect(await B.como(caio, 'select email from public.perfis')).toEqual([]);
+  });
+  it('convite cancelado libera o assento; só o gestor cancela', async () => {
+    await B.admin('update public.organizacoes set assentos = 3 where id = $1', [org]);
+    const [{convidar: _t}] = await B.como(ana, `select public.convidar($1, 'caio@outro.com.br')`, [org]);
+    const [c] = await B.como(ana, `select id from public.convites where org_id = $1 and aceito_em is null`, [org]);
+    await falha(B.como(beto, 'select public.cancelar_convite($1)', [c.id]), 'sem_permissao');
+    await B.como(ana, 'select public.cancelar_convite($1)', [c.id]);
+    const [o] = await B.como(ana, 'select ocupados from public.minhas_organizacoes');
+    expect(o.ocupados).toBe(2);
+    await B.admin('update public.organizacoes set assentos = 2 where id = $1', [org]);
+  });
   it('membro não convida nem remove; o único dono não sai', async () => {
     await falha(B.como(beto, `select public.convidar($1, 'z@z.com')`, [org]), 'sem_permissao');
     await falha(B.como(beto, 'select public.remover_membro($1, $2)', [org, ana.id]), 'sem_permissao');

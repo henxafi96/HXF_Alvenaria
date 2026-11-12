@@ -3,7 +3,7 @@
 Esquema da etapa 3: organizações, membros, convites, projetos com histórico de versões, sessão única por conta e registro de uso e de erros. As regras de acesso ficam no próprio banco, com RLS e funções `SECURITY DEFINER`, e não na interface.
 
 ## Como o acesso funciona
-- **Leitura:** o usuário autenticado lê as linhas da sua organização. Cada tabela tem uma política de RLS para isso.
+- **Leitura:** o usuário autenticado lê as linhas da sua organização. Cada tabela tem uma política de RLS para isso. O nome e o e-mail dos colegas vêm de `perfis`, porque `auth.users` não é legível pelo cliente; o e-mail do perfil é copiado do login.
 - **Escrita:** toda gravação passa pelas funções abaixo. As tabelas não aceitam `insert`, `update` nem `delete` direto do cliente. A única exceção é o nome do perfil e o nome da organização.
 
 | Função | Quem pode | O que confere |
@@ -12,6 +12,7 @@ Esquema da etapa 3: organizações, membros, convites, projetos com histórico d
 | `criar_organizacao(nome)` | qualquer usuário | cria a organização com quem a criou como dono, 1 assento e 14 dias de teste |
 | `convidar(org, email, papel)` | dono ou admin | licença ativa; assentos livres (membros + convites pendentes); validade de 7 dias |
 | `aceitar_convite(token)` | o e-mail convidado | convite válido e do mesmo e-mail do login |
+| `cancelar_convite(id)` | dono ou admin | libera o assento do convite pendente |
 | `remover_membro(org, user)` / `mudar_papel(...)` | gestor / dono | não deixa a organização sem dono |
 | `criar_projeto(...)` / `salvar_projeto(...)` | membro | sessão, licença e versão-base (`conflito` se outra pessoa gravou antes) |
 | `restaurar_versao(projeto, sessao, n)` | membro | grava a versão n como uma versão nova, sem reescrever o histórico |
