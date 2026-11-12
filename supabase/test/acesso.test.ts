@@ -138,6 +138,12 @@ describe('eventos e funções internas', () => {
     const ev = await B.admin('select user_id, org_id, nome from public.eventos order by id');
     expect(ev).toEqual([{user_id: caio.id, org_id: null, nome: 'calculo'}, {user_id: ana.id, org_id: org, nome: 'pdf'}]);
   });
+  it('visão e contagem de assentos só para quem é da organização (ajustes do advisor)', async () => {
+    await falha(B.como(null, 'select * from public.minhas_organizacoes'), 'permission denied');
+    expect(await B.como(caio, 'select public.assentos_ocupados($1) as n', [org])).toEqual([{n: null}]);
+    const [{n}] = await B.como(ana, 'select public.assentos_ocupados($1) as n', [org]);
+    expect(n).toBeGreaterThan(0);
+  });
   it('funções auxiliares não ficam expostas; anônimo não executa nada', async () => {
     await falha(B.como(ana, `select public.exigir_sessao($1)`, [S_ANA]), 'permission denied');
     await falha(B.como(null, `select public.criar_organizacao('x')`), 'permission denied');
