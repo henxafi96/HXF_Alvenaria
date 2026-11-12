@@ -329,3 +329,9 @@ table.ct select { min-height: 34px; border: 1px solid var(--linha-2); border-rad
 .aviso-nuvem { position: fixed; top: 72px; right: 16px; z-index: 20; max-width: 520px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; border-radius: 10px; background: #fff; border: 2px solid var(--vermelho); color: var(--vermelho); box-shadow: 0 10px 30px rgba(21,40,38,.2); font-size: 14px; }
 .aviso-nuvem > span { flex: 1 1 100%; }
 .bt-principal:disabled { opacity: .55; }
+
+/* lançamento por quadrante */
+.ferramenta.modo { font-size: 12px; border-style: dashed; }
+.ferramenta.modo[aria-pressed='true'] { border-style: solid; }
+.campos-quadrante { display: flex; align-items: center; gap: 10px; margin-left: 12px; font-size: 13px; color: var(--texto-2); }
+.campos-quadrante input { min-height: 34px; }

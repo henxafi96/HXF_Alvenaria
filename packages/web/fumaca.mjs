@@ -160,7 +160,23 @@ await passo('organizar pranchas', async () => {
 });
 await passo('pendências', async () => { await pg.locator('.bt-pend').click(); await pg.getByRole('dialog').waitFor({timeout: 15000}); await pg.getByRole('button', {name: 'Fechar'}).click(); });
 await passo('exemplo', async () => { await pg.selectOption('select[aria-label="Abrir um exemplo"]', 'sobrado-blb39'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 15000}).catch(async () => { await pg.keyboard.press('1'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 15000}); }); });
+await passo('quadrante', async () => {
+  // planta base com paredes de 15 cm (faces 615 × 465): referência no canto da face + quadrante → eixo a 7,5 × 7,5
+  const R = (x1, y1, x2, y2) => [x1, -y1, x2, -y2];
+  const seg = [...R(0, 0, 615, 0), ...R(615, 0, 615, 465), ...R(15, 15, 600, 15), ...R(600, 15, 600, 450)];
+  const P = {config: {family: '29'}, meta: {descricao: 'Quadrante'}, floors: [{id: 'F1', name: 'Térreo', repeat: 1, walls: [], openings: [], slabs: [], beams: [], stairs: [], grout: [], pillars: [], niveis: [],
+    base: {nome: 'b.dxf', unidade: 'cm', camadas: {P: seg}, textos: [], limites: {x0: 0, y0: -465, x1: 615, y1: 0}, escala: 1, origem: {x: 0, y: 0}, ocultas: [], visivel: true}}]};
+  await pg.evaluate(p => { localStorage.setItem('hxf-web-projeto', JSON.stringify(p)); localStorage.removeItem('hxf-web-quadrante'); }, P);
+  await pg.reload(); await pg.waitForTimeout(800);
+  await pg.keyboard.press('a'); await pg.getByLabel('Deslocamento dx (cm)').waitFor({timeout: 5000});
+  if (await pg.getByLabel('Deslocamento dx (cm)').inputValue() !== '7,5') throw new Error('deslocamento padrão deveria ser 7,5');
+  const par = async (r, q) => { await clique(...r); await clique(...q); };
+  await par([0, 0], [5, 5]); await par([615, 0], [610, 5]); await par([615, 465], [610, 460]);
+  await pg.keyboard.press('Escape');
+  const ws = await pg.evaluate(() => JSON.parse(localStorage.getItem('hxf-web-projeto')).floors[0].walls.map(w => [w.x1, w.y1, w.x2, w.y2].join(',')));
+  if (ws.join(' ') !== '7.5,7.5,607.5,7.5 607.5,7.5,607.5,457.5') throw new Error('paredes por quadrante fora do eixo: ' + ws.join(' '));
+});
 await b.close(); srv.close();
 const reais = erros.filter(e => !/fonts\.googleapis|ERR_FAILED/.test(e));
 if (reais.length) { console.error('falhou:\n' + reais.join('\n')); process.exit(1); }
-console.log('fumaça do frontend: ok (planta, lançamento, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, elevação, entregáveis, folha própria, organizar pranchas, pendências, exemplo)');
+console.log('fumaça do frontend: ok (planta, lançamento, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, elevação, entregáveis, folha própria, organizar pranchas, pendências, exemplo, quadrante)');

@@ -150,6 +150,17 @@ export function encaixar(p: Ponto, ref: ReferenciasEncaixe, tol: Cm, malha: Cm):
   const g = malha > 0 ? malha : 1;
   return {x: ax ?? Math.round(p.x / g) * g, y: ay ?? Math.round(p.y / g) * g, tipo: ax != null || ay != null ? 'alinhamento' : 'malha'};
 }
+/**
+ * Lançamento por quadrante (ferramenta do QiBuilder, pedido do dono de 12/11/2026, lancamento-quadrante.md): o ponto
+ * é a referência deslocada (dx, dy) para o lado do quadrante em que está o cursor. Com a referência no canto da face
+ * de uma parede e dx = dy = t/2, o ponto cai no cruzamento dos eixos das duas paredes que se encontram ali.
+ * O cursor exatamente sobre a linha da referência conta como lado positivo.
+ */
+export function pontoNoQuadrante(ref: Ponto, cursor: Ponto, dx: Cm, dy: Cm): Ponto & {sx: 1 | -1; sy: 1 | -1} {
+  const sx = cursor.x < ref.x ? -1 : 1, sy = cursor.y < ref.y ? -1 : 1;
+  const r = (v: number) => Math.round(v * 100) / 100;
+  return {x: r(ref.x + sx * Math.abs(dx)), y: r(ref.y + sy * Math.abs(dy)), sx, sy};
+}
 /** paredes e vigas só horizontais ou verticais: mantém a maior componente a partir de `a` */
 export const ortogonal = (a: Ponto, p: Ponto): Ponto => Math.abs(p.x - a.x) >= Math.abs(p.y - a.y) ? {x: p.x, y: a.y} : {x: a.x, y: p.y};
 

@@ -87,8 +87,10 @@ export function SeletorNivel({pavs, ativo, fundacao, comFundacao, aoMudar, nivei
 }
 
 /** barra de ferramentas de lançamento, agrupada, com a tecla de atalho de cada uma */
-export function Ferramentas({lista = FERRAMENTAS, ativa, aoEscolher, podeDesfazer, podeRefazer, aoDesfazer, aoRefazer}: {
+export function Ferramentas({lista = FERRAMENTAS, ativa, aoEscolher, podeDesfazer, podeRefazer, aoDesfazer, aoRefazer, quadrante}: {
   lista?: typeof FERRAMENTAS; ativa: FerramentaId; aoEscolher: (f: FerramentaId) => void; podeDesfazer: boolean; podeRefazer: boolean; aoDesfazer: () => void; aoRefazer: () => void;
+  /** modo de lançamento das paredes por quadrante (referência + quadrante, como no QiBuilder) */
+  quadrante?: {ativo: boolean; aoAlternar: () => void};
 }) {
   let grupo = '';
   return (
@@ -101,6 +103,12 @@ export function Ferramentas({lista = FERRAMENTAS, ativa, aoEscolher, podeDesfaze
             <button type="button" className="ferramenta" aria-pressed={f.id === ativa} aria-keyshortcuts={f.tecla} title={`${f.rotulo} (tecla ${f.tecla})`} onClick={() => aoEscolher(f.id)}>
               {f.rotulo}<kbd>{f.tecla}</kbd>
             </button>
+            {f.id === 'vedacao' && quadrante && (
+              <button type="button" className="ferramenta modo" aria-pressed={quadrante.ativo} aria-keyshortcuts="A" onClick={quadrante.aoAlternar}
+                title="Paredes por quadrante (tecla A): clique na referência da planta base (canto da face) e no quadrante; o eixo fica deslocado dx × dy">
+                Quadrante<kbd>A</kbd>
+              </button>
+            )}
           </div>
         );
       })}

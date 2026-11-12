@@ -11,7 +11,7 @@ import {
   moverParede, moverPonta, moverPontaViga, moverCanto, transladar, modulo,
   novoBloco, novaSapata, novaBaldrame, novoRadier, moverFundacao, moverAlcaFundacao, LISTA_FUND,
   type PavimentoL, type TipoElemento, type TipoFundacao, type Ponto, type TipoEncaixe, type ConfigLancamento, type ParedeL,
-  type NivelL, type ElementosFundacao, verticesDaBase
+  type NivelL, type ElementosFundacao, pontosDaBase, pontoNoQuadrante
 } from '@hxf/core';
 import type {Interacao, PontoDesenho} from '../vistas/Desenho2D';
 
@@ -54,12 +54,20 @@ export interface Previa {
   retangulo: {a: Ponto; b: Ponto; tipo: FerramentaId} | null;
   /** parede sob o cursor e o elemento que entraria nela (abertura, graute, pilar, bloco ou sapata) */
   alvo: {parede: ParedeL | null; abertura?: any; graute?: any; pilar?: any; ponto?: Ponto} | null;
+  /** lançamento por quadrante: referência clicada e o ponto que sai dela no quadrante do cursor */
+  quadrante?: {r: Ponto; q: Ponto} | null;
 }
-const SEM_PREVIA: Previa = {cursor: null, segmento: null, retangulo: null, alvo: null};
+const SEM_PREVIA: Previa = {cursor: null, segmento: null, retangulo: null, alvo: null, quadrante: null};
+
+/** lançamento de paredes por quadrante (como no QiBuilder): ligado/desligado e deslocamento da referência ao eixo */
+export interface ModoQuadrante { ativo: boolean; dx: number; dy: number; }
+/** padrão do dono (12/11/2026): a planta de arquitetura costuma ter paredes de 15 cm → 7,5 × 7,5 */
+export const QUADRANTE_PADRAO: ModoQuadrante = {ativo: false, dx: 7.5, dy: 7.5};
 
 let contador = 0;
 export const novoId = (): string => Date.now().toString(36).slice(-5) + (++contador).toString(36) + Math.random().toString(36).slice(2, 5);
 const TOL_PX = 10;
+const fmtCm = (v: number) => `${String(Math.round(v * 100) / 100).replace('.', ',')} cm`;
 const vaziosFund = (): ElementosFundacao => ({blocos: [], sapatas: [], baldrames: [], radiers: []});
 
 interface Args {
@@ -72,10 +80,15 @@ interface Args {
   editarFund: (fn: (els: ElementosFundacao, fund: any) => void) => void;
   ferramenta: FerramentaId; setFerramenta: (f: FerramentaId) => void;
   sel: Sel | null; setSel: (s: Sel | null) => void;
+  /** paredes por quadrante (opcional; desligado = clique direto no eixo) */
+  quadrante?: ModoQuadrante;
 }
 
-export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarFund, ferramenta, setFerramenta, sel, setSel}: Args) {
+export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarFund, ferramenta, setFerramenta, sel, setSel, quadrante = QUADRANTE_PADRAO}: Args) {
   const [inicio, setInicio] = useState<Ponto | null>(null);
+  /** referência já clicada (quadrante): o próximo clique escolhe o quadrante */
+  const [refQ, setRefQ] = useState<Ponto | null>(null);
+  const porQuadrante = quadrante.ativo && (ferramenta === 'parede' || ferramenta === 'vedacao') && !fundacao;
   const [previa, setPrevia] = useState<Previa>(SEM_PREVIA);
   const [pavArrasto, setPavArrasto] = useState<PavimentoL | null>(null);
   const [fundArrasto, setFundArrasto] = useState<ElementosFundacao | null>(null);
@@ -84,15 +97,15 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
   const malha = C.grid || 5;
   const els: ElementosFundacao = useMemo(() => ({...vaziosFund(), ...(S.fund?.els ?? {})}), [S]);
 
-  // vértices da planta base (DXF) entram como pontas para o encaixe
+  // vértices e cruzamentos de linhas da planta base (DXF) entram como pontas para o encaixe
   const base = (pav as any).base;
-  const vBase = useMemo(() => (base ? verticesDaBase(base) : []), [base]);
+  const vBase = useMemo(() => (base ? pontosDaBase(base) : []), [base]);
   const comBase = useCallback((r: ReturnType<typeof referenciasDeEncaixe>) => ({...r, pontos: [...r.pontos, ...vBase]}), [vBase]);
   const refs = useMemo(() => comBase(referenciasDeEncaixe([...pav.walls, ...pav.beams, ...(fundacao ? els.baldrames : []), ...(pavBaixo?.walls ?? [])])), [pav, pavBaixo, fundacao, els, comBase]);
   const refsSem = useCallback((id: string) => comBase(referenciasDeEncaixe([...pav.walls.filter(w => w.id !== id), ...pav.beams.filter(b => b.id !== id), ...(fundacao ? els.baldrames.filter(b => b.id !== id) : []), ...(pavBaixo?.walls ?? [])])), [pav, pavBaixo, fundacao, els, comBase]);
   const prender = useCallback((p: PontoDesenho, r = refs) => encaixar(p, r, TOL_PX / p.s, malha), [refs, malha]);
 
-  const cancelar = useCallback(() => { setInicio(null); setPrevia(p => ({...SEM_PREVIA, cursor: p.cursor})); }, []);
+  const cancelar = useCallback(() => { setInicio(null); setRefQ(null); setPrevia(p => ({...SEM_PREVIA, cursor: p.cursor})); }, []);
   const passo = (v: number) => Math.round(v / malha) * malha;
 
   /** operação de arrasto de um elemento de fundação */
@@ -186,6 +199,13 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
     aoPairar: p => {
       if (ferramenta === 'selecionar') { if (previa.cursor) setPrevia(SEM_PREVIA); return; }
       const q = prender(p);
+      if (porQuadrante) {
+        // 1º clique: referência (presa nos cantos da planta base e nas pontas); 2º: quadrante → ponto deslocado
+        if (!refQ) { setPrevia({...SEM_PREVIA, cursor: q, segmento: inicio ? {a: inicio, b: ortogonal(inicio, q), t: C.t, tipo: ferramenta} : null}); return; }
+        const pq = pontoNoQuadrante(refQ, p, quadrante.dx, quadrante.dy);
+        setPrevia({...SEM_PREVIA, quadrante: {r: refQ, q: pq}, segmento: inicio ? {a: inicio, b: ortogonal(inicio, pq), t: C.t, tipo: ferramenta} : null});
+        return;
+      }
       if (ferramenta === 'parede' || ferramenta === 'vedacao' || ferramenta === 'viga' || ferramenta === 'baldrame') {
         const t = ferramenta === 'baldrame' ? Math.max(10, S.fund?.bB ?? 15) : C.t;
         setPrevia({...SEM_PREVIA, cursor: q, segmento: inicio ? {a: inicio, b: ortogonal(inicio, q), t, tipo: ferramenta} : null});
@@ -227,6 +247,19 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
         setSel({tipo: 'radier', id}); setInicio(null); setPrevia(SEM_PREVIA); setFerramenta('selecionar'); return;
       }
       // ---------- pavimento (no nível intermediário ativo, se houver) ----------
+      if (porQuadrante) {
+        if (!refQ) { setRefQ({x: q.x, y: q.y}); setPrevia({...SEM_PREVIA, quadrante: {r: q, q: pontoNoQuadrante(q, p, quadrante.dx, quadrante.dy)}}); return; }
+        const pq = pontoNoQuadrante(refQ, p, quadrante.dx, quadrante.dy), ponto = {x: pq.x, y: pq.y};
+        setRefQ(null);
+        if (!inicio) { setInicio(ponto); setPrevia({...SEM_PREVIA, cursor: {...ponto, tipo: 'ponta'}}); return; }
+        const b = ortogonal(inicio, ponto);
+        if (b.x === inicio.x && b.y === inicio.y) { setAviso('O ponto caiu no início do trecho: escolha outra referência ou outro quadrante.'); return; }
+        if (b.x !== ponto.x || b.y !== ponto.y) setAviso(`Ponto fora do alinhamento do início: a parede foi mantida reta (${fmtCm(Math.abs(b.x - ponto.x) + Math.abs(b.y - ponto.y))} de diferença).`);
+        const id = novoId(), a = inicio, tipo = ferramenta === 'vedacao' ? 'vedacao' : 'estrutural';
+        editar(pav.id, f => { const w = novaParede(f, a, b, tipo, id, nivel); if (w) f.walls.push(w); });
+        setSel({tipo: 'parede', id}); setInicio(b); setPrevia({...SEM_PREVIA, cursor: {...b, tipo: 'ponta'}});
+        return;
+      }
       if (ferramenta === 'parede' || ferramenta === 'vedacao' || ferramenta === 'viga') {
         if (!inicio) { setInicio({x: q.x, y: q.y}); setPrevia({...SEM_PREVIA, cursor: q}); return; }
         const b = ortogonal(inicio, q);
@@ -264,11 +297,21 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
       editar(pav.id, f => { const x = f.walls.find(k => k.id === w.id); if (x) f.openings.push(novaAbertura(C, x, tipo, a, id)); });
       setSel({tipo: 'abertura', id});
     },
-    aoCancelar: () => { if (!inicio) return false; cancelar(); return true; }
+    aoCancelar: () => {
+      if (refQ) { setRefQ(null); setPrevia(p => ({...p, quadrante: null})); return true; }
+      if (!inicio) return false; cancelar(); return true;
+    }
   };
+  /** etapa do lançamento por quadrante, para a dica do rodapé */
+  const etapaQuadrante = !porQuadrante ? null
+    : refQ ? `Clique no quadrante em que fica o eixo (deslocamento ${fmtCm(quadrante.dx)} × ${fmtCm(quadrante.dy)} da referência).`
+    : inicio ? 'Próximo trecho: clique na referência do fim (canto da face na planta base). Esc encerra a cadeia.'
+    : 'Início: clique no ponto de referência (canto da face da parede na planta base).';
 
   return {
-    interacao, inicio, pavArrasto, fundArrasto, aviso, cancelar, els,
+    interacao, inicio, pavArrasto, fundArrasto, aviso, cancelar, els, etapaQuadrante,
+    /** há lançamento em andamento (Esc cancela em vez de tirar a seleção) */
+    emAndamento: !!(inicio || refQ),
     previa: {...previa, segmento: inicio ? previa.segmento : null, retangulo: inicio ? previa.retangulo : null}
   };
 }
