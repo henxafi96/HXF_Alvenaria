@@ -103,6 +103,35 @@ function cotasGerais(prims: Primitiva[]): void {
   prims.push({t: 'texto', c: 'cota', x: xl - 4, y: (L.y0 + L.y1) / 2, h: 9, s: `${fmt(L.y1 - L.y0)}`, al: 'dir'});
 }
 
+/** bloco de outra parede visto na elevação: fiada k, trecho u0–u1 ao longo do eixo e o nome da parede */
+export interface BlocoTransversal { k: number; u0: number; u1: number; parede: string; }
+const PASSA = new Set(['enc', 'tela']);
+/**
+ * Blocos das paredes perpendiculares que atravessam esta parede (canto ou encontro em que a outra passa): nas fiadas
+ * em que a peça desta parede para na face da outra, o trecho fica com o bloco da outra parede, desenhado com um X
+ * (convenção do QiBuilder, pedido do dono de 12/11/2026). O bloco ocupa a espessura da outra parede, centrada no eixo
+ * dela. Onde a outra parede tem viga de concreto naquela fiada, não há bloco.
+ */
+export function blocosTransversais(l: Linha): BlocoTransversal[] {
+  const out: BlocoTransversal[] = [];
+  const esp = (os: Linha[]) => Math.max(...os.map(o => o.t));
+  const viga = (os: Linha[], k: number) => os.some(o => (o.cbeams ?? []).some(b => k >= b.k0 && k <= b.k1 && b.segs.length));
+  const nomes = (os: Linha[]) => os.map(o => o.label).join(', ');
+  l.courses.forEach((c, k) => {
+    const ps = c.pieces; if (!ps.length) return;
+    if (l.startO.length && PASSA.has(ps[0]!.endA ?? '') && !viga(l.startO, k)) { const ot = esp(l.startO); out.push({k, u0: -ot / 2, u1: ot / 2, parede: nomes(l.startO)}); }
+    if (l.endO.length && PASSA.has(ps[ps.length - 1]!.endB ?? '') && !viga(l.endO, k)) { const ot = esp(l.endO); out.push({k, u0: l.L - ot / 2, u1: l.L + ot / 2, parede: nomes(l.endO)}); }
+    for (const n of l.nodes) {
+      if (!n.others.length || viga(n.others, k)) continue;
+      const ot = esp(n.others), a = n.d - ot / 2;
+      if (ps.some(p => p.x0 < n.d - 0.5 && p.x1 > n.d + 0.5)) continue; // esta parede passa no nó
+      if (!ps.some(p => (p.endB === 'no' || p.endB === 'tela') && p.x1 <= a + 0.01 && p.x1 > a - 4)) continue;
+      out.push({k, u0: a, u1: n.d + ot / 2, parede: nomes(n.others)});
+    }
+  });
+  return out;
+}
+
 /** elevação da parede (paginação): peças por fiada, graute, armaduras, vãos, vigas de concreto, nichos e pilares */
 export function desenhoElevacao(l: Linha, ch: number, bh: number, medidas = false): Desenho {
   const prims: Primitiva[] = [], u0 = -l.t / 2, u1 = l.L + l.t / 2, topo = l.top;
@@ -116,6 +145,11 @@ export function desenhoElevacao(l: Linha, ch: number, bh: number, medidas = fals
     }
     prims.push({t: 'texto', c: 'texto', x: u0 - 6, y: z0 + bh / 2 - 3, h: 6, s: String(k + 1), al: 'dir'});
   });
+  // blocos das paredes que atravessam esta (retângulo com X)
+  for (const b of blocosTransversais(l)) {
+    const z0 = b.k * ch, z1 = z0 + bh;
+    prims.push(ret('referencia', b.u0, z0, b.u1, z1), {t: 'linha', c: 'referencia', x1: b.u0, y1: z0, x2: b.u1, y2: z1}, {t: 'linha', c: 'referencia', x1: b.u0, y1: z1, x2: b.u1, y2: z0});
+  }
   for (const b of l.cbeams) for (const [a, c] of b.segs) { prims.push(ret('concreto', a, b.y0, c, b.y1, CORES.concreto)); prims.push({t: 'texto', c: 'texto', x: a + 4, y: b.y1 - 9, h: 6, s: b.name}); }
   for (const o of l.ops) { prims.push(ret('vao', o.pos, o.sill, o.pos + o.w, o.sill + o.h, CORES.vao)); prims.push({t: 'texto', c: 'texto', x: o.pos + o.w / 2, y: o.sill + o.h / 2 - 4, h: 8, s: `${o.type === 'porta' ? 'P' : 'J'} ${fmt(o.w)}×${fmt(o.h)}`, al: 'centro'}); }
   for (const p of l.pockets) prims.push(ret('concreto', p.a, p.bot, p.b, p.top));

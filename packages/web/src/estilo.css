@@ -20,7 +20,7 @@
   /* blocos (os desenhos de bloco continuam claros, como na prancha) */
   --b-inteiro: #cfd4bf; --b-meio: #a8d3ba; --b-especial: #6f9c94; --b-comp: #d9b45a; --b-canaleta: #f7a37f; --b-j: #e98559;
   /* desenho sobre o fundo escuro */
-  --d-tinta: #e3e6d9; --d-tinta-2: #a6b6ab; --d-cota: #ff9a6e; --d-vao: #031f1b; --d-base: #6f8a80;
+  --d-tinta: #e3e6d9; --d-tinta-2: #a6b6ab; --d-cota: #ff9a6e; --d-vao: #031f1b; --d-base: #6f8a80; --d-transversal: #2a4a43;
   --fonte-titulo: 'Saira', 'Helvetica Neue', Arial, sans-serif;
   --fonte: 'Saira', 'Helvetica Neue', Arial, sans-serif;
   --chanfro: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
