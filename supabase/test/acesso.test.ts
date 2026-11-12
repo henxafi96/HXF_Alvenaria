@@ -1,5 +1,5 @@
 import {beforeAll, describe, expect, it} from 'vitest';
-import {bancoSupabase, type Banco, type Usuario} from './supabase-local';
+import {bancoSupabase, type Banco, type Usuario} from './supabase-local.mjs';
 
 /**
  * Regras de acesso do SaaS (decisões do dono, item 4): licença por assento, projetos da organização, uma sessão ativa

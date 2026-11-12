@@ -308,3 +308,24 @@ table.ct select { min-height: 34px; border: 1px solid var(--linha-2); border-rad
 .folha-propria { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; }
 .campos-folha td { font-size: 13px; padding: 2px 4px; }
 .campos-folha select { width: 100%; min-height: 30px; }
+
+/* nuvem (etapa 3) */
+.dialogo.nuvem { width: min(980px, 100%); }
+.nuvem-topo { display: flex; align-items: center; gap: 16px; }
+.nuvem-topo .bt-x { margin-left: auto; align-self: center; }
+.abas-nuvem { display: flex; gap: 4px; }
+.abas-nuvem button { min-height: 36px; padding: 0 14px; border: 1px solid var(--linha-2); border-radius: 18px; background: #fff; font-size: 14px; }
+.abas-nuvem button[aria-pressed='true'] { background: var(--verde); border-color: var(--verde); color: #fff; font-weight: 700; }
+.faixa-org { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 10px 14px; border-radius: 8px; background: var(--ok-fundo); color: var(--verde); font-size: 14px; }
+.faixa-org .alerta { color: var(--vermelho); font-weight: 700; }
+.form-nuvem { display: flex; flex-direction: column; gap: 12px; max-width: 420px; }
+.form-nuvem small { color: var(--texto-2); }
+.links-nuvem { display: flex; gap: 16px; }
+.lista-nuvem { display: flex; flex-direction: column; gap: 12px; }
+.lista-nuvem h3 { margin: 6px 0 0; font-size: 16px; color: var(--verde); }
+.lista-nuvem tr[aria-current='true'] td { background: #f3f7f1; }
+.faixa-acao { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; justify-content: space-between; }
+.faixa-acao > span { align-self: center; }
+.aviso-nuvem { position: fixed; top: 72px; right: 16px; z-index: 20; max-width: 520px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; border-radius: 10px; background: #fff; border: 2px solid var(--vermelho); color: var(--vermelho); box-shadow: 0 10px 30px rgba(21,40,38,.2); font-size: 14px; }
+.aviso-nuvem > span { flex: 1 1 100%; }
+.bt-principal:disabled { opacity: .55; }

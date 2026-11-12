@@ -15,11 +15,12 @@
     "typecheck": "tsc -p packages/core --noEmit && tsc -p packages/core/tsconfig.test.json && tsc -p packages/web",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check": "npm run typecheck && npm test && npm run build:prototipo && npm run fumaca && npm run build:web && npm run fumaca:web",
+    "check": "npm run typecheck && npm test && npm run build:prototipo && npm run fumaca && npm run build:web && npm run fumaca:web && npm run fumaca:nuvem",
     "fumaca": "node prototipo/scripts/fumaca.mjs",
     "build:web": "npm run build -w @hxf/web",
     "dev": "npm run dev -w @hxf/web",
-    "fumaca:web": "node packages/web/fumaca.mjs"
+    "fumaca:web": "node packages/web/fumaca.mjs",
+    "fumaca:nuvem": "node packages/web/fumaca-nuvem.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.16",
