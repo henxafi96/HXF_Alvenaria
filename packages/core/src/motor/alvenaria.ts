@@ -44,6 +44,17 @@ export const ARG: FaixaArgamassa[] = [
 export const BARS: {d: number; A: number}[] = [{d: 6.3, A: 0.312}, {d: 8, A: 0.503}, {d: 10, A: 0.785}, {d: 12.5, A: 1.227}, {d: 16, A: 2.011}];
 /** barras da alvenaria armada: mínimo Ø8 (decisão do revisor de 11/11/2026: não se usa Ø6,3 em alvenaria estrutural) */
 export const BARS_ALVENARIA = BARS.filter(b => b.d >= 8);
+/**
+ * Platibanda: a parede passa da laje principal que a apoia (sem laje no topo). Devolve o nível da laje mais alta que
+ * apoia a parede abaixo do topo e a altura da platibanda acima dela (cm), ou null (parede com laje no topo, sem laje,
+ * ou só lajes de nível intermediário). Lajes de nível intermediário (patamares) não contam como travamento.
+ */
+export function alturaPlatibanda(l: Pick<Linha, 'top' | 'sup'>): {laje: number; hp: number} | null {
+  const princ = (l.sup ?? []).filter(x => !x.s.nv);
+  if (!princ.length || princ.some(x => x.s.level >= l.top - 1)) return null;
+  const laje = Math.max(...princ.map(x => x.s.level));
+  return laje > 0 ? {laje, hp: l.top - laje} : null;
+}
 /** treliça plana de junta (CA-60), 2 fios longitudinais */
 export const TRELICAS: {nome: string; d: number; A: number}[] = [
   {nome: 'treliça plana Ø4,2', d: 4.2, A: 2 * 0.139}, {nome: 'treliça plana Ø5,0', d: 5.0, A: 2 * 0.196}, {nome: 'treliça plana Ø6,0', d: 6.0, A: 2 * 0.283}
@@ -215,6 +226,8 @@ export interface LinhaVerif {
   p: PainelCalc; NG: number; NQ: number; nG?: number; nQ?: number;
   h?: number; lam?: number; R?: number; gmW?: number; checks: Verif[]; sd?: number; fpkReq?: number;
   fora?: {w: number; Mk: number; sc: number; tens: number; ftd: number; AsM: number; sp: number | null} | null; foraBar?: string;
+  /** platibanda acima da laje que trava a parede: altura (cm), nível da laje (cm), esbeltez e vento em balanço */
+  plat?: {hp: number; laje: number; lam: number; w: number; Mk: number; tens: number; ftd: number; AsM: number; sp: number | null} | null; platBar?: string;
   plano?: {V: number; M: number; tau: number; fvd: number; fvk: number; sc: number; st: number; ftd: number; As: number} | null;
   fbk?: number | null; okC?: boolean; graute?: number; fpkEf?: number; ok?: boolean;
 }
@@ -506,7 +519,10 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
     // verificações (repetidas se a faixa da argamassa mudar com a f_a especificada do nível)
     const verify = (arg: FaixaArgamassa) => { for (const r of rows) {
       const p = r.p, t = p.t, Lp = p.L, A = t * Lp, nG = r.nG!, nQ = r.nQ!;
-      const h: number = p.l.top / 100, lam = h / t, R = 1 - Math.pow(lam / 40, 3);
+      // platibanda (pedido do dono de 12/11/2026): a laje principal apoiada abaixo do topo, sem laje no topo, trava a
+      // parede; a altura efetiva do trecho de baixo vai até essa laje e o trecho acima é verificado como balanço
+      const plat = alturaPlatibanda(p.l);
+      const h: number = (plat ? plat.laje : p.l.top) / 100, lam = h / t, R = 1 - Math.pow(lam / 40, 3);
       // casa térrea com alvenaria de 9 cm: γm = 3,0 e λ ≤ 30 (NBR 16868-1; manual, item 3.1)
       const terrea9 = nPav === 1 && t <= 0.095, gmW = terrea9 ? 3.0 : gm, lamMax = terrea9 ? 30 : 24;
       Object.assign(r, {h, lam, R, gmW, checks: []});
@@ -532,6 +548,30 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
         r.fora = {w, Mk, sc, tens, ftd, AsM, sp};
         fpkReq = Math.max(fpkReq, sc * gmW / 0.7);
         r.checks.push({k: 'tração (vento fora do plano)', ok: true, arm: tens > ftd, txt: tens <= ftd ? `σ_t = ${fmt3(tens)} ≤ f_td = ${fmt3(ftd)} MPa` : `σ_t = ${fmt3(tens)} > ${fmt3(ftd)} MPa → armar: ${r.foraBar}`});
+      }
+      delete r.plat; delete r.platBar;
+      if (plat) {
+        // platibanda em balanço, topo livre: h_ef = 2·h_p (NBR 16868-1, altura efetiva de parede com a borda superior
+        // livre; a confirmar pelo revisor); carga só o peso próprio; vento em balanço M = w·h_p²/2 na altura da laje
+        const hp = plat.hp / 100, lamP = 2 * hp / t, Rp = 1 - Math.pow(Math.min(lamP, 40) / 40, 3), Ng = P.pPar * hp;
+        r.checks.push({k: 'platibanda: esbeltez', ok: lamP <= lamMax + 1e-9, txt: `platibanda de ${fmt(plat.hp)} cm acima da laje a ${fmt(plat.laje)} cm: λ = 2·${fmt(plat.hp)}/${fmt(t * 100)} = ${fmt(lamP)} ≤ ${lamMax} (topo livre, h_ef = 2·h)`});
+        let w = 0, Mk = 0, tens = 0, AsM = 0, sp: number | null = null, sc = g * Ng / (t * Rp) / 1000;
+        const ftd = arg.ftN / gm;
+        if (P.vento && p.ext) {
+          w = qz(L.z1) * P.cp; Mk = w * hp * hp / 2;
+          const Wm = t * t / 6, K = 1.5;
+          sc = g * Ng / (t * Rp) / 1000 + g * Mk / (Wm * K) / 1000;
+          tens = (g * Mk / Wm - 0.9 * Ng / t) / 1000;
+          if (tens > ftd) {
+            AsM = Math.max(0, (g * Mk * 100 / (0.85 * t * 50) - 0.9 * Ng) / fyd50);
+            const bar = BARS_ALVENARIA.find(b => AsM <= 0 || b.A / AsM * 100 >= 40) || BARS_ALVENARIA[BARS_ALVENARIA.length - 1]!;
+            sp = AsM > 0 ? Math.min(120, Math.floor(bar.A / AsM * 100 / 5) * 5) : 120;
+            r.platBar = `Ø${String(bar.d).replace('.', ',')} a cada ${sp} cm`;
+          }
+          r.checks.push({k: 'platibanda: vento (balanço)', ok: true, arm: tens > ftd, txt: `M_k = w·h_p²/2 = ${fmt3(w)}·${fmt(hp)}²/2 = ${fmt3(Mk)} kN·m/m; ${tens <= ftd ? `σ_t = ${fmt3(tens)} ≤ f_td = ${fmt3(ftd)} MPa` : `σ_t = ${fmt3(tens)} > ${fmt3(ftd)} MPa → armar na base da platibanda: ${r.platBar}`}`});
+        }
+        fpkReq = Math.max(fpkReq, sc * gmW / 0.7);
+        r.plat = {hp: plat.hp, laje: plat.laje, lam: lamP, w, Mk, tens, ftd, AsM, sp};
       }
       r.plano = null;
       if (p.lat && p.lat.share > 0) {
