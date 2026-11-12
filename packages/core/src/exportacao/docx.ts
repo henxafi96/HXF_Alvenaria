@@ -1,7 +1,7 @@
 /**
  * Gravador de documento .docx (Office Open XML, ECMA-376 parte 1, WordprocessingML) sem dependências, para o memorial
  * de cálculo editável: título, títulos de seção nos estilos de título do Word (entram no sumário), parágrafos com
- * negrito/itálico, itens, notas, tabelas com cabeçalho em laranja #F1662E repetido nas páginas, sumário como campo
+ * negrito/itálico e índices subscritos (f_bk → f com bk subscrito), itens, notas, tabelas com cabeçalho em laranja #F1662E repetido nas páginas, sumário como campo
  * TOC (o Word pede para atualizar ao abrir), rodapé com "Página n de N", A4 com margens de 3 cm (esquerda e topo) e
  * 2 cm (direita e base), fonte Arial 10, idioma pt-BR.
  */
@@ -34,9 +34,29 @@ export function trechosDeHtml(s: string): Trecho[] {
   return out;
 }
 
+/**
+ * Símbolos das memórias com índice em texto puro ("f_bk", "σ_d", "A_s,mín", "ℓ_b,nec", "V_Rd1") em pedaços com o
+ * índice marcado, para sair subscrito no Word. O símbolo é uma letra só (latina, grega ou ℓ) que não continua uma
+ * palavra; o índice são letras e algarismos, com qualificadores depois de vírgula sem espaço (",mín", ",nec").
+ * Nomes de código como "EST_TIPOS" não casam (a letra antes do "_" continua uma palavra).
+ */
+export function comIndices(t: string): {t: string; sub?: true}[] {
+  const out: {t: string; sub?: true}[] = [], re = /(?<![\p{L}\p{N}_])([\p{L}])_([\p{L}\p{N}]+(?:,[\p{L}]+)*)/gu;
+  let i = 0;
+  for (const m of t.matchAll(re)) {
+    out.push({t: t.slice(i, m.index! + 1)}, {t: m[2]!, sub: true});
+    i = m.index! + m[0].length;
+  }
+  out.push({t: t.slice(i)});
+  return out.filter(x => x.t);
+}
+
 const run = (x: Trecho, extra = ''): string => {
   const pr = (x.b ? '<w:b/>' : '') + (x.i ? '<w:i/>' : '') + extra;
-  return `<w:r>${pr ? `<w:rPr>${pr}</w:rPr>` : ''}<w:t xml:space="preserve">${esc(x.t)}</w:t></w:r>`;
+  return comIndices(x.t).map(p => {
+    const q = pr + (p.sub ? '<w:vertAlign w:val="subscript"/>' : '');
+    return `<w:r>${q ? `<w:rPr>${q}</w:rPr>` : ''}<w:t xml:space="preserve">${esc(p.t)}</w:t></w:r>`;
+  }).join('');
 };
 const par = (estilo: string | null, conteudo: string, ppr = ''): string => `<w:p>${estilo || ppr ? `<w:pPr>${estilo ? `<w:pStyle w:val="${estilo}"/>` : ''}${ppr}</w:pPr>` : ''}${conteudo}</w:p>`;
 const LARGURA = 11906 - 1701 - 1134; // área útil do A4 em twips

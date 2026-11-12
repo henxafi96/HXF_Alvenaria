@@ -1,7 +1,7 @@
 /* Memorial de cálculo (.docx): documento montado com as memórias do motor e o gravador WordprocessingML. */
 import {readFileSync} from 'node:fs';
 import {describe, expect, it} from 'vitest';
-import {CALC_VERSION, trechosDeHtml, escreverDocx, memorialDeCalculo, docxMemorial, modeloPadrao, type BlocoDoc} from '../src';
+import {CALC_VERSION, comIndices, trechosDeHtml, escreverDocx, memorialDeCalculo, docxMemorial, modeloPadrao, type BlocoDoc} from '../src';
 import {migrate, paginate, floorView, calcStructure, concAll, fundAll, fundAutoEls} from '../src/motor';
 
 function projeto(nome: string) {
@@ -19,6 +19,19 @@ describe('memórias do motor em trechos de Word', () => {
     expect(trechosDeHtml('A_s = 2 cm² → <b>Ø6,3 c/11</b>; a &lt; b &amp; <span>c</span>')).toEqual([
       {t: 'A_s = 2 cm² → '}, {t: 'Ø6,3 c/11', b: true}, {t: '; a < b & c'}
     ]);
+  });
+});
+
+describe('índices subscritos', () => {
+  it('f_bk, σ_d, A_s,mín, ℓ_b,nec e V_Rd1 têm o índice separado; nomes de código e "____" ficam como estão', () => {
+    expect(comIndices('f_bk = 6 MPa; σ_d ≤ f_d')).toEqual([{t: 'f'}, {t: 'bk', sub: true}, {t: ' = 6 MPa; σ'}, {t: 'd', sub: true}, {t: ' ≤ f'}, {t: 'd', sub: true}]);
+    expect(comIndices('A_s,mín = 0,15%·b·d')).toEqual([{t: 'A'}, {t: 's,mín', sub: true}, {t: ' = 0,15%·b·d'}]);
+    expect(comIndices('ℓ_b,nec, V_Rd1')).toEqual([{t: 'ℓ'}, {t: 'b,nec', sub: true}, {t: ', V'}, {t: 'Rd1', sub: true}]);
+    expect(comIndices('EST_TIPOS casa_29 ________ x_ y')).toEqual([{t: 'EST_TIPOS casa_29 ________ x_ y'}]);
+  });
+  it('no .docx o índice sai num run com vertAlign subscript, com o negrito do trecho', () => {
+    const s = new TextDecoder().decode(escreverDocx({titulo: 'T', blocos: [{k: 'p', r: [{t: 'f_bk', b: true}]}]}));
+    expect(s).toContain('<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">f</w:t></w:r><w:r><w:rPr><w:b/><w:vertAlign w:val="subscript"/></w:rPr><w:t xml:space="preserve">bk</w:t></w:r>');
   });
 });
 
