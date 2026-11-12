@@ -45,7 +45,7 @@ export function Entregaveis({A, S, calculando = false, trocar, aoPendencias}: {A
   }, [A]);
   // o projeto que gerou o resultado (com o cálculo em segundo plano, S pode estar um passo à frente)
   const E = {S: A.S, pag: A.pag, fund: A.fund, conc: A.conc, alv: A.alv, aco};
-  const pranchas = useMemo(() => gerarPranchas(E, M, D), [A, JSON.stringify(M), JSON.stringify(D)]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pranchas = useMemo(() => gerarPranchas(E, M, D, S.pranchas ?? null), [A, JSON.stringify(M), JSON.stringify(D), JSON.stringify(S.pranchas ?? null)]); // eslint-disable-line react-hooks/exhaustive-deps
   const [ver, setVer] = useState(0);
   const atual = pranchas[Math.min(ver, pranchas.length - 1)];
 

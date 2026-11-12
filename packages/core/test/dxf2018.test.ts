@@ -26,9 +26,10 @@ function ler(txt: string) {
 
 describe('documento CAD', () => {
   const {S, pag} = casa(), M = modeloPadrao(), P = gerarPranchas({S, pag}, M, D), doc = documentoCad(P, M);
-  it('um layout por prancha e uma janela por vista; o papel é o da prancha', () => {
+  it('um layout por prancha e uma janela por viewport (as seções da canaleta dividem uma); o papel é o da prancha', () => {
     expect(doc.layouts.length).toBe(P.length);
-    doc.layouts.forEach((l, i) => { expect(l.janelas.length).toBe(P[i]!.vistas.length); expect(l.W).toBe(841); expect(l.H).toBe(594); });
+    doc.layouts.forEach((l, i) => { expect(l.janelas.length).toBe((P[i]!.viewports ?? P[i]!.vistas).length); expect(l.W).toBe(841); expect(l.H).toBe(594); });
+    expect(P.flatMap(p => p.viewports ?? []).some(v => v.grupo && v.vistas.length === 2 && v.nome.startsWith('Seções da canaleta'))).toBe(true);
   });
   it('a janela leva o modelo ao mesmo lugar da folha que a vista: papel = v.x + (x − x0)·10/escala', () => {
     const v = P[0]!.vistas[0]!, j = doc.layouts[0]!.janelas[0]!, d = v.desenho;
@@ -66,7 +67,7 @@ describe('DXF AutoCAD 2018', () => {
     const lays = objs.filter(o => o.tipo === 'LAYOUT');
     expect(lays.map(o => o.g.filter(x => x[0] === 1).pop()![1])).toEqual(['Model', ...P.map(p => `${String(p.folha).padStart(2, '0')} ${p.titulo}`.replace(/[<>/\\":;?*|=,`]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60))]);
     const vps = objs.filter(o => o.tipo === 'VIEWPORT');
-    expect(vps.length).toBe(P.reduce((a, p) => a + p.vistas.length + 1, 0));
+    expect(vps.length).toBe(P.reduce((a, p) => a + (p.viewports ?? p.vistas).length + 1, 0));
     expect(val(vps[0]!, 69)).toBe('1');
     // a 1ª prancha é o *Paper_Space (entidades na seção ENTITIES com 67 = 1); as outras ficam nos blocos *Paper_SpaceN
     const brs = objs.filter(o => o.tipo === 'BLOCK_RECORD').map(o => val(o, 2));

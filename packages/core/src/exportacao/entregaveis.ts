@@ -18,7 +18,8 @@ import type {ResultadoAlvenaria} from '../motor/alvenaria';
 import type {ElementosFundacao, ParamFund, ResultadoFundacao} from '../motor/fundacoes';
 import {quantitativoAlvenaria} from '../resultados/quantitativo';
 import {desenhoFiada, desenhoFundacao, limitesDe, type Desenho, type Primitiva} from './desenho';
-import {distribuir, distribuirItens, papelDaPrancha, tabelaPapel, tabelasEmFolhas, areaUtil, tituloDaVista, type ModeloExportacao, type DadosProjeto, type Prancha} from './prancha';
+import {distribuirItens, papelDaPrancha, tabelaPapel, tabelasEmFolhas, areaUtil, limitesNaFolha, ordemDeLeitura, tituloDaViewport, type ModeloExportacao, type DadosProjeto, type Prancha, type ViewportPrancha, type Vista} from './prancha';
+import {conciliarArranjo, problemasDoArranjo, type ArranjoPranchas, type ItemCatalogo} from './arranjo';
 import {legendaBlocos, notasDeProjeto, tabelaPinos} from './notas';
 import {vistas3D, type Cena3D} from './vistas3d';
 
@@ -235,28 +236,60 @@ export function cenaDoProjeto(E: EntradaEntregaveis): Cena3D {
   };
 }
 
-/** pranchas numeradas (folha n de N), com carimbo, títulos das vistas e tabelas */
-export function gerarPranchas(E: EntradaEntregaveis, M: ModeloExportacao, D: DadosProjeto): Prancha[] {
-  const base: Omit<Prancha, 'folha' | 'total' | 'papel'>[] = [];
-  const grupos = desenhosDoProjeto(E, M);
-  if ((M.leiaute ?? 'nbr') === 'coluna') {
-    // padrão do escritório: os grupos seguem um atrás do outro e dividem a folha (ex.: 1ª e 2ª fiadas e formas
-    // do mesmo pavimento numa A1); o conteúdo da folha lista os grupos que estão nela
-    const grupoDe = new Map<Desenho, string>();
-    const itens = grupos.flatMap(g => g.desenhos.map((desenho, i) => { grupoDe.set(desenho, g.grupo); return {desenho, escala: g.escalas?.[i] ?? g.escala}; }));
-    for (const fl of distribuirItens(itens, M)) {
-      const nomes = [...new Set(fl.vistas.map(v => grupoDe.get(v.desenho)!))];
-      // grupos sem repetir o pavimento: "Plantas das fiadas e modulação das paredes - Térreo e Superior"
-      const e = (xs: string[]) => (xs.length === 1 ? xs[0]! : `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}`);
-      const bases = [...new Set(nomes.map(n => n.split(' · ')[0]!))].map((n, i) => (i ? n.charAt(0).toLowerCase() + n.slice(1) : n));
-      const pavs = [...new Set(nomes.map(n => n.split(' · ')[1]).filter((x): x is string => !!x))];
-      const titulo = e(bases) + (pavs.length ? ` - ${e(pavs)}` : '');
-      base.push({titulo, formato: M.formato, vistas: fl.vistas, escalas: fl.escalas, avisos: fl.avisos});
-    }
-  } else for (const g of grupos) {
-    const folhas = g.escalas ? distribuirItens(g.desenhos.map((desenho, i) => ({desenho, escala: g.escalas![i] ?? g.escala})), M) : distribuir(g.desenhos, g.escala, M);
-    folhas.forEach((fl, i) => base.push({titulo: folhas.length > 1 ? `${g.grupo} (${i + 1}/${folhas.length})` : g.grupo, formato: M.formato, vistas: fl.vistas, escalas: fl.escalas, avisos: fl.avisos}));
+/**
+ * Catálogo dos desenhos do projeto (Prancha → Viewport → Desenho): uma chave estável por desenho ("grupo|título"),
+ * a família (o grupo de prancha), a escala padrão e o grupo de viewport. Vigas, seções das vigas e seções da
+ * canaleta de cada pavimento vão em viewports de grupo; o resto, uma viewport por desenho.
+ */
+export function catalogoDesenhos(E: EntradaEntregaveis, M: ModeloExportacao): ItemCatalogo[] {
+  const out: ItemCatalogo[] = [], vistas = new Map<string, number>();
+  for (const g of desenhosDoProjeto(E, M)) {
+    const [base, pav] = g.grupo.split(' · ') as [string, string | undefined];
+    const itens = g.desenhos.map((desenho, i) => {
+      const escala = g.escalas?.[i] ?? g.escala;
+      let vp: ItemCatalogo['vp'] = null;
+      if (base === 'Armação das vigas') vp = desenho.titulo.startsWith('Seção A-A') ? {gid: 'secoes-vigas', nome: 'Seções das vigas'} : {gid: 'vigas', nome: 'Vigas'};
+      else if (base.startsWith('Modulação das paredes') && escala === 5) vp = {gid: `canaleta|${pav ?? ''}`, nome: `Seções da canaleta${pav ? ` - ${pav}` : ''}`};
+      const k0 = `${g.grupo}|${desenho.titulo}`, n = (vistas.get(k0) ?? 0) + 1; vistas.set(k0, n);
+      return {chave: n > 1 ? `${k0}#${n}` : k0, desenho, escala, familia: g.grupo, vp};
+    });
+    // nas vigas, as elevações primeiro e as seções depois (duas viewports)
+    out.push(...(base === 'Armação das vigas' ? [...itens.filter(x => x.vp?.gid === 'vigas'), ...itens.filter(x => x.vp?.gid !== 'vigas')] : itens));
   }
+  return out;
+}
+
+/** título da prancha pelas famílias dos desenhos dela, sem repetir o pavimento: "Plantas das fiadas e modulação das paredes - Térreo e Superior" */
+function tituloDasFamilias(nomes: string[]): string {
+  const e = (xs: string[]) => (xs.length === 1 ? xs[0]! : `${xs.slice(0, -1).join(', ')} e ${xs[xs.length - 1]}`);
+  const bases = [...new Set(nomes.map(n => n.split(' · ')[0]!))].map((n, i) => (i ? n.charAt(0).toLowerCase() + n.slice(1) : n));
+  const pavs = [...new Set(nomes.map(n => n.split(' · ')[1]).filter((x): x is string => !!x))];
+  return e(bases) + (pavs.length ? ` - ${e(pavs)}` : '');
+}
+
+/** pranchas (ainda sem papel nem numeração) a partir do arranjo: vistas, viewports, título, escalas e avisos */
+export function pranchasDoArranjo(arr: ArranjoPranchas, catalogo: readonly ItemCatalogo[], M: ModeloExportacao): Omit<Prancha, 'folha' | 'total' | 'papel'>[] {
+  const cat = new Map(catalogo.map(i => [i.chave, i])), prob = problemasDoArranjo(arr, catalogo);
+  const titulos = arr.folhas.map(f => tituloDasFamilias([...new Set(f.viewports.flatMap(v => v.desenhos.map(d => cat.get(d.chave)!.familia)))]));
+  return arr.folhas.map((f, i) => {
+    const vistas: Vista[] = [], viewports: ViewportPrancha[] = [];
+    for (const v of f.viewports) {
+      const idx: number[] = [];
+      for (const d of v.desenhos) { idx.push(vistas.length); vistas.push({desenho: cat.get(d.chave)!.desenho, escala: v.escala, x: d.x, y: d.y}); }
+      viewports.push({id: v.id, nome: v.nome, escala: v.escala, vistas: idx, grupo: !!v.gid});
+    }
+    // folhas seguidas com o mesmo título, no leiaute NBR: "(1/3)"
+    const iguais = titulos.map((t, j) => [t, j] as const).filter(([t]) => t === titulos[i]), n = iguais.findIndex(([, j]) => j === i);
+    const titulo = (M.leiaute ?? 'nbr') !== 'coluna' && iguais.length > 1 ? `${titulos[i]} (${n + 1}/${iguais.length})` : titulos[i]!;
+    const escalas = [...new Set(f.viewports.filter(v => !v.desenhos.every(d => cat.get(d.chave)!.desenho.semEscala)).map(v => v.escala))];
+    return {titulo, formato: M.formato, vistas, viewports, escalas, avisos: prob[i] ?? []};
+  });
+}
+
+/** pranchas numeradas (folha n de N), com carimbo, títulos das vistas e tabelas; arranjo: o guardado no projeto (conciliado) */
+export function gerarPranchas(E: EntradaEntregaveis, M: ModeloExportacao, D: DadosProjeto, arranjo?: ArranjoPranchas | null): Prancha[] {
+  const catalogo = catalogoDesenhos(E, M);
+  const base: Omit<Prancha, 'folha' | 'total' | 'papel'>[] = pranchasDoArranjo(conciliarArranjo(arranjo, catalogo, M), catalogo, M);
   const extras = new Map<number, Primitiva[]>();
   const rows = barrasDoProjeto(E);
   if (M.pranchas.ferros && (rows.length || (E.conc?.trel ?? []).length)) {
@@ -314,7 +347,15 @@ export function gerarPranchas(E: EntradaEntregaveis, M: ModeloExportacao, D: Dad
   const coluna = {notas: notasDeProjeto(E.S, E.alv ?? null, M.notas ?? ''), pinos: tabelaPinos(), legenda: legendaBlocos(E.S.config)};
   return base.map((p, i) => {
     const papel = papelDaPrancha({...p, folha: i + 1, total}, M, D, coluna);
-    p.vistas.forEach((v, j) => papel.push(...tituloDaVista(v, j + 1, M)));
+    // títulos: um por viewport, numerados na ordem de leitura (fileiras de cima para baixo, da esquerda para a
+    // direita); nas viewports de grupo, o nome de cada desenho acima dele
+    const vps = p.viewports ?? p.vistas.map((v, j) => ({id: String(j), nome: v.desenho.titulo, escala: v.escala, vistas: [j], grupo: false}));
+    const caixas = vps.map(vp => ({vp, L: vp.vistas.map(j => limitesNaFolha(p.vistas[j]!)).reduce((a, b) => ({x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1)}))}));
+    ordemDeLeitura(caixas).forEach(({vp, L}, j) => {
+      const semEscala = vp.vistas.every(k => p.vistas[k]!.desenho.semEscala);
+      papel.push(...tituloDaViewport(L, vp.nome, vp.escala, semEscala, j + 1, M));
+      if (vp.grupo) for (const k of vp.vistas) { const Lk = limitesNaFolha(p.vistas[k]!); papel.push({t: 'texto', c: 'texto', x: Lk.x0, y: Lk.y1 + 2, h: 3, s: p.vistas[k]!.desenho.titulo.toUpperCase(), al: 'esq', negrito: true, fonte: 'titulo'}); }
+    });
     papel.push(...(extras.get(i) ?? []));
     return {...p, papel, folha: i + 1, total};
   });
