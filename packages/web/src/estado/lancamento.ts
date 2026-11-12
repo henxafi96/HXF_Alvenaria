@@ -4,14 +4,14 @@
  * ficam no core; aqui só se decide qual chamar.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import {useCallback, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   encaixar, referenciasDeEncaixe, ortogonal, paredeEm, posicaoNaParede, horizontal, comprimento,
-  novaParede, novaViga, novaLaje, novaEscada, novaAbertura, novoPontoGraute, novoPilar, inicioModulado,
+  novaParede, novaViga, novaLaje, novaEscada, novoPontoGraute, novoPilar, inicioModulado, aberturaPelaPonta, pontoDaParede,
   moverParede, moverPonta, moverPontaViga, moverCanto, transladar, modulo,
   novoBloco, novaSapata, novaBaldrame, novoRadier, moverFundacao, moverAlcaFundacao, LISTA_FUND,
   type PavimentoL, type TipoElemento, type TipoFundacao, type Ponto, type TipoEncaixe, type ConfigLancamento, type ParedeL,
-  type NivelL, type ElementosFundacao, pontosDaBase, pontoNoQuadrante
+  type NivelL, type ElementosFundacao, pontosDaBase, pontoNoQuadrante, type MedidasAbertura
 } from '@hxf/core';
 import type {Interacao, PontoDesenho} from '../vistas/Desenho2D';
 
@@ -23,8 +23,8 @@ export const FERRAMENTAS: Ferramenta[] = [
   SELECIONAR,
   {id: 'parede', rotulo: 'Estrutural', tecla: 'W', grupo: 'Paredes', dica: 'Parede estrutural: clique no início e no fim; as paredes seguintes continuam do último ponto. Esc ou botão direito encerra.'},
   {id: 'vedacao', rotulo: 'Vedação', tecla: 'Q', grupo: 'Paredes', dica: 'Parede de vedação: clique no início e no fim; continua do último ponto. Esc ou botão direito encerra.'},
-  {id: 'porta', rotulo: 'Porta', tecla: 'D', grupo: 'Paredes', dica: 'Porta: clique sobre a parede. O vão entra modulado (91 × 220 na família 29) e pode ser ajustado no painel.'},
-  {id: 'janela', rotulo: 'Janela', tecla: 'J', grupo: 'Paredes', dica: 'Janela: clique sobre a parede. O vão entra modulado, com peitoril e topo em fiadas inteiras.'},
+  {id: 'porta', rotulo: 'Porta', tecla: 'D', grupo: 'Paredes', dica: 'Porta: clique numa ponta do vão sobre a parede e depois no lado em que ele segue. Largura e altura na barra acima do desenho.'},
+  {id: 'janela', rotulo: 'Janela', tecla: 'J', grupo: 'Paredes', dica: 'Janela: clique numa ponta do vão sobre a parede e depois no lado em que ele segue. Largura, altura e peitoril na barra acima do desenho.'},
   {id: 'laje', rotulo: 'Laje', tecla: 'L', grupo: 'Concreto', dica: 'Laje: clique em dois cantos opostos, nos eixos das paredes de apoio.'},
   {id: 'viga', rotulo: 'Viga', tecla: 'B', grupo: 'Concreto', dica: 'Viga aérea: clique no início e no fim, sobre o eixo das paredes de apoio.'},
   {id: 'escada', rotulo: 'Escada', tecla: 'E', grupo: 'Concreto', dica: 'Escada: clique em dois cantos opostos. Sobe no sentido do lado maior; o sentido e os níveis mudam no painel.'},
@@ -53,7 +53,7 @@ export interface Previa {
   /** retângulo em andamento (laje, escada ou radier) */
   retangulo: {a: Ponto; b: Ponto; tipo: FerramentaId} | null;
   /** parede sob o cursor e o elemento que entraria nela (abertura, graute, pilar, bloco ou sapata) */
-  alvo: {parede: ParedeL | null; abertura?: any; graute?: any; pilar?: any; ponto?: Ponto} | null;
+  alvo: {parede: ParedeL | null; abertura?: any; graute?: any; pilar?: any; ponto?: Ponto; /** ponta de abertura sob o cursor (antes do 1º clique) */ ponta?: Ponto} | null;
   /** lançamento por quadrante: referência clicada e o ponto que sai dela no quadrante do cursor */
   quadrante?: {r: Ponto; q: Ponto} | null;
 }
@@ -63,6 +63,9 @@ const SEM_PREVIA: Previa = {cursor: null, segmento: null, retangulo: null, alvo:
 export interface ModoQuadrante { ativo: boolean; dx: number; dy: number; }
 /** padrão do dono (12/11/2026): a planta de arquitetura costuma ter paredes de 15 cm → 7,5 × 7,5 */
 export const QUADRANTE_PADRAO: ModoQuadrante = {ativo: false, dx: 7.5, dy: 7.5};
+/** medidas das aberturas escolhidas antes do lançamento (vazio = padrão modulado) */
+export interface MedidasAberturas { porta: MedidasAbertura; janela: MedidasAbertura; }
+export const MEDIDAS_PADRAO: MedidasAberturas = {porta: {}, janela: {}};
 
 let contador = 0;
 export const novoId = (): string => Date.now().toString(36).slice(-5) + (++contador).toString(36) + Math.random().toString(36).slice(2, 5);
@@ -82,12 +85,17 @@ interface Args {
   sel: Sel | null; setSel: (s: Sel | null) => void;
   /** paredes por quadrante (opcional; desligado = clique direto no eixo) */
   quadrante?: ModoQuadrante;
+  /** medidas das portas e janelas a lançar */
+  medidas?: MedidasAberturas;
 }
 
-export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarFund, ferramenta, setFerramenta, sel, setSel, quadrante = QUADRANTE_PADRAO}: Args) {
+export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarFund, ferramenta, setFerramenta, sel, setSel, quadrante = QUADRANTE_PADRAO, medidas = MEDIDAS_PADRAO}: Args) {
   const [inicio, setInicio] = useState<Ponto | null>(null);
   /** referência já clicada (quadrante): o próximo clique escolhe o quadrante */
   const [refQ, setRefQ] = useState<Ponto | null>(null);
+  /** abertura pela ponta: parede e ponta já clicadas; o próximo clique dá o sentido */
+  const [pontaAb, setPontaAb] = useState<{wallId: string; a: number} | null>(null);
+  useEffect(() => { setPontaAb(null); }, [ferramenta, pav.id]);
   const porQuadrante = quadrante.ativo && (ferramenta === 'parede' || ferramenta === 'vedacao') && !fundacao;
   const [previa, setPrevia] = useState<Previa>(SEM_PREVIA);
   const [pavArrasto, setPavArrasto] = useState<PavimentoL | null>(null);
@@ -105,7 +113,7 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
   const refsSem = useCallback((id: string) => comBase(referenciasDeEncaixe([...pav.walls.filter(w => w.id !== id), ...pav.beams.filter(b => b.id !== id), ...(fundacao ? els.baldrames.filter(b => b.id !== id) : []), ...(pavBaixo?.walls ?? [])])), [pav, pavBaixo, fundacao, els, comBase]);
   const prender = useCallback((p: PontoDesenho, r = refs) => encaixar(p, r, TOL_PX / p.s, malha), [refs, malha]);
 
-  const cancelar = useCallback(() => { setInicio(null); setRefQ(null); setPrevia(p => ({...SEM_PREVIA, cursor: p.cursor})); }, []);
+  const cancelar = useCallback(() => { setInicio(null); setRefQ(null); setPontaAb(null); setPrevia(p => ({...SEM_PREVIA, cursor: p.cursor})); }, []);
   const passo = (v: number) => Math.round(v / malha) * malha;
 
   /** operação de arrasto de um elemento de fundação */
@@ -157,14 +165,18 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
   }, [pav, C, malha, prender, refsSem]);
 
   const previaDoAlvo = useCallback((p: PontoDesenho): Previa['alvo'] => {
+    if (pontaAb && (ferramenta === 'porta' || ferramenta === 'janela')) {
+      const wa = pav.walls.find(x => x.id === pontaAb.wallId);
+      if (wa) { const a2 = posicaoNaParede(wa, p); return {parede: wa, abertura: aberturaPelaPonta(C, wa, ferramenta, pontaAb.a, a2 >= pontaAb.a ? 1 : -1, medidas[ferramenta], 'previa')}; }
+    }
     const w = paredeEm(pav.walls, C, p, TOL_PX / p.s);
     if (ferramenta === 'bloco' || ferramenta === 'sapata') return {parede: null, ponto: prender(p)};
     if (ferramenta === 'pilar') { const q = prender(p); return {parede: w, pilar: novoPilar(pav, C, q, paredeEm(pav.walls, C, q, TOL_PX / p.s), 'previa')}; }
     if (!w) return {parede: null};
     const a = posicaoNaParede(w, p);
-    if (ferramenta === 'porta' || ferramenta === 'janela') return {parede: w, abertura: novaAbertura(C, w, ferramenta, a, 'previa')};
+    if (ferramenta === 'porta' || ferramenta === 'janela') return {parede: w, ponta: pontoDaParede(w, a)};
     return {parede: w, graute: novoPontoGraute(C, w, a, 'previa')};
-  }, [pav, C, ferramenta, prender]);
+  }, [pav, C, ferramenta, prender, pontaAb, medidas]);
 
   const interacao: Interacao = {
     cursor: ferramenta === 'selecionar' ? 'default' : 'crosshair',
@@ -289,21 +301,32 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
         editar(pav.id, f => { f.pillars.push(novoPilar(f, C, q, w, id)); });
         setSel({tipo: 'pilar', id}); return;
       }
+      if ((ferramenta === 'porta' || ferramenta === 'janela') && pontaAb) {
+        // 2º clique da abertura: o sentido em que o vão segue a partir da ponta (como no QiBuilder)
+        const tipo = ferramenta, wa = pav.walls.find(k => k.id === pontaAb.wallId), id = novoId();
+        if (!wa) { setPontaAb(null); return; }
+        const sentido = posicaoNaParede(wa, p) >= pontaAb.a ? 1 : -1;
+        editar(pav.id, f => { const x = f.walls.find(k => k.id === wa.id); if (x) f.openings.push(aberturaPelaPonta(C, x, tipo, pontaAb.a, sentido, medidas[tipo], id)); });
+        setPontaAb(null); setSel({tipo: 'abertura', id}); return;
+      }
       const w = paredeEm(pav.walls, C, p, TOL_PX / p.s);
       if (!w) { setAviso('Clique sobre uma parede.'); return; }
       const id = novoId(), a = posicaoNaParede(w, p);
       if (ferramenta === 'graute') { editar(pav.id, f => { const x = f.walls.find(k => k.id === w.id); if (x) f.grout.push(novoPontoGraute(C, x, a, id)); }); setSel({tipo: 'graute', id}); return; }
-      const tipo = ferramenta === 'porta' ? 'porta' : 'janela';
-      editar(pav.id, f => { const x = f.walls.find(k => k.id === w.id); if (x) f.openings.push(novaAbertura(C, x, tipo, a, id)); });
-      setSel({tipo: 'abertura', id});
+      // 1º clique: a ponta do vão (o 2º, do sentido, é tratado acima e vale fora da parede)
+      setPontaAb({wallId: w.id, a});
     },
     aoCancelar: () => {
       if (refQ) { setRefQ(null); setPrevia(p => ({...p, quadrante: null})); return true; }
+      if (pontaAb) { setPontaAb(null); return true; }
       if (!inicio) return false; cancelar(); return true;
     }
   };
   /** etapa do lançamento por quadrante, para a dica do rodapé */
-  const etapaQuadrante = !porQuadrante ? null
+  const etapaAbertura = ferramenta !== 'porta' && ferramenta !== 'janela' ? null
+    : pontaAb ? 'Mova o mouse para o lado em que o vão segue e clique. Esc cancela.'
+    : `${ferramenta === 'porta' ? 'Porta' : 'Janela'}: clique numa ponta do vão sobre a parede (a ponta cai na junta mais próxima).`;
+  const etapaQuadrante = !porQuadrante ? etapaAbertura
     : refQ ? `Clique no quadrante em que fica o eixo (deslocamento ${fmtCm(quadrante.dx)} × ${fmtCm(quadrante.dy)} da referência).`
     : inicio ? 'Próximo trecho: clique na referência do fim (canto da face na planta base). Esc encerra a cadeia.'
     : 'Início: clique no ponto de referência (canto da face da parede na planta base).';
@@ -311,7 +334,7 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
   return {
     interacao, inicio, pavArrasto, fundArrasto, aviso, cancelar, els, etapaQuadrante,
     /** há lançamento em andamento (Esc cancela em vez de tirar a seleção) */
-    emAndamento: !!(inicio || refQ),
+    emAndamento: !!(inicio || refQ || pontaAb),
     previa: {...previa, segmento: inicio ? previa.segmento : null, retangulo: inicio ? previa.retangulo : null}
   };
 }
