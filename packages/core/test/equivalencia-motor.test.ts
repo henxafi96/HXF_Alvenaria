@@ -206,6 +206,9 @@ describe('motor/paginacao.ts ≡ engine.js 0.11.0', () => {
   it('migrate e configurações padrão', () => {
     for (const fam of [undefined, '29', '39', 'blb29', 'blb39', 'blb19', 'e125', 'e15', 'xx']) expect((N as any).defaultConfig(fam)).toEqual(O.defaultConfig(fam));
     const antigo = {config: {family: '39', blocks: [{name: '14×39', L: 39, kind: 'inteiro', active: true}, {name: '14×54', L: 54, kind: 'especial', active: true}]}, walls: [{id: 'w', x1: 0, y1: 0, x2: 100, y2: 0}], slabs: [{tipo: 'premoldada'}]};
-    expect(diferenca(plano((N as any).migrate(JSON.parse(JSON.stringify(antigo)))), plano(O.migrate(JSON.parse(JSON.stringify(antigo)))))).toBeNull();
+    // única diferença intencional: cobrimento + Ø/2 da alvenaria armada (calc.cob) 4 → 5 cm, decisão do revisor de 11/11/2026
+    const velho = O.migrate(JSON.parse(JSON.stringify(antigo))); velho.calc.cob = 5;
+    expect(diferenca(plano((N as any).migrate(JSON.parse(JSON.stringify(antigo)))), plano(velho))).toBeNull();
+    expect(O.migrate(JSON.parse(JSON.stringify(antigo))).calc.cob).toBe(4);
   });
 });

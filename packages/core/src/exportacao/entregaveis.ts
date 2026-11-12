@@ -5,7 +5,7 @@
  */
 import {fmt} from '../unidades';
 import {type LinhaFerro} from '../motor/norma';
-import {barrasDaParede, barrasHorizontais, desenhoModulacao, type AcoDaParede, fiadaDeCanaleta, leituraDaPlanta} from './modulacao';
+import {BARRA_CINTA_PADRAO, barrasDaParede, barrasHorizontais, desenhoModulacao, desenhoSecaoCanaleta, lerBarra, type AcoDaParede, fiadaDeCanaleta, leituraDaPlanta} from './modulacao';
 import {concretoEForma, decimais, desenhoArmacaoLajes, desenhoFormas, desenhoSecaoViga, desenhoViga, ESCALA_SECAO, linhasQuadroFerros, resumoComPerdas, vigasParaDetalhe} from './estrutura';
 import {floorHeight} from '../motor/paginacao';
 import {arranquesDasParedes, desenhoArmaduraRadier, desenhoSecaoRadier, embutimentoArranque} from './fundacao';
@@ -58,9 +58,21 @@ export function desenhosDoProjeto(E: EntradaEntregaveis, M: ModeloExportacao): {
   const aco = M.pranchas.elevacoes ? acoDasParedes(E) : null;
   if (aco) E.S.floors.forEach(f => {
     const R = E.pag[f.id]; if (!R || !R.lines.length) return;
-    out.push({grupo: `Modulação das paredes${nome(f)}`, escala: M.escalaElevacao, desenhos: R.lines.map(l => desenhoModulacao(l, R, {
+    const ds = R.lines.map(l => desenhoModulacao(l, R, {
       bh: E.S.config.bh, sistema: String(E.S.config.system ?? 'bloco'), junta: E.S.config.joint ?? 1, medidas: M.medidas,
-      titulo: `Modulação da parede ${l.label}${multi ? ` - ${f.name}` : ''}`, el: pre(f) + l.label, aco: aco.get(f.id + '|' + l.key)!}))});
+      titulo: `Modulação da parede ${l.label}${multi ? ` - ${f.name}` : ''}`, el: pre(f) + l.label, aco: aco.get(f.id + '|' + l.key)!}));
+    // seções da canaleta a 1:5, ao lado das modulações, com as peças realmente usadas (sistema de blocos; o tijolo
+    // ecológico tem canaleta própria): U nas vergas, contravergas e cintas; J no respaldo com laje de um lado só;
+    // U com fôrma lateral quando a família não tem J
+    if (E.S.config.system !== 'ecologico') {
+      const tipos = secoesDeCanaleta(R);
+      const fgk = Math.max(0, ...(E.alv?.levels ?? []).filter(L => L.f?.id === f.id && L.spec).map(L => L.spec!.fgk ?? 0));
+      const base = {t: E.S.config.t, bh: E.S.config.bh, cob: E.S.calc?.cob ?? COB_ALVENARIA_PADRAO, barra: lerBarra(E.S.config.barraCinta ?? BARRA_CINTA_PADRAO) ?? {n: 1, phi: 10}, ...(fgk > 0 ? {fgk} : {})};
+      if (tipos.J) ds.push(desenhoSecaoCanaleta({...base, tipo: 'J', laje: tipos.J}, `Seção do respaldo com bloco J${nome(f)}`));
+      if (tipos.forma) ds.push(desenhoSecaoCanaleta({...base, tipo: 'U-forma', laje: tipos.forma}, `Seção do respaldo em canaleta U com fôrma lateral${nome(f)}`));
+      if (tipos.U) ds.push(desenhoSecaoCanaleta({...base, tipo: 'U'}, `Seção da canaleta U${nome(f)}`));
+    }
+    out.push({grupo: `Modulação das paredes${nome(f)}`, escala: M.escalaElevacao, desenhos: ds, escalas: ds.map((_, i) => (i < R.lines.length ? M.escalaElevacao : 5))});
   });
   const els = E.S.fund?.els, f0 = E.S.floors[0], R0 = f0 ? E.pag[f0.id] : undefined;
   if (M.pranchas.fundacao && R0 && els && [els.blocos, els.sapatas, els.baldrames, els.radiers].some((a: unknown[] | undefined) => a?.length))
@@ -157,6 +169,24 @@ export function arranquesDoTerreo(E: Partial<Pick<EntradaEntregaveis, 'S' | 'pag
   const els = E.S?.fund?.els, f0 = E.S?.floors[0], R0 = f0 && E.pag ? E.pag[f0.id] : undefined;
   if (!R0 || !els || ![els.blocos, els.sapatas, els.baldrames, els.radiers].some((a: unknown[] | undefined) => a?.length)) return [];
   return arranquesDasParedes(R0, E.S!.fund, E.S!.config.esperaPhi).linhas;
+}
+
+/** cobrimento + Ø/2 padrão da alvenaria armada (calc.cob; 5 cm desde 11/11/2026, decisão do revisor) */
+export const COB_ALVENARIA_PADRAO = 5;
+
+/**
+ * Peças de canaleta usadas no pavimento, para as seções ao lado da modulação: U (canaleta comum), J (respaldo com laje
+ * de um lado só) e U com fôrma (mesma situação numa família sem J). Para J e fôrma, a laje que se apoia no respaldo
+ * (a mais espessa no nível do topo das paredes com essas peças; sem laje encontrada, 10 cm).
+ */
+export function secoesDeCanaleta(R: Pick<ResultadoPaginacao, 'lines' | 'slabs'>): {U: boolean; J: {nome: string; esp: number} | null; forma: {nome: string; esp: number} | null} {
+  let U = false, J = false, forma = false; const tops = new Set<number>();
+  for (const l of R.lines) for (const c of l.courses) for (const p of c.pieces) {
+    if (p.lb) { J = true; tops.add(l.top); } else if (p.semJ) { forma = true; tops.add(l.top); } else if (p.can) U = true;
+  }
+  const lajes = R.slabs.filter(sl => [...tops].some(tp => Math.abs(sl.level - tp) <= 1.5)).sort((a, b) => b.esp - a.esp);
+  const laje = lajes[0] ? {nome: lajes[0].name, esp: lajes[0].esp} : {nome: 'Laje', esp: 10};
+  return {U, J: J ? laje : null, forma: forma ? laje : null};
 }
 
 /** pranchas numeradas (folha n de N), com carimbo, títulos das vistas e tabelas */
