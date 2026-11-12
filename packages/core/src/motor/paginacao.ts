@@ -114,12 +114,15 @@ export const FAMILIES: Record<string, Familia> = {
     {name: '14×54', L: 54, kind: 'especial', uso: 'T'},
     {name: '14×4 (pastilha)', L: 4, kind: 'compensador'},
     {name: '14×9 (compensador)', L: 9, kind: 'compensador'}]},
-  // Famílias comerciais genéricas (peças usuais de fábrica, sem fabricante): canaletas U, blocos J e altura 9
+  // Famílias comerciais genéricas (peças usuais de fábrica, sem fabricante): canaletas U, blocos J e altura 9.
+  // Conferidas com dois catálogos de mercado (12/11/2026): o 14×34 existe com altura cheia (canto L em todas as
+  // fiadas, amarração da família 39) e há o compensador 14×5.
   'blb29': {sys: 'bloco', label: 'Comercial · Linha 14, família 29', grid: 15, cat: 'comercial', blocks: [
     {name: '14×29', L: 29, kind: 'inteiro', can: true},
     {name: '14×14', L: 14, kind: 'meio'},
     {name: '14×44', L: 44, kind: 'especial', uso: 'T'},
-    {name: '14×9 (compensador)', L: 9, kind: 'compensador'}],
+    {name: '14×9 (compensador)', L: 9, kind: 'compensador'},
+    {name: '14×5 (compensador)', L: 5, kind: 'compensador'}],
   alt9: [{name: '14×39×9', L: 39}, {name: '14×34×9', L: 34}],
   lines: {'9': [{name: '9×29', L: 29, kind: 'inteiro'}, {name: '9×39', L: 39, kind: 'especial', can: true}, {name: '9×19', L: 19, kind: 'especial'}, {name: '9×9 (compensador)', L: 9, kind: 'compensador'}],
     '11.5': [{name: '11,5×31,5', L: 31.5, kind: 'inteiro'}, {name: '11,5×19', L: 19, kind: 'meio'}, {name: '11,5×39', L: 39, kind: 'especial'}],
@@ -128,8 +131,9 @@ export const FAMILIES: Record<string, Familia> = {
     {name: '14×39', L: 39, kind: 'inteiro', can: true},
     {name: '14×19', L: 19, kind: 'meio', can: true, j: true},
     {name: '14×54', L: 54, kind: 'especial', uso: 'T'},
-    {name: '14×34', L: 34, kind: 'especial', uso: 'L', can: true, soCan: true},
-    {name: '14×9 (compensador)', L: 9, kind: 'compensador'}],
+    {name: '14×34', L: 34, kind: 'especial', uso: 'L', can: true},
+    {name: '14×9 (compensador)', L: 9, kind: 'compensador'},
+    {name: '14×5 (compensador)', L: 5, kind: 'compensador'}],
   alt9: [{name: '14×39×9', L: 39}, {name: '14×34×9', L: 34}],
   lines: {'9': [{name: '9×39', L: 39, kind: 'inteiro', can: true}, {name: '9×19', L: 19, kind: 'meio'}, {name: '9×29', L: 29, kind: 'especial'}, {name: '9×9 (compensador)', L: 9, kind: 'compensador'}],
     '11.5': [{name: '11,5×39', L: 39, kind: 'inteiro'}, {name: '11,5×19', L: 19, kind: 'meio', j: true}, {name: '11,5×31,5', L: 31.5, kind: 'especial'}],
@@ -137,7 +141,7 @@ export const FAMILIES: Record<string, Familia> = {
   'blb19': {sys: 'bloco', label: 'Comercial · Linha 19 (família 39)', grid: 20, t: 19, cat: 'comercial', blocks: [
     {name: '19×39', L: 39, kind: 'inteiro', can: true},
     {name: '19×19', L: 19, kind: 'meio', can: true}],
-  lines: {'14': [{name: '14×39', L: 39, kind: 'inteiro', can: true}, {name: '14×19', L: 19, kind: 'meio', can: true, j: true}, {name: '14×54', L: 54, kind: 'especial', uso: 'T'}, {name: '14×9 (compensador)', L: 9, kind: 'compensador'}],
+  lines: {'14': [{name: '14×39', L: 39, kind: 'inteiro', can: true}, {name: '14×19', L: 19, kind: 'meio', can: true, j: true}, {name: '14×54', L: 54, kind: 'especial', uso: 'T'}, {name: '14×34', L: 34, kind: 'especial', uso: 'L', can: true}, {name: '14×9 (compensador)', L: 9, kind: 'compensador'}, {name: '14×5 (compensador)', L: 5, kind: 'compensador'}],
     '9': [{name: '9×39', L: 39, kind: 'inteiro', can: true}, {name: '9×19', L: 19, kind: 'meio'}, {name: '9×9 (compensador)', L: 9, kind: 'compensador'}]}},
   'e125': {sys: 'ecologico', label: 'Tijolo 12,5×25 (h 7)', grid: 12.5, t: 12.5, bh: 7, joint: 0, blocks: [
     {name: '12,5×25', L: 25, kind: 'inteiro'},
@@ -203,6 +207,23 @@ export function migrate(S: any): any {
     const defs = FAMILIES[S.config.family]!.blocks;
     S.config.blocks = c0.blocks.map((b: Bloco) => { const d = defs.find(x => x.L === b.L && x.kind === b.kind); return d && d.uso && b.uso === undefined ? {...b, uso: d.uso} : b; });
     defs.forEach(d => { if (!S.config.blocks.some((b: Bloco) => b.L === d.L)) S.config.blocks.push({...d, active: true}); });
+  }
+  // catálogo comercial revisto (12/11/2026): peças que eram "só canaleta" e passaram a existir inteiras, e peças novas
+  // das linhas por espessura, em arquivos gravados antes da revisão
+  const famC = FAMILIES[S.config.family];
+  if (famC?.cat) {
+    const sinc = (bs: Bloco[] | undefined, defs: Bloco[] | undefined) => (bs ?? []).map(b => {
+      const d = (defs ?? []).find(x => x.L === b.L && x.kind === b.kind);
+      if (!d || !b.soCan || d.soCan) return b;
+      const {soCan: _s, ...r} = b; return r;
+    });
+    if (Array.isArray(S.config.blocks)) S.config.blocks = sinc(S.config.blocks, famC.blocks);
+    if (S.config.lines && famC.lines) S.config.lines = {...S.config.lines};
+    if (S.config.lines && famC.lines) for (const [t, defs] of Object.entries(famC.lines)) {
+      const atual: Bloco[] = sinc(S.config.lines[t], defs);
+      defs.forEach(d => { if (!atual.some(b => b.L === d.L)) atual.push({...d, active: true}); });
+      S.config.lines[t] = atual;
+    }
   }
   if (!S.config.system) S.config.system = base.system;
   if (!Array.isArray(S.floors) || !S.floors.length) S.floors = [{id: 'F1', name: 'Térreo', repeat: 1}];
