@@ -34,8 +34,8 @@ interface Props {
 export function Propriedades(props: Props) {
   const {sel, pav, aoFechar, rotuloFechar} = props;
   const voltar = aoFechar && <button type="button" className="bt-secundario" onClick={aoFechar} style={{alignSelf: 'flex-start'}}>← {rotuloFechar ?? 'Voltar'}</button>;
-  const lista = sel ? ({parede: 'walls', abertura: 'openings', laje: 'slabs', viga: 'beams', escada: 'stairs', graute: 'grout', pilar: 'pillars'} as Record<string, string>)[sel.tipo] : undefined;
-  const existe = !!lista && (pav as any)[lista].some((o: any) => o.id === sel!.id);
+  const lista = sel ? ({parede: 'walls', abertura: 'openings', laje: 'slabs', viga: 'beams', escada: 'stairs', graute: 'grout', pilar: 'pillars', barra: 'barras'} as Record<string, string>)[sel.tipo] : undefined;
+  const existe = !!lista && ((pav as any)[lista] ?? []).some((o: any) => o.id === sel!.id);
   return (
     <aside className="lateral" aria-label="Propriedades">
       {voltar}
@@ -46,6 +46,7 @@ export function Propriedades(props: Props) {
         : sel.tipo === 'viga' ? <PainelViga {...props} id={sel.id} />
         : sel.tipo === 'escada' ? <PainelEscada {...props} id={sel.id} />
         : sel.tipo === 'graute' ? <PainelGraute {...props} id={sel.id} />
+        : sel.tipo === 'barra' ? <PainelBarra {...props} id={sel.id} />
         : <PainelPilar {...props} id={sel.id} />}
     </aside>
   );
@@ -146,6 +147,20 @@ function PainelParede(p: P) {
     </section>
     {l && <ResultadoParede l={l} A={A} />}
     <div className="acoes"><Excluir p={p} tipo="parede" rotulo="parede" /></div>
+  </>;
+}
+
+function PainelBarra(p: P) {
+  const b = (p.pav.barras ?? []).find(x => x.id === p.id)!;
+  const set = (k: string, v: any) => mudar(p, 'barras', o => { o[k] = v; });
+  return <>
+    <Titulo nome={`Barra ${b.name}`} tag="limite de ambiente" />
+    <div className="form">
+      <Campo rotulo="Nome" texto valor={b.name} aoMudar={v => set('name', v)} />
+      <Coordenadas o={b} ortogonal aoMudar={set} />
+    </div>
+    <p className="nota">Limite de ambiente sem parede: fecha o contorno para lançar a laje com um clique (laje em balanço, divisão de ambiente em L). Não entra na paginação nem no cálculo.</p>
+    <div className="acoes"><Excluir p={p} tipo="barra" rotulo="barra" /></div>
   </>;
 }
 

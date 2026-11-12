@@ -7,7 +7,7 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   encaixar, referenciasDeEncaixe, ortogonal, paredeEm, posicaoNaParede, horizontal, comprimento,
-  novaParede, novaViga, novaLaje, novaEscada, novoPontoGraute, novoPilar, inicioModulado, aberturaPelaPonta, pontoDaParede,
+  novaParede, novaViga, novaLaje, novaEscada, novoPontoGraute, novoPilar, inicioModulado, aberturaPelaPonta, pontoDaParede, ambienteEm, novaBarra,
   moverParede, moverPonta, moverPontaViga, moverCanto, transladar, modulo,
   novoBloco, novaSapata, novaBaldrame, novoRadier, moverFundacao, moverAlcaFundacao, LISTA_FUND,
   type PavimentoL, type TipoElemento, type TipoFundacao, type Ponto, type TipoEncaixe, type ConfigLancamento, type ParedeL,
@@ -15,7 +15,7 @@ import {
 } from '@hxf/core';
 import type {Interacao, PontoDesenho} from '../vistas/Desenho2D';
 
-export type FerramentaId = 'selecionar' | 'parede' | 'vedacao' | 'porta' | 'janela' | 'laje' | 'viga' | 'escada' | 'pilar' | 'graute'
+export type FerramentaId = 'selecionar' | 'parede' | 'vedacao' | 'porta' | 'janela' | 'laje' | 'barra' | 'viga' | 'escada' | 'pilar' | 'graute'
   | 'bloco' | 'sapata' | 'baldrame' | 'radier';
 export interface Ferramenta { id: FerramentaId; rotulo: string; tecla: string; grupo: string; dica: string; }
 const SELECIONAR: Ferramenta = {id: 'selecionar', rotulo: 'Selecionar', tecla: 'V', grupo: '', dica: 'Clique num elemento para ver e editar. Com ele selecionado, arraste o corpo ou as alças laranja.'};
@@ -25,7 +25,8 @@ export const FERRAMENTAS: Ferramenta[] = [
   {id: 'vedacao', rotulo: 'Vedação', tecla: 'Q', grupo: 'Paredes', dica: 'Parede de vedação: clique no início e no fim; continua do último ponto. Esc ou botão direito encerra.'},
   {id: 'porta', rotulo: 'Porta', tecla: 'D', grupo: 'Paredes', dica: 'Porta: clique numa ponta do vão sobre a parede e depois no lado em que ele segue. Largura e altura na barra acima do desenho.'},
   {id: 'janela', rotulo: 'Janela', tecla: 'J', grupo: 'Paredes', dica: 'Janela: clique numa ponta do vão sobre a parede e depois no lado em que ele segue. Largura, altura e peitoril na barra acima do desenho.'},
-  {id: 'laje', rotulo: 'Laje', tecla: 'L', grupo: 'Concreto', dica: 'Laje: clique em dois cantos opostos, nos eixos das paredes de apoio.'},
+  {id: 'laje', rotulo: 'Laje', tecla: 'L', grupo: 'Concreto', dica: 'Laje: clique dentro do ambiente; o contorno sai dos eixos das paredes estruturais, vigas e barras. Fora de um ambiente fechado, clique em dois cantos opostos. Esc encerra.'},
+  {id: 'barra', rotulo: 'Barra', tecla: 'X', grupo: 'Concreto', dica: 'Barra: limite de ambiente sem parede (borda de laje em balanço, divisão de ambiente em L). Clique no início e no fim; continua do último ponto. Esc encerra.'},
   {id: 'viga', rotulo: 'Viga', tecla: 'B', grupo: 'Concreto', dica: 'Viga aérea: clique no início e no fim, sobre o eixo das paredes de apoio.'},
   {id: 'escada', rotulo: 'Escada', tecla: 'E', grupo: 'Concreto', dica: 'Escada: clique em dois cantos opostos. Sobe no sentido do lado maior; o sentido e os níveis mudam no painel.'},
   {id: 'pilar', rotulo: 'Pilar', tecla: 'P', grupo: 'Concreto', dica: 'Pilar: clique num encontro ou sobre uma parede. Só interrompe a alvenaria; não é dimensionado.'},
@@ -157,6 +158,11 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
       const q = prender({...p, x: p.x - (p0.x - pl.x), y: p.y - (p0.y - pl.y)});
       return f => { const x = f.pillars.find(k => k.id === pl.id); if (x) { x.x = q.x; x.y = q.y; } };
     }
+    if (s.tipo === 'barra') {
+      if (alca !== 'corpo') return null;
+      const dx = passo(p.x - p0.x), dy = passo(p.y - p0.y);
+      return dx || dy ? f => { const x = (f.barras ?? []).find(k => k.id === s.id); if (x) transladar(x, dx, dy); } : null;
+    }
     if (s.tipo === 'viga' && alca !== 'corpo') { const q = prender(p); return f => { moverPontaViga(f, s.id, alca === 'p1' ? 1 : 2, q); }; }
     const lista = s.tipo === 'viga' ? 'beams' : s.tipo === 'laje' ? 'slabs' : 'stairs';
     if (alca === 'corpo') { const dx = passo(p.x - p0.x), dy = passo(p.y - p0.y); return dx || dy ? f => { const x = (f[lista] as any[]).find(k => k.id === s.id); if (x) transladar(x, dx, dy); } : null; }
@@ -218,8 +224,14 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
         setPrevia({...SEM_PREVIA, quadrante: {r: refQ, q: pq}, segmento: inicio ? {a: inicio, b: ortogonal(inicio, pq), t: C.t, tipo: ferramenta} : null});
         return;
       }
-      if (ferramenta === 'parede' || ferramenta === 'vedacao' || ferramenta === 'viga' || ferramenta === 'baldrame') {
-        const t = ferramenta === 'baldrame' ? Math.max(10, S.fund?.bB ?? 15) : C.t;
+      if (ferramenta === 'laje' && !inicio) {
+        // laje por ambiente: mostra o retângulo do ambiente sob o cursor
+        const amb = ambienteEm(pav, p, nivel);
+        setPrevia({...SEM_PREVIA, cursor: q, retangulo: 'ret' in amb ? {a: {x: amb.ret.x1, y: amb.ret.y1}, b: {x: amb.ret.x2, y: amb.ret.y2}, tipo: 'laje'} : null});
+        return;
+      }
+      if (ferramenta === 'parede' || ferramenta === 'vedacao' || ferramenta === 'viga' || ferramenta === 'baldrame' || ferramenta === 'barra') {
+        const t = ferramenta === 'barra' ? 1 : ferramenta === 'baldrame' ? Math.max(10, S.fund?.bB ?? 15) : C.t;
         setPrevia({...SEM_PREVIA, cursor: q, segmento: inicio ? {a: inicio, b: ortogonal(inicio, q), t, tipo: ferramenta} : null});
       } else if (ferramenta === 'laje' || ferramenta === 'escada' || ferramenta === 'radier') {
         setPrevia({...SEM_PREVIA, cursor: q, retangulo: inicio ? {a: inicio, b: q, tipo: ferramenta} : null});
@@ -272,11 +284,15 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
         setSel({tipo: 'parede', id}); setInicio(b); setPrevia({...SEM_PREVIA, cursor: {...b, tipo: 'ponta'}});
         return;
       }
-      if (ferramenta === 'parede' || ferramenta === 'vedacao' || ferramenta === 'viga') {
+      if (ferramenta === 'parede' || ferramenta === 'vedacao' || ferramenta === 'viga' || ferramenta === 'barra') {
         if (!inicio) { setInicio({x: q.x, y: q.y}); setPrevia({...SEM_PREVIA, cursor: q}); return; }
         const b = ortogonal(inicio, q);
         if (b.x === inicio.x && b.y === inicio.y) return;
         const id = novoId(), a = inicio;
+        if (ferramenta === 'barra') {
+          editar(pav.id, f => { const r = novaBarra(f, a, b, id, nivel); if (r) (f.barras ??= []).push(r); });
+          setSel({tipo: 'barra', id}); setInicio(b); setPrevia({...SEM_PREVIA, cursor: q}); return;
+        }
         if (ferramenta === 'viga') {
           editar(pav.id, f => { const v = novaViga(f, a, b, C, id, nivel); if (v) f.beams.push(v); });
           setSel({tipo: 'viga', id}); setInicio(null); setFerramenta('selecionar'); return;
@@ -284,6 +300,23 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
         const tipo = ferramenta === 'vedacao' ? 'vedacao' : 'estrutural';
         editar(pav.id, f => { const w = novaParede(f, a, b, tipo, id, nivel); if (w) f.walls.push(w); });
         setSel({tipo: 'parede', id}); setInicio(b); setPrevia({...SEM_PREVIA, cursor: q});
+        return;
+      }
+      if (ferramenta === 'laje' && !inicio) {
+        // laje por ambiente (um clique); fora de ambiente fechado e retangular, o clique vira o 1º canto
+        const amb = ambienteEm(pav, p, nivel);
+        if ('ret' in amb) {
+          const r = amb.ret, nv = nivel?.id;
+          const dup = pav.slabs.find(s => s.x1 === r.x1 && s.y1 === r.y1 && s.x2 === r.x2 && s.y2 === r.y2 && (s.nv ?? undefined) === nv);
+          if (dup) { setAviso(`Esse ambiente já tem a laje ${dup.name}.`); setSel({tipo: 'laje', id: dup.id}); return; }
+          const id = novoId();
+          editar(pav.id, f => { const l = novaLaje(f, {x: r.x1, y: r.y1}, {x: r.x2, y: r.y2}, C, id, nivel); if (l) f.slabs.push(l); });
+          setSel({tipo: 'laje', id}); return;
+        }
+        setInicio({x: q.x, y: q.y});
+        setAviso(amb.erro === 'aberto'
+          ? 'Ambiente aberto: feche com paredes, vigas ou barras (X), ou clique no canto oposto para lançar por dois cantos.'
+          : 'Ambiente não retangular: divida com uma barra (X), ou clique no canto oposto para lançar por dois cantos.');
         return;
       }
       if (ferramenta === 'laje' || ferramenta === 'escada') {
@@ -335,7 +368,7 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
     interacao, inicio, pavArrasto, fundArrasto, aviso, cancelar, els, etapaQuadrante,
     /** há lançamento em andamento (Esc cancela em vez de tirar a seleção) */
     emAndamento: !!(inicio || refQ || pontaAb),
-    previa: {...previa, segmento: inicio ? previa.segmento : null, retangulo: inicio ? previa.retangulo : null}
+    previa: {...previa, segmento: inicio ? previa.segmento : null, retangulo: inicio || ferramenta === 'laje' ? previa.retangulo : null}
   };
 }
 export {LISTA_FUND};
