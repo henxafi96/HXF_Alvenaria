@@ -4,7 +4,7 @@
  * no SVG, y = −z.
  */
 import type {Linha} from '@hxf/core/motor';
-import {fmt} from '@hxf/core';
+import {fmt, blocosTransversais} from '@hxf/core';
 import {Desenho2D} from './Desenho2D';
 import {corPeca, furos} from './geometria';
 
@@ -30,6 +30,17 @@ export function Elevacao({l, ch, bh, medidas}: {l: Linha; ch: number; bh: number
               );
             })}
             <text x={u0 - 8} y={-(z0 + bh / 2) + fs * 0.35} fontSize={fs * 0.8} textAnchor="end" fill="var(--texto-2)">{k + 1}</text>
+          </g>
+        );
+      })}
+      {/* blocos das paredes que atravessam esta: retângulo com X */}
+      {blocosTransversais(l).map((b, i) => {
+        const y0 = -(b.k * ch + bh), y1 = -(b.k * ch);
+        return (
+          <g key={'x' + i} className="bloco-transversal">
+            <rect x={b.u0} y={y0} width={b.u1 - b.u0} height={bh} fill="var(--d-transversal)" stroke="var(--d-tinta-2)" strokeWidth={0.6} />
+            <path d={`M${b.u0} ${y0}L${b.u1} ${y1}M${b.u0} ${y1}L${b.u1} ${y0}`} stroke="var(--d-tinta-2)" strokeWidth={0.6} />
+            <title>Bloco da parede {b.parede}</title>
           </g>
         );
       })}
