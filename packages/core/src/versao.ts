@@ -8,6 +8,8 @@ export const SCHEMA_VERSION = 3;
  * 0.14.0: barra mínima Ø8 na alvenaria armada — vergas, contravergas e vento fora do plano (PR #32, revisor 11/11/2026).
  * 0.15.0: bloco J comercial (29/19, 31/19, 19/9) escolhido pela espessura da laje; J 19/9 numa fiada a mais no lugar
  * da fiada de compensação de 9 cm nas paredes de borda (decisão do dono de 12/11/2026).
+ *   Na mesma versão: catálogo comercial conferido com um segundo catálogo — 14×34 de altura cheia (canto L em todas as
+ *   fiadas da família 39) e compensador 14×5.
  */
 export const CALC_VERSION = '0.15.0';
 /** Escopo comercial atual: edificações de até 3 pavimentos (repetições incluídas). */
