@@ -233,7 +233,7 @@ export function definirPremissa<P extends ProjetoPremissas>(S: P, id: string, v:
   }
   if (id === 'config.family' && v !== 'custom' && FAMILIES[String(v)]) {
     const d = defaultConfig(String(v)), F = FAMILIES[String(v)]!;
-    Object.assign(alvo, {family: v, grid: F.grid, blocks: d.blocks, lines: d.lines, alt9: d.alt9, t: d.t, bh: d.bh, joint: d.joint});
+    Object.assign(alvo, {family: v, grid: F.grid, blocks: d.blocks, lines: d.lines, alt9: d.alt9, jotas: d.jotas, t: d.t, bh: d.bh, joint: d.joint});
     return N;
   }
   if (id === 'conc.fck' && iguais(valorDe(S, premissa('fund.fck')!), valorDe(S, p))) N.fund.fck = v;
