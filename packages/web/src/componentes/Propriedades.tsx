@@ -9,7 +9,7 @@ import {
   excluirElemento, copiarPavimento, pavimentoVazio, sincronizarAtivo, numerarPavimentos, renomearPorPavimento, nomePorPavimento, vincularNivel, novoNivel, definirAlturaNivel, excluirNivel, alturaFiada,
   type PavimentoL, type TipoElemento, type ConfigLancamento
 } from '@hxf/core';
-import {USOS, stairInfo, parseFiadas, floorHeight, type ResultadoPaginacao} from '@hxf/core/motor';
+import {USOS, stairInfo, parseFiadas, floorHeight, avisoJunta, type ResultadoPaginacao} from '@hxf/core/motor';
 import type {Analise} from '../estado/analise';
 import {novoId, type Sel} from '../estado/lancamento';
 import {ResultadoParede} from './Partes';
@@ -81,6 +81,7 @@ function NivelDoElemento({p, lista, tipo, o}: {p: P; lista: 'walls' | 'slabs' | 
 function PainelParede(p: P) {
   const {pav, C, R, A, id} = p;
   const w = pav.walls.find(x => x.id === id)!, ved = w.kind === 'vedacao';
+  const ju = (w as any).junta as number | null | undefined;
   const l = R.lines.find(x => x.ids.includes(id)) ?? null;
   const ops = pav.openings.filter(o => o.wallId === id).sort((a, b) => a.pos - b.pos);
   const grs = pav.grout.filter(g => g.wallId === id).sort((a, b) => a.pos - b.pos);
@@ -128,6 +129,12 @@ function PainelParede(p: P) {
         <div className="acoes"><button type="button" className="bt-secundario" onClick={() => adicionar('graute')}>+ Ponto de graute</button></div>
       </section>
     )}
+    <section className="cartao" aria-label="Ajustes finos">
+      <div className="rotulo">Ajustes finos</div>
+      <Campo rotulo="Junta vertical entre blocos" sufixo="cm" valor={ju} vazio ph={`${fmt(C.joint)} (padrão)`}
+        validar={v => (v != null && v < 0 ? 'A junta não pode ser negativa' : null)} aoMudar={v => set('junta', v)} />
+      {ju != null && avisoJunta(ju) && <Aviso>{avisoJunta(ju)}</Aviso>}
+    </section>
     {l && <ResultadoParede l={l} A={A} />}
     <div className="acoes"><Excluir p={p} tipo="parede" rotulo="parede" /></div>
   </>;
