@@ -36,6 +36,12 @@ await passo('lançamento', async () => {
   if (await pg.getByLabel('X inicial (cm)').inputValue() !== '750') throw new Error('desfazer não voltou a parede');
   await pg.keyboard.press('Escape');
 });
+await passo('laje por ambiente', async () => {
+  await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape');
+  await pg.keyboard.press('l'); await clique(450, 120);
+  await pg.getByRole('heading', {name: /^Laje L0/}).waitFor({timeout: 3000});
+  await pg.keyboard.press('Escape'); await pg.keyboard.press('Control+z'); await pg.keyboard.press('Escape');
+});
 await passo('fundação e nível', async () => {
   await pg.getByRole('button', {name: 'Fundação', exact: true}).click(); await pg.getByRole('heading', {name: 'Fundação'}).waitFor({timeout: 3000});
   await pg.getByRole('button', {name: 'Radier'}).last().click(); await pg.waitForTimeout(800);
@@ -179,4 +185,4 @@ await passo('quadrante', async () => {
 await b.close(); srv.close();
 const reais = erros.filter(e => !/fonts\.googleapis|ERR_FAILED/.test(e));
 if (reais.length) { console.error('falhou:\n' + reais.join('\n')); process.exit(1); }
-console.log('fumaça do frontend: ok (planta, lançamento, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, elevação, entregáveis, folha própria, organizar pranchas, pendências, exemplo, quadrante)');
+console.log('fumaça do frontend: ok (planta, lançamento, laje por ambiente, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, elevação, entregáveis, folha própria, organizar pranchas, pendências, exemplo, quadrante)');

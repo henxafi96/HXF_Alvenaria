@@ -144,6 +144,15 @@ export function Planta({R, pav, pavBaixo, C, sel, fiada, medidas, previa, intera
         </g>
       ))}
 
+      {/* barras: limites de ambiente sem parede (só para o lançamento das lajes) */}
+      {k == null && (pav.barras ?? []).map(b => (
+        <g key={b.id} data-el={`barra:${b.id}`} style={{cursor: 'pointer'}} aria-label={`Barra ${b.name}`}>
+          <line x1={b.x1} y1={b.y1} x2={b.x2} y2={b.y2} stroke="transparent" strokeWidth={14} />
+          <line x1={b.x1} y1={b.y1} x2={b.x2} y2={b.y2} stroke={eSel('barra', b.id) ? 'var(--laranja)' : 'var(--decisao)'} strokeWidth={eSel('barra', b.id) ? 2.4 : 1.6} strokeDasharray="2 4" strokeLinecap="round" pointerEvents="none" />
+          <text x={(b.x1 + b.x2) / 2} y={(b.y1 + b.y2) / 2 - 6} fontSize={10} textAnchor="middle" fill="var(--decisao)" fontFamily="var(--fonte-titulo)" pointerEvents="none">{b.name}</text>
+        </g>
+      ))}
+
       {!fundacao && sel && (k == null || sel.tipo !== 'parede') && <Selecao sel={sel} pav={pav} C={C} />}
       </g>
       {fundacao && <CamadaFundacao {...fundacao} sel={sel} />}
