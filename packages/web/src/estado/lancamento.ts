@@ -53,6 +53,8 @@ export interface Previa {
   segmento: {a: Ponto; b: Ponto; t: number; tipo: FerramentaId} | null;
   /** retângulo em andamento (laje, escada ou radier) */
   retangulo: {a: Ponto; b: Ponto; tipo: FerramentaId} | null;
+  /** ambiente não retangular sob o cursor: as lajes retangulares em que ele será dividido */
+  partes?: {x1: number; y1: number; x2: number; y2: number}[] | null;
   /** parede sob o cursor e o elemento que entraria nela (abertura, graute, pilar, bloco ou sapata) */
   alvo: {parede: ParedeL | null; abertura?: any; graute?: any; pilar?: any; ponto?: Ponto; /** ponta de abertura sob o cursor (antes do 1º clique) */ ponta?: Ponto} | null;
   /** lançamento por quadrante: referência clicada e o ponto que sai dela no quadrante do cursor */
@@ -227,7 +229,8 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
       if (ferramenta === 'laje' && !inicio) {
         // laje por ambiente: mostra o retângulo do ambiente sob o cursor
         const amb = ambienteEm(pav, p, nivel);
-        setPrevia({...SEM_PREVIA, cursor: q, retangulo: 'ret' in amb ? {a: {x: amb.ret.x1, y: amb.ret.y1}, b: {x: amb.ret.x2, y: amb.ret.y2}, tipo: 'laje'} : null});
+        setPrevia({...SEM_PREVIA, cursor: q, retangulo: 'ret' in amb ? {a: {x: amb.ret.x1, y: amb.ret.y1}, b: {x: amb.ret.x2, y: amb.ret.y2}, tipo: 'laje'} : null,
+          partes: 'partes' in amb ? amb.partes : null});
         return;
       }
       if (ferramenta === 'parede' || ferramenta === 'vedacao' || ferramenta === 'viga' || ferramenta === 'baldrame' || ferramenta === 'barra') {
@@ -313,10 +316,18 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
           editar(pav.id, f => { const l = novaLaje(f, {x: r.x1, y: r.y1}, {x: r.x2, y: r.y2}, C, id, nivel); if (l) f.slabs.push(l); });
           setSel({tipo: 'laje', id}); return;
         }
+        if ('partes' in amb) {
+          // ambiente em L, T, U…: uma laje retangular por parte (as que já existem ficam)
+          const novas = amb.partes.filter(r => !pav.slabs.some(s => s.x1 === r.x1 && s.y1 === r.y1 && s.x2 === r.x2 && s.y2 === r.y2 && (s.nv ?? undefined) === nivel?.id));
+          if (!novas.length) { setAviso('Esse ambiente já tem as lajes.'); return; }
+          const ids = novas.map(() => novoId()), nomes: string[] = [];
+          editar(pav.id, f => { novas.forEach((r, i) => { const l = novaLaje(f, {x: r.x1, y: r.y1}, {x: r.x2, y: r.y2}, C, ids[i]!, nivel); if (l) { f.slabs.push(l); nomes.push(l.name); } }); });
+          setSel({tipo: 'laje', id: ids[0]!});
+          setAviso(`Ambiente não retangular: dividido em ${novas.length} lajes retangulares. A ligação entre elas não tem apoio; para apoiá-la, lance uma viga ou parede no corte.`);
+          return;
+        }
         setInicio({x: q.x, y: q.y});
-        setAviso(amb.erro === 'aberto'
-          ? 'Ambiente aberto: feche com paredes, vigas ou barras (X), ou clique no canto oposto para lançar por dois cantos.'
-          : 'Ambiente não retangular: divida com uma barra (X), ou clique no canto oposto para lançar por dois cantos.');
+        setAviso('Ambiente aberto: feche com paredes, vigas ou barras (X), ou clique no canto oposto para lançar por dois cantos.');
         return;
       }
       if (ferramenta === 'laje' || ferramenta === 'escada') {
@@ -368,7 +379,7 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
     interacao, inicio, pavArrasto, fundArrasto, aviso, cancelar, els, etapaQuadrante,
     /** há lançamento em andamento (Esc cancela em vez de tirar a seleção) */
     emAndamento: !!(inicio || refQ || pontaAb),
-    previa: {...previa, segmento: inicio ? previa.segmento : null, retangulo: inicio || ferramenta === 'laje' ? previa.retangulo : null}
+    previa: {...previa, segmento: inicio ? previa.segmento : null, retangulo: inicio || ferramenta === 'laje' ? previa.retangulo : null, partes: ferramenta === 'laje' && !inicio ? previa.partes : null}
   };
 }
 export {LISTA_FUND};

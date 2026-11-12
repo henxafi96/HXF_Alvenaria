@@ -206,14 +206,17 @@ export function novaBarra(pav: PavimentoL, a: Ponto, b: Ponto, id: string, nivel
 }
 
 /** resultado da busca do ambiente sob o clique */
-export type AmbienteLaje = {ret: {x1: Cm; y1: Cm; x2: Cm; y2: Cm}} | {erro: 'aberto' | 'nao-retangular'};
+export interface RetLaje { x1: Cm; y1: Cm; x2: Cm; y2: Cm; }
+/** ambiente retangular (ret), não retangular dividido em retângulos (partes) ou aberto */
+export type AmbienteLaje = {ret: RetLaje} | {erro: 'nao-retangular'; partes: RetLaje[]} | {erro: 'aberto'};
 /**
  * Ambiente que contém o ponto p, para lançar a laje com um clique (pedido do dono, 12/11/2026): região fechada pelos
  * eixos das paredes estruturais, das vigas e das barras do pavimento (no nível intermediário ativo, só os elementos
  * dele). Paredes de vedação não limitam: a laje passa sobre elas. As linhas são horizontais ou verticais, então a
  * planta se divide numa malha pelas coordenadas das pontas; a busca anda pelas células sem atravessar linhas. Se sair
- * da malha, o ambiente está aberto; se as células não formarem um retângulo, não é retangular (a laje é retangular:
- * divida o ambiente com uma barra).
+ * da malha, o ambiente está aberto. Se as células não formarem um retângulo (ambiente em L, em T…), o ambiente é
+ * dividido em retângulos (a laje do programa é retangular): faixas verticais ou horizontais, a que der menos lajes e,
+ * empatando, a de menor perímetro total (menos borda sem apoio na ligação entre elas).
  */
 export function ambienteEm(pav: PavimentoL, p: Ponto, nivel?: NivelL | null): AmbienteLaje {
   const doNivel = (o: {nv?: string}) => (nivel ? o.nv === nivel.id : !o.nv);
@@ -242,8 +245,35 @@ export function ambienteEm(pav: PavimentoL, p: Ponto, nivel?: NivelL | null): Am
   }
   const cel = [...visto].map(k => [Math.floor(k / ny), k % ny] as const);
   const i0 = Math.min(...cel.map(c => c[0])), i1 = Math.max(...cel.map(c => c[0])), j0 = Math.min(...cel.map(c => c[1])), j1 = Math.max(...cel.map(c => c[1]));
-  if (cel.length !== (i1 - i0 + 1) * (j1 - j0 + 1)) return {erro: 'nao-retangular'};
+  if (cel.length !== (i1 - i0 + 1) * (j1 - j0 + 1)) return {erro: 'nao-retangular', partes: dividirEmRetangulos(cel, xs, ys)};
   return {ret: {x1: xs[i0]!, y1: ys[j0]!, x2: xs[i1 + 1]!, y2: ys[j1 + 1]!}};
+}
+
+/**
+ * Divide um conjunto de células da malha (i, j) em retângulos: por faixas (trechos contínuos de cada coluna, juntando
+ * colunas vizinhas com o mesmo trecho) ou o mesmo por linhas; fica a divisão com menos retângulos e, empatando, a de
+ * menor perímetro somado.
+ */
+function dividirEmRetangulos(cel: readonly (readonly [number, number])[], xs: number[], ys: number[]): RetLaje[] {
+  const faixas = (porColuna: boolean): RetLaje[] => {
+    const a = (c: readonly [number, number]) => (porColuna ? c[0] : c[1]), b = (c: readonly [number, number]) => (porColuna ? c[1] : c[0]);
+    const us = [...new Set(cel.map(a))].sort((p, q) => p - q);
+    const runs = new Map<number, [number, number][]>();
+    for (const u of us) {
+      const vs = cel.filter(c => a(c) === u).map(b).sort((p, q) => p - q), r: [number, number][] = [];
+      for (const v of vs) { const last = r[r.length - 1]; if (last && v === last[1] + 1) last[1] = v; else r.push([v, v]); }
+      runs.set(u, r);
+    }
+    const out: {u0: number; u1: number; v0: number; v1: number}[] = [];
+    for (const u of us) for (const [v0, v1] of runs.get(u)!) {
+      const prev = out.find(o => o.u1 === u - 1 && o.v0 === v0 && o.v1 === v1);
+      if (prev) prev.u1 = u; else out.push({u0: u, u1: u, v0, v1});
+    }
+    return out.map(o => porColuna ? {x1: xs[o.u0]!, x2: xs[o.u1 + 1]!, y1: ys[o.v0]!, y2: ys[o.v1 + 1]!} : {x1: xs[o.v0]!, x2: xs[o.v1 + 1]!, y1: ys[o.u0]!, y2: ys[o.u1 + 1]!});
+  };
+  const per = (rs: RetLaje[]) => rs.reduce((t, r) => t + 2 * (r.x2 - r.x1 + r.y2 - r.y1), 0);
+  const v = faixas(true), h = faixas(false);
+  return h.length < v.length || (h.length === v.length && per(h) < per(v)) ? h : v;
 }
 
 export function novaLaje(pav: PavimentoL, a: Ponto, b: Ponto, C: ConfigLancamento, id: string, nivel?: NivelL | null): LajeL | null {
