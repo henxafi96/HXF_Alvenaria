@@ -1,0 +1,35 @@
+name: Publicar site
+# A cada merge no main: monta a interface com o Supabase de produção e grava o resultado na branch `site`.
+# A Hostinger (alvenaria.henxafi.com) puxa essa branch por Git e publica sozinha.
+# A URL e a chave publicável do Supabase são públicas por definição (vão no JavaScript do site);
+# as regras de acesso ficam no banco (supabase/migrations).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: publicar-site
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    env:
+      VITE_SUPABASE_URL: https://puefmsgwcqcimrkaieyt.supabase.co
+      VITE_SUPABASE_ANON_KEY: sb_publishable_BD02oG7kOeLCEVi0UH1zFw_NRYnPluo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck && npm test
+      - run: npm run build:web
+      - name: Gravar na branch site
+        run: |
+          cd packages/web/dist
+          git init -q -b site
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Site publicado: ${GITHUB_SHA::7} do main"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git" site

@@ -51,3 +51,6 @@ Eles fazem parte do `npm test`.
 - **Site:** https://alvenaria.henxafi.com, na hospedagem Hostinger. É estático, montado com `VITE_SUPABASE_URL=https://puefmsgwcqcimrkaieyt.supabase.co` e a chave publicável (`sb_publishable_…`, pública por definição).
   - O `.htaccess` (em `packages/web/public`) força HTTPS, define o cache e usa o `index.html` como página inicial.
   - O destino está em `.hostinger/site.json`.
+- **Publicação automática:**
+  - O workflow `publicar.yml` monta o site a cada merge no `main` e grava o resultado na branch `site`, que contém só os arquivos publicados.
+  - A Hostinger publica a branch `site` por Git, com auto-deploy. Para isso, o GitHub precisa estar conectado uma vez no hPanel (Sites → Gerenciar → Avançado → Git).
