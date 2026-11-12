@@ -30,6 +30,39 @@ const CORRECOES: {arq: string; de: string; para: string; motivo: string}[] = [
   {arq: 'engine', motivo: 'catálogo comercial — linha 14 da família da linha 19',
     de: "{name:'14×54', L:54, kind:'especial', uso:'T'}, {name:'14×9 (compensador)', L:9, kind:'compensador'}],",
     para: "{name:'14×54', L:54, kind:'especial', uso:'T'}, {name:'14×34', L:34, kind:'especial', uso:'L', can:true}, {name:'14×9 (compensador)', L:9, kind:'compensador'}, {name:'14×5 (compensador)', L:5, kind:'compensador'}],"},
+  // modulação a partir dos cantos e encontros (apontamento do dono de 12/11/2026, modulacao-cantos.md): mesma regra do
+  // motor novo em fill() — peça de canto preferida no canto em que a parede passa, ajuste longe dos encontros
+  {arq: 'engine', motivo: 'modulação pelos cantos — pesos e posição das peças de ajuste',
+    de: "  cost[0] = 0;\n  let best = Infinity, bx = -1, bv = null;\n  const edge = (x, Lu, c, v) => {\n    const e = x + Lu; if (e > Ru) return;\n    const cc = cost[x] + c;",
+    para: `  cost[0] = 0;
+  let best = Infinity, bx = -1, bv = null;
+  const PONTA_PEN = 2, CANTO_L_PEN = 10, JUNCAO = new Set(['canto', 'enc', 'no', 'tela']);
+  const bL = cands.find(c => c.b.uso === 'L');
+  const cantoA = !!bL && !sp.canalFull && eo[0] === 'canto' && bL.Lu <= Ru, cantoB = !!bL && !sp.canalFull && eo[1] === 'canto' && bL.Lu <= Ru;
+  const regraCantos = ju > 0 && !sp.canalFull;
+  const jA = regraCantos && JUNCAO.has(eo[0] ?? ''), jB = regraCantos && JUNCAO.has(eo[1] ?? '');
+  const pontaPen = (x, Lu) => {
+    if (!jA && !jB) return 0;
+    const c = x + Lu / 2, d = Math.min(jA ? c : Infinity, jB ? Ru - c : Infinity), meio = (jA && jB ? Ru / 2 : Ru) || 1;
+    return PONTA_PEN * Math.max(0, 1 - d / meio);
+  };
+  const edge = (x, Lu, c, v) => {
+    const e = x + Lu; if (e > Ru) return;
+    let pl = 0;
+    if (x === 0 && cantoA && v !== bL) pl += CANTO_L_PEN;
+    if (e === Ru && cantoB && v !== bL) pl += CANTO_L_PEN;
+    const cc = cost[x] + c + pl;`},
+  {arq: 'engine', motivo: 'modulação pelos cantos — meio bloco na ponta só junto de abertura ou borda livre; ajuste paga pela posição',
+    de: "      if (cd.b.kind === 'meio') {\n        if (x === 0) bonus = eo[0] === 'ab' ? 0.5 : 0.1;\n        else if (x + cd.Lu === Ru) bonus = eo[1] === 'ab' ? 0.5 : 0.1;\n      }\n      edge(x, cd.Lu, cd.c + uc - bonus + (gp.length ? gpen(x, cd) : 0), cd);",
+    para: `      if (cd.b.kind === 'meio') {
+        if (x === 0 && !jA) bonus = eo[0] === 'ab' ? 0.5 : 0.1;
+        else if (x + cd.Lu === Ru && !jB) bonus = eo[1] === 'ab' ? 0.5 : 0.1;
+      }
+      const ajuste = cd.b.kind !== 'inteiro' && !(cd.b.uso === 'L' && uc + cd.c === USO_COST.ok) && !(cd.b.uso === 'T' && uc + cd.c === USO_COST.ok);
+      edge(x, cd.Lu, cd.c + uc - bonus + (gp.length ? gpen(x, cd) : 0) + (ajuste ? pontaPen(x, cd.Lu) : 0), cd);`},
+  {arq: 'engine', motivo: 'modulação pelos cantos — graute de preenchimento também paga pela posição',
+    de: "    if (x === 0) for (let Lu = 1; Lu <= Math.min(maxLu, Ru); Lu++) edge(0, Lu, COMP_COST + 3 * Lu / U, {Lu, comp:true});\n    const rest = Ru - x; if (rest <= 2 * maxLu) edge(x, rest, COMP_COST + 3 * rest / U, {Lu:rest, comp:true});",
+    para: "    if (x === 0) for (let Lu = 1; Lu <= Math.min(maxLu, Ru); Lu++) edge(0, Lu, COMP_COST + 3 * Lu / U + pontaPen(0, Lu), {Lu, comp:true});\n    const rest = Ru - x; if (rest <= 2 * maxLu) edge(x, rest, COMP_COST + 3 * rest / U + pontaPen(x, rest), {Lu:rest, comp:true});"},
   {arq: 'engine', motivo: 'catálogo comercial — arquivos gravados antes da revisão (migrate)',
     de: "    defs.forEach(d => { if (!S.config.blocks.some(b => b.L === d.L)) S.config.blocks.push({...d, active:true}); });\n  }",
     para: `    defs.forEach(d => { if (!S.config.blocks.some(b => b.L === d.L)) S.config.blocks.push({...d, active:true}); });
