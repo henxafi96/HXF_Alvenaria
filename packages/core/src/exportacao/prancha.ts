@@ -30,7 +30,7 @@ export interface ModeloExportacao {
   notas: string;
   unidadeDxf: 'mm' | 'cm' | 'm'; medidas: boolean;
   camadas: Record<CamadaId, {nome: string; cor: number}>;
-  pranchas: {fiada1: boolean; fiada2: boolean; elevacoes: boolean; fundacao: boolean; formas: boolean; armacao: boolean; ferros: boolean; quantitativo: boolean};
+  pranchas: {fiada1: boolean; fiada2: boolean; elevacoes: boolean; fundacao: boolean; formas: boolean; armacao: boolean; ferros: boolean; quantitativo: boolean; /** folha de perspectivas (vistas 3D opacas e transparentes) */ vistas3d: boolean};
 }
 export interface DadosProjeto { obra: string; cliente: string; endereco: string; revisao: string; data: string; preliminar: boolean; }
 
@@ -38,7 +38,7 @@ export function modeloPadrao(): ModeloExportacao {
   return {
     empresa: '', responsavel: '', registro: '', formato: 'A1', leiaute: 'coluna', notas: '', escalaPlanta: 50, escalaElevacao: 25, escalaAuto: true, unidadeDxf: 'cm', medidas: false,
     camadas: Object.fromEntries(Object.entries(CAMADAS_PADRAO).map(([k, v]) => [k, {nome: v.nome, cor: v.cor}])) as ModeloExportacao['camadas'],
-    pranchas: {fiada1: true, fiada2: true, elevacoes: true, fundacao: true, formas: true, armacao: true, ferros: true, quantitativo: true}
+    pranchas: {fiada1: true, fiada2: true, elevacoes: true, fundacao: true, formas: true, armacao: true, ferros: true, quantitativo: true, vistas3d: true}
   };
 }
 
@@ -88,7 +88,7 @@ export function distribuirItens(itens: {desenho: Desenho; escala: number}[], M: 
     if (x + w > A.x1 && atual.vistas.length) { x = A.x0; topo -= alturaFila + ESP; alturaFila = 0; }
     if (topo - TIT - h < A.y0 && atual.vistas.length) { folhas.push(atual); atual = {vistas: [], escalas: [], avisos: []}; x = A.x0; topo = A.y1; alturaFila = 0; }
     atual.vistas.push({desenho: d, escala: e, x, y: lei === 'coluna' ? topo - h : topo - TIT - h});
-    if (!atual.escalas.includes(e)) atual.escalas.push(e);
+    if (!d.semEscala && !atual.escalas.includes(e)) atual.escalas.push(e);
     if (!cabe) atual.avisos.push(`${d.titulo} não cabe na folha ${M.formato} nem em 1:${e}: use uma folha maior.`);
     x += w + ESP; alturaFila = Math.max(alturaFila, h + TIT);
   }
@@ -189,14 +189,14 @@ function papelColuna(p: {titulo: string; formato: Formato; folha: number; total:
 /** título de uma vista: número no círculo, nome, sublinhado laranja e escala, embaixo (coluna) ou só o texto acima (nbr) */
 export function tituloDaVista(v: Vista, n: number, M: Pick<ModeloExportacao, 'leiaute'>): Primitiva[] {
   const L0 = limitesNaFolha(v);
-  if ((M.leiaute ?? 'nbr') !== 'coluna') return [T(L0.x0, L0.y1 + 2.5, 3.5, `${v.desenho.titulo} · 1:${v.escala}`, 'esq', true)];
+  if ((M.leiaute ?? 'nbr') !== 'coluna') return [T(L0.x0, L0.y1 + 2.5, 3.5, `${v.desenho.titulo} · ${v.desenho.semEscala ? 'sem escala' : `1:${v.escala}`}`, 'esq', true)];
   const y = L0.y0 - 7, x = L0.x0, w = Math.max(50, v.desenho.titulo.length * 4.6 * 0.55 + 6);
   return [
     {t: 'circulo', c: 'texto', x: x + 3.6, y, r: 3.6},
     T(x + 3.6, y - 1.3, 3.4, String(n), 'centro', true),
     T(x + 10, y + 0.6, 4.6, v.desenho.titulo.toUpperCase(), 'esq'),
     {t: 'linha', c: 'texto', x1: x + 8.5, y1: y - 1.2, x2: x + 10 + w, y2: y - 1.2, cor: LARANJA, espessura: 1.2},
-    T(x + 10, y - 5.4, 2.6, `ESCALA: 1/${v.escala}`, 'esq', true)
+    T(x + 10, y - 5.4, 2.6, v.desenho.semEscala ? 'SEM ESCALA' : `ESCALA: 1/${v.escala}`, 'esq', true)
   ];
 }
 

@@ -106,7 +106,7 @@ export function Entregaveis({A, S, calculando = false, trocar, aoPendencias}: {A
             {M.leiaute === 'coluna' && <label className="campo"><span>Notas de projeto adicionais (uma por linha)</span>
               <textarea rows={3} defaultValue={M.notas} onBlur={e => { if (e.target.value !== M.notas) setM({notas: e.target.value}); }} placeholder="As notas de materiais, normas e cobrimentos já saem do projeto." /></label>}
             <div className="rotulo" style={{marginTop: 6}}>Pranchas</div>
-            {([['fiada1', 'Planta da 1ª fiada (marcação)'], ['fiada2', 'Plantas da 2ª fiada e da fiada de canaletas'], ['elevacoes', 'Modulação das paredes'], ['fundacao', 'Locação da fundação'], ['formas', 'Plantas de formas'], ['armacao', 'Armação das lajes e vigas'], ['ferros', 'Quadro de ferros'], ['quantitativo', 'Quantitativo de materiais']] as const).map(([k, r]) => (
+            {([['fiada1', 'Planta da 1ª fiada (marcação)'], ['fiada2', 'Plantas da 2ª fiada e da fiada de canaletas'], ['elevacoes', 'Modulação das paredes'], ['fundacao', 'Locação da fundação'], ['formas', 'Plantas de formas'], ['armacao', 'Armação das lajes e vigas'], ['ferros', 'Quadro de ferros'], ['quantitativo', 'Quantitativo de materiais'], ['vistas3d', 'Vistas 3D (opacas e transparentes)']] as const).map(([k, r]) => (
               <label key={k} className="check"><input type="checkbox" checked={M.pranchas[k]} onChange={e => setM({pranchas: {...M.pranchas, [k]: e.target.checked}})} />{r}</label>
             ))}
             <details>

@@ -34,4 +34,5 @@ export * from './exportacao/xlsx';
 export * from './exportacao/listaMateriais';
 export * from './exportacao/docx';
 export * from './exportacao/memorial';
+export * from './exportacao/vistas3d';
 export * from './entradas';
