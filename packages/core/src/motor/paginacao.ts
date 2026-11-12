@@ -68,7 +68,8 @@ export interface Ret { x1: number; y1: number; x2: number; y2: number; }
 export type LajePag = Ret & {id: string; name: string; level: number; esp: number; nv?: string; [k: string]: unknown};
 /** alinhamento de paredes colineares contíguas do mesmo tipo (unidade de paginação e de cálculo) */
 export interface Linha {
-  ids: string[]; names: string[]; o: Orientacao; kind: string; t: number; hSet: number | null; vr: number; vi: number[]; cf: number[];
+  ids: string[]; names: string[]; o: Orientacao; kind: string; t: number; hSet: number | null;
+  /** junta vertical própria da parede (cm; ausente = a da configuração) */ ju?: number; vr: number; vi: number[]; cf: number[];
   x1: number; y1: number; x2: number; y2: number; ops: AberturaLinha[]; gr: GrauteLinha[];
   L: number; label: string; key: string; startO: Linha[]; endO: Linha[]; nodes: No[];
   sup: {s: LajePag; r: [number, number]}[]; topSrc: string; top: number; nC: number; ajuste: number; gap: number; ref?: number;
@@ -188,6 +189,18 @@ export const CANTO_L_PEN = 10;
 /** pontas de trecho que são encontro de paredes (canto, parede que encosta, nó de outra parede, ligação por tela) */
 const JUNCAO = new Set(['canto', 'enc', 'no', 'tela']);
 export const GROUT_PEN = 5;
+/** faixa usual da junta vertical (cm): fora dela o programa avisa, sem bloquear (critério do dono, 12/11/2026) */
+export const JUNTA_USUAL: [number, number] = [0.8, 1.2];
+/** junta própria da parede: número ≥ 0 ou null (padrão da configuração) */
+export const juntaDe = (v: unknown): number | null => (v == null || v === '' || !Number.isFinite(+v!) || +v! < 0 ? null : +v!);
+/**
+ * Alerta da junta vertical fora de 0,8 a 1,2 cm. A NBR 16868-2 adota junta nominal de 1 cm; a faixa de alerta é
+ * critério do projeto (dono, 12/11/2026): o valor é aceito, só fica registrado.
+ */
+export function avisoJunta(v: number): string | null {
+  if (v >= JUNTA_USUAL[0] - 1e-9 && v <= JUNTA_USUAL[1] + 1e-9) return null;
+  return `Junta vertical de ${fmt(v)} cm, ${v < JUNTA_USUAL[0] ? 'abaixo' : 'acima'} da faixa usual de ${fmt(JUNTA_USUAL[0])} a ${fmt(JUNTA_USUAL[1])} cm (junta nominal de 1 cm, NBR 16868-2): confirme a execução`;
+}
 
 export function defaultConfig(fam?: string): ConfigPag {
   fam = fam && FAMILIES[fam] ? fam : '29';
@@ -339,7 +352,7 @@ export function parseFiadas(v: unknown): number[] { return [...new Set(String(v 
 export function buildLines(S: any): Linha[] {
   const C: ConfigPag = S.config;
   const lines = (S.walls as any[]).filter(w => wlen(w) > 0 && (w.x1 === w.x2 || w.y1 === w.y2)).map(w => ({
-    ids: [w.id], names: [w.name], o: orient(w), kind: w.kind || 'estrutural', t: w.t || C.t, hSet: (w.h ?? null), vr: (w.kind === 'vedacao' ? 0 : +w.vr || 0), vi: parseFiadas(w.vi), cf: parseFiadas(w.cf),
+    ids: [w.id], names: [w.name], o: orient(w), kind: w.kind || 'estrutural', t: w.t || C.t, hSet: (w.h ?? null), ...(juntaDe(w.junta) != null ? {ju: juntaDe(w.junta)!} : {}), vr: (w.kind === 'vedacao' ? 0 : +w.vr || 0), vi: parseFiadas(w.vi), cf: parseFiadas(w.cf),
     x1: w.x1, y1: w.y1, x2: w.x2, y2: w.y2,
     ops: (S.openings as AberturaLinha[]).filter(o => o.wallId === w.id).map(o => ({...o})),
     gr: (S.grout as GrauteLinha[]).filter(g => g.wallId === w.id).map(g => ({...g}))
@@ -350,7 +363,7 @@ export function buildLines(S: any): Linha[] {
     outer: for (let i = 0; i < lines.length; i++) for (let k = 0; k < lines.length; k++) {
       if (i === k) continue;
       const A = lines[i]!, B = lines[k]!;
-      if (A.o === B.o && A.x2 === B.x1 && A.y2 === B.y1 && A.kind === B.kind && A.t === B.t && A.hSet === B.hSet && A.vr === B.vr && A.vi.join() === B.vi.join() && A.cf.join() === B.cf.join()) {
+      if (A.o === B.o && A.x2 === B.x1 && A.y2 === B.y1 && A.kind === B.kind && A.t === B.t && A.hSet === B.hSet && A.ju === B.ju && A.vr === B.vr && A.vi.join() === B.vi.join() && A.cf.join() === B.cf.join()) {
         const off = wlen(A);
         B.ops.forEach(o => o.pos += off); B.gr.forEach(g => g.pos += off);
         A.ops.push(...B.ops); A.gr.push(...B.gr); A.x2 = B.x2; A.y2 = B.y2;
@@ -770,6 +783,9 @@ export function paginate(S: any): ResultadoPaginacao {
 
   // 5) paginação fiada a fiada
   for (const l of lines) {
+    // junta vertical da parede (ajuste fino no painel da parede); a horizontal (altura da fiada) é sempre a da configuração
+    const j = l.ju ?? C.joint;
+    { const a = l.ju != null ? avisoJunta(l.ju) : null; if (a) W('warn', l.label, a); }
     const blocks = blocksFor(l.t), catFlags = blocks.some(b => b.can !== undefined || b.j !== undefined), hasJ = blocks.some(b => b.j);
     l.blockSet = blocks.map(b => b.name);
     const est = l.kind !== 'vedacao';

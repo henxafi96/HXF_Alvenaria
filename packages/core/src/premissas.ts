@@ -253,3 +253,31 @@ export function buscarPremissas(lista: Premissa[], termo: string): Premissa[] {
   const grupo = (p: Premissa) => GRUPOS.find(g => g.id === p.grupo)?.nome;
   return lista.filter(p => sem([p.rotulo, p.ajuda, p.norma, p.unidade, p.chave, grupo(p)].filter(Boolean).join(' ')).includes(q));
 }
+
+/**
+ * Peças em uso no projeto (Premissas → Sistema construtivo): liga ou desliga uma peça da família, na linha principal
+ * (espessura null) ou numa linha por espessura (ex.: '14', '9'). A paginação só usa as peças ativas
+ * (`active`), como no protótipo. Altera uma cópia do projeto.
+ */
+export function ativarPeca<P extends ProjetoPremissas>(S: P, espessura: string | null, nome: string, ativo: boolean): P {
+  const N = JSON.parse(JSON.stringify(S)) as P;
+  const lista: {name: string; active?: boolean}[] | undefined = espessura == null ? (N.config as any).blocks : (N.config as any).lines?.[espessura];
+  const b = lista?.find(x => x.name === nome);
+  if (b) b.active = ativo;
+  return N;
+}
+/**
+ * Avisos da escolha de peças: a linha sem nenhum bloco inteiro ativo não modula (o motor cai em meios, especiais ou
+ * graute); sem nenhuma peça ativa a paginação para (erro "Nenhum bloco ativo").
+ */
+export function avisosPecas(config: {blocks?: {name: string; kind: string; active?: boolean}[]; lines?: Record<string, {name: string; kind: string; active?: boolean}[]> | null; t?: number}): string[] {
+  const out: string[] = [];
+  const conferir = (rot: string, bs: {kind: string; active?: boolean}[] | undefined, princ: boolean) => {
+    const at = (bs ?? []).filter(b => (princ ? b.active : b.active !== false));
+    if (!at.length) out.push(`${rot}: nenhuma peça ativa${princ ? ' — a paginação não roda' : ' — usa as peças da linha principal'}`);
+    else if (!at.some(b => b.kind === 'inteiro')) out.push(`${rot}: nenhum bloco inteiro ativo — a modulação cai em meios blocos, especiais ou graute`);
+  };
+  conferir(`Linha ${fmt(config.t ?? 14)} (principal)`, config.blocks, true);
+  for (const [t, bs] of Object.entries(config.lines ?? {})) if (Math.abs(+t - (config.t ?? 14)) > 0.01) conferir(`Linha ${fmt(+t)}`, bs, false);
+  return out;
+}
