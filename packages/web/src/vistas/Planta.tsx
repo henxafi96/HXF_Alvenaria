@@ -53,7 +53,7 @@ export function Planta({R, pav, pavBaixo, C, sel, fiada, medidas, previa, intera
       {k == null && (pav as any).base && <><BasePlanta base={(pav as any).base} opacidade={fundacao ? 0.5 : 0.85} />{(pav as any).base.visivel && <MarcaOrigem tam={40} />}</>}
       <g opacity={fundacao ? 0.42 : 1} pointerEvents={fundacao ? 'none' : undefined}>
       {/* pavimento de baixo, como referência */}
-      {pavBaixo && k == null && pavBaixo.walls.map(w => { const r = retSeg(w, tw(w)); return <rect key={'b' + w.id} x={r.x} y={r.y} width={r.w} height={r.h} fill="none" stroke="#9aa79f" strokeWidth={0.8} strokeDasharray="5 4" pointerEvents="none" />; })}
+      {pavBaixo && k == null && pavBaixo.walls.map(w => { const r = retSeg(w, tw(w)); return <rect key={'b' + w.id} x={r.x} y={r.y} width={r.w} height={r.h} fill="none" stroke="#5d7c72" strokeWidth={0.8} strokeDasharray="5 4" pointerEvents="none" />; })}
 
       {pav.slabs.map(s => (
         <g key={s.id} data-el={`laje:${s.id}`} style={{cursor: 'pointer'}}>
@@ -88,7 +88,7 @@ export function Planta({R, pav, pavBaixo, C, sel, fiada, medidas, previa, intera
             const t = tw(w), porta = o.type === 'porta';
             return (
               <g key={o.id} data-el={`abertura:${o.id}`} transform={noEixo(w)} style={{cursor: 'pointer'}} aria-label={`${porta ? 'Porta' : 'Janela'} ${fmt(o.w)} × ${fmt(o.h)}`}>
-                <rect x={o.pos} y={-t / 2 - 0.5} width={o.w} height={t + 1} fill="#fff" stroke="var(--verde)" strokeWidth={0.8} />
+                <rect x={o.pos} y={-t / 2 - 0.5} width={o.w} height={t + 1} fill="var(--d-vao)" stroke="var(--verde)" strokeWidth={0.8} />
                 {porta
                   ? <path d={`M${o.pos} ${t / 2}V${t / 2 + o.w * 0.9}M${o.pos} ${t / 2 + o.w * 0.9}A${o.w * 0.9} ${o.w * 0.9} 0 0 0 ${o.pos + o.w * 0.9} ${t / 2}`} fill="none" stroke="var(--verde)" strokeWidth={0.8} strokeDasharray="3 2" />
                   : <path d={`M${o.pos} ${-t / 6}H${o.pos + o.w}M${o.pos} ${t / 6}H${o.pos + o.w}`} stroke="var(--verde)" strokeWidth={0.8} />}
@@ -118,7 +118,7 @@ export function Planta({R, pav, pavBaixo, C, sel, fiada, medidas, previa, intera
         const r = pillarRect(p);
         return (
           <g key={p.id} data-el={`pilar:${p.id}`} style={{cursor: 'pointer'}} aria-label={`Pilar ${p.name}`}>
-            <rect x={r.x1} y={r.y1} width={r.x2 - r.x1} height={r.y2 - r.y1} fill="#55635e" stroke={TRACO} strokeWidth={1} />
+            <rect x={r.x1} y={r.y1} width={r.x2 - r.x1} height={r.y2 - r.y1} fill="#8a9a93" stroke="#c9d1cb" strokeWidth={1} />
             <path d={`M${r.x1} ${r.y1}L${r.x2} ${r.y2}M${r.x1} ${r.y2}L${r.x2} ${r.y1}`} stroke="#c9d1cb" strokeWidth={0.6} pointerEvents="none" />
           </g>
         );
@@ -129,11 +129,11 @@ export function Planta({R, pav, pavBaixo, C, sel, fiada, medidas, previa, intera
         ? pav.walls.map(w => {
           const t = tw(w), ved = w.kind === 'vedacao', hz = horizontal(w), L = comprimento(w);
           const m = hz ? {x: Math.min(w.x1, w.x2) + L / 2, y: w.y1 - t / 2 - 8} : {x: w.x1 - t / 2 - 8, y: Math.min(w.y1, w.y2) + L / 2};
-          return <text key={'r' + w.id} x={m.x} y={m.y} fontSize={12} textAnchor={hz ? 'middle' : 'end'} fill={ved ? 'var(--vermelho)' : 'var(--verde)'} fontWeight={700} fontFamily="var(--fonte-titulo)" pointerEvents="none" paintOrder="stroke" stroke="#eef0e8" strokeWidth={3}>{w.name}{ved ? ' (ved.)' : ''}{w.nv ? ` ↳ +${fmt(w.h ?? 0)}` : ''}</text>;
+          return <text key={'r' + w.id} x={m.x} y={m.y} fontSize={12} textAnchor={hz ? 'middle' : 'end'} fill={ved ? 'var(--vermelho)' : 'var(--verde)'} fontWeight={700} fontFamily="var(--fonte-titulo)" pointerEvents="none" paintOrder="stroke" stroke="var(--fundo-planta)" strokeWidth={3}>{w.name}{ved ? ' (ved.)' : ''}{w.nv ? ` ↳ +${fmt(w.h ?? 0)}` : ''}</text>;
         })
         : R.lines.map(l => {
           const ved = l.kind === 'vedacao', m = l.o === 'H' ? {x: l.x1 + l.L / 2, y: l.y1 - l.t / 2 - 8} : {x: l.x1 - l.t / 2 - 8, y: l.y1 + l.L / 2};
-          return <text key={'r' + l.key} x={m.x} y={m.y} fontSize={12} textAnchor={l.o === 'H' ? 'middle' : 'end'} fill={ved ? 'var(--vermelho)' : 'var(--verde)'} fontWeight={700} fontFamily="var(--fonte-titulo)" pointerEvents="none" paintOrder="stroke" stroke="#eef0e8" strokeWidth={3}>{l.label}{ved ? ' (ved.)' : ''}</text>;
+          return <text key={'r' + l.key} x={m.x} y={m.y} fontSize={12} textAnchor={l.o === 'H' ? 'middle' : 'end'} fill={ved ? 'var(--vermelho)' : 'var(--verde)'} fontWeight={700} fontFamily="var(--fonte-titulo)" pointerEvents="none" paintOrder="stroke" stroke="var(--fundo-planta)" strokeWidth={3}>{l.label}{ved ? ' (ved.)' : ''}</text>;
         })}
 
       {pav.beams.map(b => (
@@ -196,7 +196,7 @@ function CamadaFundacao({els, K, Fp, sel}: {els: ElementosFundacao; K: any | nul
   const res = (lista: any[] | undefined, id: string, campo = 'el') => lista?.find((r: any) => r[campo]?.id === id);
   const cor = (r: any, base: string) => (r && !r.ok ? 'var(--vermelho)' : base);
   const eSel = (t: string, id: string) => sel?.tipo === t && sel.id === id;
-  const rot = (x: number, y: number, txt: string, r: any, anc: 'start' | 'middle' = 'start') => <text x={x} y={y} fontSize={10} fontWeight={700} textAnchor={anc} fill={r && !r.ok ? 'var(--vermelho)' : '#152826'} fontFamily="var(--fonte-titulo)" paintOrder="stroke" stroke="#eef0e8" strokeWidth={3} pointerEvents="none">{txt}{r && !r.ok ? ' ✗' : ''}</text>;
+  const rot = (x: number, y: number, txt: string, r: any, anc: 'start' | 'middle' = 'start') => <text x={x} y={y} fontSize={10} fontWeight={700} textAnchor={anc} fill={r && !r.ok ? 'var(--vermelho)' : 'var(--d-tinta)'} fontFamily="var(--fonte-titulo)" paintOrder="stroke" stroke="var(--fundo-planta)" strokeWidth={3} pointerEvents="none">{txt}{r && !r.ok ? ' ✗' : ''}</text>;
   const alca = (t: string, id: string, qual: string, x: number, y: number) => (
     <g key={qual} data-alca={`${t}:${id}:${qual}`} style={{cursor: 'move'}}><circle cx={x} cy={y} r={9} fill="transparent" /><circle cx={x} cy={y} r={5} fill="#fff" stroke="var(--laranja)" strokeWidth={2.5} /></g>
   );
@@ -278,7 +278,7 @@ function EscadaPlanta({e, C}: {e: any; C: ConfigLancamento}) {
 function PreviaDesenho({previa, C}: {previa: Previa; C: ConfigLancamento}) {
   const {cursor, segmento, retangulo, alvo, quadrante} = previa;
   const cor = 'var(--laranja)';
-  const cota = (x: number, y: number, txt: string, anc: 'start' | 'middle' = 'middle') => <text x={x} y={y} fontSize={12} textAnchor={anc} fill="#7a2f10" fontWeight={700} fontFamily="var(--fonte-titulo)" paintOrder="stroke" stroke="#fff" strokeWidth={3}>{txt}</text>;
+  const cota = (x: number, y: number, txt: string, anc: 'start' | 'middle' = 'middle') => <text x={x} y={y} fontSize={12} textAnchor={anc} fill="var(--d-cota)" fontWeight={700} fontFamily="var(--fonte-titulo)" paintOrder="stroke" stroke="var(--fundo-planta)" strokeWidth={3}>{txt}</text>;
   return (
     <g pointerEvents="none">
       {segmento && (() => {
@@ -316,7 +316,7 @@ function PreviaDesenho({previa, C}: {previa: Previa; C: ConfigLancamento}) {
       })()}
       {cursor && (cursor.tipo === 'ponta'
         ? <circle cx={cursor.x} cy={cursor.y} r={5} fill="none" stroke={cor} strokeWidth={1.8} />
-        : <path d={`M${cursor.x - 5} ${cursor.y}H${cursor.x + 5}M${cursor.x} ${cursor.y - 5}V${cursor.y + 5}`} stroke={cursor.tipo === 'alinhamento' ? cor : '#7a2f10'} strokeWidth={1.4} />)}
+        : <path d={`M${cursor.x - 5} ${cursor.y}H${cursor.x + 5}M${cursor.x} ${cursor.y - 5}V${cursor.y + 5}`} stroke={cursor.tipo === 'alinhamento' ? cor : 'var(--d-cota)'} strokeWidth={1.4} />)}
     </g>
   );
 }

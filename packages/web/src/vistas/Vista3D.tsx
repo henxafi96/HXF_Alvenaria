@@ -43,7 +43,7 @@ export function Vista3D({pavs, C, fund, op, selecionado, aoSelecionar}: {pavs: P
     const el = caixa.current!;
     const renderer = new THREE.WebGLRenderer({antialias: true, preserveDrawingBuffer: true});
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
-    renderer.setClearColor(0xe3e6d9);
+    renderer.setClearColor(0x031f1b); // fundo do tema escuro (--fundo)
     el.appendChild(renderer.domElement);
     const scene = new THREE.Scene();
     scene.add(new THREE.HemisphereLight(0xffffff, 0x8a9a90, 1.6));

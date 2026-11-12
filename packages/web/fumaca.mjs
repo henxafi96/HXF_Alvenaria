@@ -54,7 +54,7 @@ await passo('nomenclatura', async () => {
   await pg.keyboard.press('Control+z'); await pg.waitForTimeout(300);
   if (await pg.locator('[aria-label="Parede P5"]').count() === 0) throw new Error('desfazer não voltou os nomes');
 });
-await passo('fiadas', async () => { await pg.keyboard.press('f'); await pg.getByText('Fiada 1 de 14').waitFor({timeout: 3000}); await pg.keyboard.press('PageUp'); await pg.getByText('Fiada 2 de 14').waitFor({timeout: 3000}); });
+await passo('fiadas', async () => { await pg.keyboard.press('f'); await pg.getByText('Fiada 1 de 14', {exact: true}).waitFor({timeout: 3000}); await pg.keyboard.press('PageUp'); await pg.getByText('Fiada 2 de 14', {exact: true}).waitFor({timeout: 3000}); });
 await passo('3d', async () => { await pg.keyboard.press('Escape'); await pg.keyboard.press('3'); await pg.locator('.tres canvas').waitFor({timeout: 5000}); await pg.getByRole('radio', {name: 'Opacos'}).click();
   for (const n of ['Vigas, pilares e escadas', 'Fundação']) { await pg.getByLabel(n).uncheck(); await pg.getByLabel(n).check(); }
   await pg.locator('.opcoes3d input[type=range]').fill('5'); await pg.waitForTimeout(200); await pg.locator('.opcoes3d input[type=range]').fill('99'); });

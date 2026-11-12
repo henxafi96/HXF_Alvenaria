@@ -82,7 +82,7 @@ export function Desenho2D({quadro, chave, rotulo, children, interacao, malha = 1
       onDoubleClick={() => { if (!interacao?.aoCancelar?.('duplo')) setVb(quadro); }}
       style={{cursor: movendo ? 'grabbing' : interacao?.cursor ?? 'default', touchAction: 'none'}}>
       <defs>
-        <pattern id="malha" width={malha} height={malha} patternUnits="userSpaceOnUse"><path d={`M${malha} 0H0V${malha}`} fill="none" stroke="#d9ddcf" strokeWidth="0.6" /></pattern>
+        <pattern id="malha" width={malha} height={malha} patternUnits="userSpaceOnUse"><path d={`M${malha} 0H0V${malha}`} fill="none" stroke="var(--malha)" strokeWidth="0.6" /></pattern>
         <pattern id="hachura-graute" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V6" stroke="var(--verde)" strokeWidth="2" /></pattern>
       </defs>
       <rect x={vb.x - vb.w} y={vb.y - vb.h} width={vb.w * 3} height={vb.h * 3} fill="url(#malha)" pointerEvents="none" />
