@@ -287,8 +287,8 @@ export function pranchasDoArranjo(arr: ArranjoPranchas, catalogo: readonly ItemC
 }
 
 /** pranchas numeradas (folha n de N), com carimbo, títulos das vistas e tabelas; arranjo: o guardado no projeto (conciliado) */
-export function gerarPranchas(E: EntradaEntregaveis, M: ModeloExportacao, D: DadosProjeto, arranjo?: ArranjoPranchas | null): Prancha[] {
-  const catalogo = catalogoDesenhos(E, M);
+export function gerarPranchas(E: EntradaEntregaveis, M: ModeloExportacao, D: DadosProjeto, arranjo?: ArranjoPranchas | null, cat?: readonly ItemCatalogo[]): Prancha[] {
+  const catalogo = cat ?? catalogoDesenhos(E, M);
   const base: Omit<Prancha, 'folha' | 'total' | 'papel'>[] = pranchasDoArranjo(conciliarArranjo(arranjo, catalogo, M), catalogo, M);
   const extras = new Map<number, Primitiva[]>();
   const rows = barrasDoProjeto(E);

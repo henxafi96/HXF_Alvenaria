@@ -6,12 +6,13 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {useMemo, useState} from 'react';
 import {
-  gerarPranchas, escreverPdf, escreverDxf2018, documentoCad, xlsxListaMateriais, docxMemorial, bytesCp1252, modeloPadrao, limitesNaFolha, FORMATOS, ESCALAS, CAMADAS_PADRAO,
-  type ModeloExportacao, type Prancha, type Primitiva, type DadosProjeto, type CamadaId
+  gerarPranchas, catalogoDesenhos, conciliarArranjo, escreverPdf, escreverDxf2018, documentoCad, xlsxListaMateriais, docxMemorial, bytesCp1252, modeloPadrao, FORMATOS, ESCALAS, CAMADAS_PADRAO,
+  type ModeloExportacao, type DadosProjeto, type CamadaId, type ArranjoPranchas
 } from '@hxf/core';
+import {OrganizarPranchas, PranchaSvg, type SelecaoPrancha} from './OrganizarPranchas';
 import type {Analise} from '../estado/analise';
 import {Campo, Dois} from './Campos';
-import {Conclusao, Situacao} from './ResultadoComum';
+import {Conclusao} from './ResultadoComum';
 
 const CHAVE_MODELO = 'hxf-modelo-exportacao';
 /** cores ACI mais usadas (para a amostra ao lado do número) */
@@ -45,9 +46,17 @@ export function Entregaveis({A, S, calculando = false, trocar, aoPendencias}: {A
   }, [A]);
   // o projeto que gerou o resultado (com o cálculo em segundo plano, S pode estar um passo à frente)
   const E = {S: A.S, pag: A.pag, fund: A.fund, conc: A.conc, alv: A.alv, aco};
-  const pranchas = useMemo(() => gerarPranchas(E, M, D, S.pranchas ?? null), [A, JSON.stringify(M), JSON.stringify(D), JSON.stringify(S.pranchas ?? null)]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Prancha → Viewport → Desenho: o catálogo sai do projeto; o arranjo guardado (S.pranchas) é conciliado com ele
+  const chM = JSON.stringify(M), chArr = JSON.stringify(S.pranchas ?? null);
+  const catalogo = useMemo(() => catalogoDesenhos(E, M), [A, chM]); // eslint-disable-line react-hooks/exhaustive-deps
+  const arranjo = useMemo(() => conciliarArranjo(S.pranchas ?? null, catalogo, M), [catalogo, chArr]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pranchas = useMemo(() => gerarPranchas(E, M, D, arranjo, catalogo), [arranjo, JSON.stringify(D)]); // eslint-disable-line react-hooks/exhaustive-deps
   const [ver, setVer] = useState(0);
+  const [sel, setSel] = useState<SelecaoPrancha>(null);
   const atual = pranchas[Math.min(ver, pranchas.length - 1)];
+  /** muda o arranjo e o guarda no projeto (desfazer e salvamento automático valem para ele) */
+  const editar = (f: (a: ArranjoPranchas) => void) => { const a: ArranjoPranchas = JSON.parse(JSON.stringify(arranjo)); f(a); const N = JSON.parse(JSON.stringify(S)); N.pranchas = a; trocar(N); };
+  const redistribuir = () => { const N = JSON.parse(JSON.stringify(S)); delete N.pranchas; trocar(N); setSel(null); };
 
   const setM = (o: Partial<ModeloExportacao>) => { const N = JSON.parse(JSON.stringify(S)); N.exportacao = {...M, ...o}; trocar(N); };
   const setMeta = (k: string, v: string) => { const N = JSON.parse(JSON.stringify(S)); N.meta = {...(N.meta || {}), [k]: v}; trocar(N); };
@@ -129,45 +138,10 @@ export function Entregaveis({A, S, calculando = false, trocar, aoPendencias}: {A
           </section>
         </div>
         <div className="entregaveis-previa">
-          <div className="lista-pranchas" role="list" aria-label="Pranchas">
-            {pranchas.map((p, i) => (
-              <button key={i} type="button" role="listitem" className="item" aria-pressed={i === Math.min(ver, pranchas.length - 1)} onClick={() => setVer(i)}>
-                <span>{String(p.folha).padStart(2, '0')} · {p.titulo}</span>
-                <small>{p.formato}{p.escalas.length ? ` · ${p.escalas.map(e => '1:' + e).join(', ')}` : ''}{p.avisos.length ? ' · ' : ''}{p.avisos.length ? <Situacao tom="arm">não cabe</Situacao> : null}</small>
-              </button>
-            ))}
-            {!pranchas.length && <p className="vazio">Nenhuma prancha: lance paredes ou marque pranchas no modelo.</p>}
-          </div>
-          {atual && <div className="folha"><PranchaSvg p={atual} /></div>}
+          <OrganizarPranchas arranjo={arranjo} pranchas={pranchas} catalogo={catalogo} M={M} ver={ver} setVer={setVer} sel={sel} setSel={setSel} editar={editar} redistribuir={redistribuir} />
+          {atual && <div className="folha"><PranchaSvg p={atual} indice={Math.min(ver, pranchas.length - 1)} arranjo={arranjo} sel={sel} setSel={setSel} editar={editar} /></div>}
         </div>
       </div>
     </div>
-  );
-}
-
-const rgb = (c?: [number, number, number]) => (c ? `rgb(${c.map(v => Math.round(v * 255)).join(',')})` : 'none');
-/** prévia vetorial da prancha (mm, y para cima na folha → y para baixo no SVG) */
-export function PranchaSvg({p}: {p: Prancha}) {
-  const [W, H] = FORMATOS[p.formato];
-  const el = (q: Primitiva, X: (x: number) => number, Y: (y: number) => number, e: number, i: number, lw: number) => {
-    if (q.t === 'linha') return <line key={i} x1={X(q.x1)} y1={Y(q.y1)} x2={X(q.x2)} y2={Y(q.y2)} stroke={q.cor ? rgb(q.cor) : '#222'} strokeWidth={q.espessura ? q.espessura * 25.4 / 72 : lw} strokeDasharray={q.tracejado ? '1.2 0.8' : undefined} />;
-    if (q.t === 'poli') { const pts = []; for (let k = 0; k < q.pts.length; k += 2) pts.push(`${X(q.pts[k]!)},${Y(q.pts[k + 1]!)}`); return q.fechada ? <polygon key={i} points={pts.join(' ')} fill={rgb(q.fundo)} stroke="#222" strokeWidth={lw} /> : <polyline key={i} points={pts.join(' ')} fill="none" stroke="#222" strokeWidth={lw} />; }
-    if (q.t === 'circulo') return <circle key={i} cx={X(q.x)} cy={Y(q.y)} r={q.r * e} fill={rgb(q.fundo)} stroke="#222" strokeWidth={lw} />;
-    return <text key={i} x={X(q.x)} y={Y(q.y)} transform={q.rot ? `rotate(${-q.rot} ${X(q.x)} ${Y(q.y)})` : undefined} fontSize={q.h * e} fontWeight={q.negrito ? 700 : 400} fontFamily="Helvetica, Arial, sans-serif" textAnchor={q.al === 'centro' ? 'middle' : q.al === 'dir' ? 'end' : 'start'}>{q.s}</text>;
-  };
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Prévia da prancha ${p.folha}: ${p.titulo}`} style={{width: '100%', height: 'auto', background: '#fff', boxShadow: '0 2px 10px rgba(0,0,0,.15)'}}>
-      {p.vistas.map((v, j) => {
-        const e = 10 / v.escala, L = limitesNaFolha(v);
-        const X = (x: number) => v.x + (x - v.desenho.limites.x0) * e, Y = (y: number) => H - (v.y + (y - v.desenho.limites.y0) * e);
-        return (
-          <g key={j}>
-            <clipPath id={`v${p.folha}-${j}`}><rect x={L.x0 - 1} y={H - L.y1 - 1} width={L.x1 - L.x0 + 2} height={L.y1 - L.y0 + 2} /></clipPath>
-            <g clipPath={`url(#v${p.folha}-${j})`}>{v.desenho.prims.map((q, i) => el(q, X, Y, e, i, 0.12))}</g>
-          </g>
-        );
-      })}
-      {p.papel.map((q, i) => el(q, x => x, y => H - y, 1, i, q.t === 'poli' ? 0.4 : 0.2))}
-    </svg>
   );
 }

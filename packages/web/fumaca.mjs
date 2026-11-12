@@ -123,6 +123,23 @@ await passo('entregáveis', async () => {
   const [m] = await Promise.all([pg.waitForEvent('download'), pg.getByRole('button', {name: 'Memorial de cálculo (.docx)'}).click()]);
   const mem = (await readFile(await m.path())).toString('utf8');
   if (!mem.includes('word/document.xml') || !mem.includes('1 IDENTIFICAÇÃO E OBJETO') || !m.suggestedFilename().endsWith('.docx')) throw new Error('memorial inválido');
+});
+await passo('organizar pranchas', async () => {
+  // viewport na árvore → escala 1:100 → a prancha mostra 1:100; arrastar a viewport na prévia; tirar e incluir de volta
+  const vp = pg.locator('.no-vp').first(), nome = (await vp.innerText()).replace(/^▣\s*/, '').split('\n')[0].replace(/\s*1:\d+.*$/, '').trim();
+  await vp.click();
+  await pg.getByRole('region', {name: 'Viewport selecionada'}).waitFor({timeout: 3000});
+  await pg.getByLabel('Escala (de todos os desenhos dela)').selectOption('100');
+  await pg.locator('.no-vp', {hasText: '1:100'}).first().waitFor({timeout: 5000});
+  const r = pg.locator(`rect[aria-label="Viewport ${nome}"]`); await r.scrollIntoViewIfNeeded(); const b = await r.boundingBox();
+  if (!b) throw new Error('viewport sem retângulo na prévia');
+  await pg.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await pg.mouse.down(); await pg.mouse.move(b.x + b.width / 2 + 40, b.y + b.height / 2 + 30, {steps: 4}); await pg.mouse.up();
+  await pg.waitForFunction(([n, x]) => { const e = document.querySelector(`rect[aria-label="Viewport ${n}"]`); return e && Math.abs(e.getBoundingClientRect().x - x) > 5; }, [nome, b.x], {timeout: 5000});
+  await pg.getByRole('button', {name: 'Tirar da prancha'}).click();
+  await pg.getByRole('region', {name: 'Fora das pranchas'}).waitFor({timeout: 3000});
+  await pg.getByRole('button', {name: 'Incluir na prancha aberta'}).first().click();
+  await pg.getByRole('region', {name: 'Fora das pranchas'}).waitFor({state: 'detached', timeout: 5000});
+  await pg.getByRole('button', {name: 'Distribuir automaticamente'}).click();
   await pg.locator('.etapa', {hasText: 'Lançamento'}).click();
 });
 await passo('pendências', async () => { await pg.locator('.bt-pend').click(); await pg.getByRole('dialog').waitFor({timeout: 3000}); await pg.getByRole('button', {name: 'Fechar'}).click(); });
@@ -130,4 +147,4 @@ await passo('exemplo', async () => { await pg.selectOption('select[aria-label="A
 await b.close(); srv.close();
 const reais = erros.filter(e => !/fonts\.googleapis|ERR_FAILED/.test(e));
 if (reais.length) { console.error('falhou:\n' + reais.join('\n')); process.exit(1); }
-console.log('fumaça do frontend: ok (planta, lançamento, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, elevação, entregáveis, pendências, exemplo)');
+console.log('fumaça do frontend: ok (planta, lançamento, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, elevação, entregáveis, organizar pranchas, pendências, exemplo)');
