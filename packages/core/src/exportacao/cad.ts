@@ -73,17 +73,23 @@ export function documentoCad(pranchas: readonly Prancha[], M: Pick<ModeloExporta
   for (const p of pranchas) {
     const [W, H] = FORMATOS[p.formato], lay: LayoutCad = {nome: nomeLayout(p), formato: p.formato, W, H, papel: entidadesDe(p.papel, x => x, y => y, 1, true), janelas: []};
     let x = 0, alt = 0;
-    for (const v of p.vistas) {
-      const d: Desenho = v.desenho, L = d.limites, ox = x - L.x0, oy = base - L.y1; // canto de cima à esquerda da vista em (x, base)
-      const g = grupo++;
-      for (const e of entidadesDe(d.prims, xx => (xx + ox) * k, yy => (yy + oy) * k, k, false)) doc.modelo.push({e, grupo: g});
-      // janela: o retângulo da vista na folha com a folga; o centro dele no modelo pela relação papel = v.x + (x − x0)·10/escala
-      const e10 = 10 / v.escala, F = limitesNaFolha(v), cx = (F.x0 + F.x1) / 2, cy = (F.y0 + F.y1) / 2;
-      const dx = L.x0 + (cx - v.x) / e10, dy = L.y0 + (cy - v.y) / e10;
-      lay.janelas.push({cx, cy, w: F.x1 - F.x0 + 2 * FOLGA, h: F.y1 - F.y0 + 2 * FOLGA, alvo: [(dx + ox) * k, (dy + oy) * k], s: e10 / k, escala: v.escala, grupo: g});
-      x += L.x1 - L.x0 + 100; alt = Math.max(alt, L.y1 - L.y0);
+    // uma janela por viewport da prancha; os desenhos dela vão para o modelo na mesma disposição relativa da folha
+    const vps = p.viewports ?? p.vistas.map((_, i) => ({vistas: [i], escala: p.vistas[i]!.escala}));
+    for (const vp of vps) {
+      const F = vp.vistas.map(i => limitesNaFolha(p.vistas[i]!)).reduce((a, b) => ({x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1)}));
+      const s = 10 / vp.escala / k, g = grupo++; // mm de papel por unidade do modelo
+      // origem da viewport no modelo: o canto de cima à esquerda dos desenhos dela em (x, base)
+      const M0 = (px: number, py: number): [number, number] => [x + (px - F.x0) / s, base + (py - F.y1) / s];
+      for (const i of vp.vistas) {
+        const v = p.vistas[i]!, d: Desenho = v.desenho, L = d.limites, e10 = 10 / v.escala;
+        const X = (xx: number) => M0(v.x + (xx - L.x0) * e10, 0)[0], Y = (yy: number) => M0(0, v.y + (yy - L.y0) * e10)[1];
+        for (const e of entidadesDe(d.prims, X, Y, k, false)) doc.modelo.push({e, grupo: g});
+      }
+      const cx = (F.x0 + F.x1) / 2, cy = (F.y0 + F.y1) / 2;
+      lay.janelas.push({cx, cy, w: F.x1 - F.x0 + 2 * FOLGA, h: F.y1 - F.y0 + 2 * FOLGA, alvo: M0(cx, cy), s, escala: vp.escala, grupo: g});
+      x += (F.x1 - F.x0) / s + 100 * k; alt = Math.max(alt, (F.y1 - F.y0) / s);
     }
-    base -= alt + 300;
+    base -= alt + 300 * k;
     doc.layouts.push(lay);
   }
   return doc;

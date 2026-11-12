@@ -46,7 +46,12 @@ export function modeloPadrao(): ModeloExportacao {
 
 /** vista: desenho (cm) posto na folha na escala 1:n, com o canto inferior esquerdo dos limites em (x, y) mm */
 export interface Vista { desenho: Desenho; escala: number; x: number; y: number; }
-export interface Prancha { titulo: string; formato: Formato; vistas: Vista[]; papel: Primitiva[]; folha: number; total: number; escalas: number[]; avisos: string[]; }
+/** viewport da prancha: um título e uma escala para um ou mais desenhos (índices em vistas) */
+export interface ViewportPrancha { id: string; nome: string; escala: number; vistas: number[]; /** com mais de um desenho: cada um leva o nome acima dele */ grupo: boolean; }
+export interface Prancha {
+  titulo: string; formato: Formato; vistas: Vista[]; papel: Primitiva[]; folha: number; total: number; escalas: number[]; avisos: string[];
+  /** viewports (Prancha → Viewport → Desenho); sem elas, cada vista é uma viewport */ viewports?: ViewportPrancha[];
+}
 
 /** largura da coluna lateral (mm): 190 na A1 e A0, proporcional à largura nas menores (mínimo 95) */
 export const larguraColuna = (f: Formato): number => Math.max(95, Math.min(190, Math.round(FORMATOS[f][0] * 0.226)));
@@ -56,7 +61,7 @@ export function areaUtil(f: Formato, leiaute: Leiaute = 'nbr'): Limites {
   if (leiaute === 'coluna') return {x0: MARGEM.esq + 5, y0: MARGEM.outras + 5, x1: W - MARGEM.outras - larguraColuna(f) - 6, y1: H - MARGEM.outras - 5};
   return {x0: MARGEM.esq + 5, y0: MARGEM.outras + CARIMBO.h + 8, x1: W - MARGEM.outras - 5, y1: H - MARGEM.outras - 5};
 }
-const tamanho = (L: Limites, escala: number): [number, number] => [(L.x1 - L.x0) * 10 / escala, (L.y1 - L.y0) * 10 / escala];
+export const tamanho = (L: Limites, escala: number): [number, number] => [(L.x1 - L.x0) * 10 / escala, (L.y1 - L.y0) * 10 / escala];
 /**
  * Escala que cabe: a pedida, ou (com ajuste automático) a primeira maior da lista em que o desenho cabe na área útil.
  * Ex.: 30 m de planta a 1:50 dão 600 mm, mais que os 380 mm úteis da A3 → 1:100 (300 mm).
@@ -229,7 +234,20 @@ function papelColuna(p: {titulo: string; formato: Formato; folha: number; total:
  * tem 72 mm ou o comprimento do nome. NBR: só o texto acima da vista.
  */
 export function tituloDaVista(v: Vista, n: number, M: Pick<ModeloExportacao, 'leiaute'>): Primitiva[] {
-  const L0 = limitesNaFolha(v);
+  return tituloDaViewport(limitesNaFolha(v), v.desenho.titulo, v.escala, !!v.desenho.semEscala, n, M);
+}
+/** viewports na ordem de leitura: fileiras (alturas que se sobrepõem em pelo menos 1/3) de cima para baixo, cada uma da esquerda para a direita (HXF_CAD, vpOrder) */
+export function ordemDeLeitura<T extends {L: Limites}>(xs: readonly T[]): T[] {
+  const filas: T[][] = [];
+  for (const x of [...xs].sort((a, b) => b.L.y1 - a.L.y1)) {
+    const f = filas.find(r => { const p = r[0]!.L, ov = Math.min(p.y1, x.L.y1) - Math.max(p.y0, x.L.y0); return ov > Math.min(p.y1 - p.y0, x.L.y1 - x.L.y0) / 3; });
+    if (f) f.push(x); else filas.push([x]);
+  }
+  return filas.flatMap(r => r.sort((a, b) => a.L.x0 - b.L.x0));
+}
+/** título de uma viewport cujos desenhos ocupam L0 na folha */
+export function tituloDaViewport(L0: Limites, nome: string, escala: number, semEscala: boolean, n: number, M: Pick<ModeloExportacao, 'leiaute'>): Primitiva[] {
+  const v = {desenho: {titulo: nome, semEscala}, escala};
   if ((M.leiaute ?? 'nbr') !== 'coluna') return [T(L0.x0, L0.y1 + 2.5, 3.5, `${v.desenho.titulo} · ${v.desenho.semEscala ? 'sem escala' : `1:${v.escala}`}`, 'esq', true)];
   // origem do arquivo do título: o anel começa na borda esquerda da vista e o topo do nome fica 3 mm abaixo dela
   const titulo = v.desenho.titulo.toUpperCase(), ox = L0.x0 - 3.7, oy = L0.y0 - 3 - 10.3;
