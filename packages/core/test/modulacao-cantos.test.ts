@@ -47,4 +47,17 @@ describe('modulação a partir dos cantos', () => {
     expect(idx.length).toBeGreaterThan(0);
     for (const i of idx) { expect(i).toBeGreaterThan(2); expect(i).toBeLessThan(f1.length - 3); }
   });
+  it('linha 19 fora do módulo (eixos 610 × 550, sem compensador): o vão de 9 cm vira graute no meio da parede, não na quina', () => {
+    const R = paginar('blb19', 610, 550);
+    const p1 = R.lines.find((l: any) => l.label === 'P1');
+    // faces externas 610 + 19 = 629 = 15 × 39 + 19 + 9 (graute) + 16 juntas de 1 cm; módulo 20 deixa sobra de 9 cm
+    for (const {l, c} of fiadas(R)) for (const p of c.pieces) if (p.kind === 'comp') {
+      expect(JUNCAO.includes(p.endA) || JUNCAO.includes(p.endB), `${l.label} fiada ${c.k + 1}: graute na quina`).toBe(false);
+      expect(p.L).toBe(9);
+    }
+    const f1 = p1.courses[0].pieces, g = f1.findIndex((p: any) => p.kind === 'comp');
+    expect(f1.map((p: any) => p.L).reduce((a: number, b: number) => a + b, 0) + (f1.length - 1)).toBe(629);
+    expect(g).toBeGreaterThan(2); expect(g).toBeLessThan(f1.length - 3);
+    expect(R.lines.reduce((a: number, l: any) => a + l.prumo.filter((p: any) => p.tipo !== 'semT').length, 0)).toBe(0);
+  });
 });

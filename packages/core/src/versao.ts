@@ -12,7 +12,9 @@ export const SCHEMA_VERSION = 3;
  *   fiadas da família 39) e compensador 14×5.
  * 0.16.0: modulação a partir dos cantos e encontros (apontamento do dono de 12/11/2026): peça de canto (14×34) no canto
  *   em que a parede passa e ajuste de comprimento no meio do trecho, não encostado em quina ou encontro.
+ * 0.17.0: o graute de preenchimento (vão sem peça que encaixe, ex.: linha 19 fora do módulo) também vai para o meio do
+ *   trecho que encosta em canto ou encontro; antes só podia ficar nas pontas, ou seja, na quina (apontamento do dono).
  */
-export const CALC_VERSION = '0.16.0';
+export const CALC_VERSION = '0.17.0';
 /** Escopo comercial atual: edificações de até 3 pavimentos (repetições incluídas). */
 export const LIMITE_PAVIMENTOS = 3;
