@@ -20,6 +20,20 @@ export interface Analise {
   calculoBloqueado: string | null; etapas: Etapa[]; pendencias: Pendencia[];
 }
 
+/** mensagens do worker do cálculo (calculo.worker.ts) */
+export interface MensagemCalculo { id: number; S: any; }
+export interface RespostaCalculo { id: number; A: Omit<Analise, 'S'>; }
+/**
+ * Análise pronta para o structured clone: sem o projeto e sem as funções de ResultadoAlvenaria (fbkAt, fpkAt,
+ * specAt). A interface lê os mesmos valores nos dados (levels[i − 1].fbkReq e .spec).
+ */
+export function semFuncoes(A: Analise): Omit<Analise, 'S'> {
+  const {S: _S, ...resto} = A;
+  if (!resto.alv) return resto;
+  const {fbkAt: _a, fpkAt: _b, specAt: _c, ...alv} = resto.alv;
+  return {...resto, alv};
+}
+
 const ETAPAS: [EtapaId, string][] = [['lancamento', 'Lançamento'], ['paginacao', 'Paginação'], ['alvenaria', 'Alvenaria'], ['concreto', 'Concreto'], ['fundacoes', 'Fundações'], ['entregaveis', 'Entregáveis']];
 const ORDEM: Record<Gravidade, number> = {bloqueia: 0, decisao: 1, conferir: 2};
 
