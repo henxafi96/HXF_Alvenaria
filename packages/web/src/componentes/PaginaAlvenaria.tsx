@@ -37,11 +37,14 @@ export function PaginaAlvenaria({A, S, trocar, irPara, aoParede}: PropsPagina) {
     : [armar.length ? `${armar.length} trecho(s) pedem armadura vertical (já no detalhamento).` : '', vergasAj.length ? `${vergasAj.length} verga(s) precisam de mais fiadas ou de concreto.` : ''].filter(Boolean).join(' ') || 'Compressão, cisalhamento, flexão e vergas verificados.';
   const L = levels.find(x => x.i === nivel) ?? levels[0];
 
+  const nConcDe = (v: VergaAlvenaria) => A.conc?.vergas.find(x => x.v.o.id === v.o.id && x.floor?.id === v.floor?.id)?.nFiadas;
   const aplicarVergas = () => {
     const N = JSON.parse(JSON.stringify(S));
     for (const v of vergasAj) for (const f of N.floors) {
       const o = f.openings.find((x: any) => x.id === v.o.id); if (!o) continue;
-      if (v.sugereConcreto) o.verga = 'concreto'; else o.vergaN = v.nSug;
+      // concreto: a altura vem da busca de uma em uma fiada da etapa Concreto (nFiadas)
+      const nConc = nConcDe(v);
+      if (v.sugereConcreto) { o.verga = 'concreto'; if (nConc) o.vergaN = nConc; } else o.vergaN = v.nSug;
     }
     sincronizarAtivo(N, N.active); trocar(N);
   };
@@ -91,7 +94,7 @@ export function PaginaAlvenaria({A, S, trocar, irPara, aoParede}: PropsPagina) {
               <tbody>{vergasAj.map((v) => <tr key={v.o.id + (v.floor?.id ?? '')}>
                 <td>{S.floors.length > 1 ? `${v.floor.name} · ` : ''}{v.name}</td>
                 <td>{v.o.verga === 'concreto' ? 'concreto' : `alvenaria, ${v.o.vergaN || 1} fiada(s)`}</td>
-                <td><b>{v.sugereConcreto ? 'verga de concreto' : `alvenaria, ${v.nSug} fiadas`}</b></td>
+                <td><b>{v.sugereConcreto ? `concreto, ${nConcDe(v) ?? '?'} fiada(s)` : `alvenaria, ${v.nSug} fiadas`}</b></td>
               </tr>)}</tbody></table>
             <div className="acoes" style={{justifyContent: 'flex-end'}}>
               <button type="button" className="bt-secundario" onClick={() => setConfirmar(false)} autoFocus>Cancelar</button>

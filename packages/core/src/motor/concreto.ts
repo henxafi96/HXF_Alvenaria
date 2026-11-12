@@ -9,7 +9,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {fmt} from '../unidades';
 import {BARR, dstr} from '../concreto/barras';
-import {slabDir, slabLoads, slabPP, supOK, type ApoioLaje, type CargasLaje, type CargasVigaAerea, type EscadaCargas, type ResultadoAlvenaria, type VergaAlvenaria, type LajeMotor, type ParamAlvenaria} from './alvenaria';
+import {slabDir, slabLoads, slabPP, supOK, type ApoioLaje, type CargasLaje, type CargasVigaAerea, type EscadaCargas, type ResultadoAlvenaria, type TentativaVerga, type VergaAlvenaria, type LajeMotor, type ParamAlvenaria} from './alvenaria';
 import {CAA, barRow, combTxt, crackCheck, hook90, l0t, lbBasic, lbNec, psiOf, skin, steelSummary, stirrupLen, withSplices, type LinhaFerro, type MatMotor, type Psi} from './norma';
 import type {Linha, ResultadoPaginacao, VigaParede} from './paginacao';
 import type {Escada, Pavimento} from '../tipos';
@@ -424,7 +424,8 @@ export interface Cinta {
   vs: VergaConcreto[]; vol: number; kg: number; ok: boolean; checks: Verificacao[]; memo: string[];
 }
 export type VigaConcreto = ResultadoViga & {br: CargasVigaAerea; floor: Pavimento; name: string};
-export type VergaConcreto = ResultadoViga & {v: VergaAlvenaria; floor: Pavimento; name: string; canaleta: boolean | undefined; viaViga: string | undefined};
+export type VergaConcreto = ResultadoViga & {v: VergaAlvenaria; floor: Pavimento; name: string; canaleta: boolean | undefined; viaViga: string | undefined;
+  /** fiadas de concreto escolhidas na busca de uma em uma (só quando a verga foi a concreto pela regra de 11/11/2026) */ nFiadas?: number};
 export interface ResultadoConcreto {
   Pc: ParamConc; M: MatMotor; slabs: ResultadoLaje[]; beams: VigaConcreto[]; vergas: VergaConcreto[]; warn: string[];
   bars: LinhaFerro[]; trel: {el: string; nome: string; n: number; comp: number; m: number}[];
@@ -456,9 +457,22 @@ export function concAll(S: any, RESALL: Record<string, ResultadoPaginacao>, CALC
     out.bars.push(...beamBars(pre(br.floor) + bm.name, r, br.Lc + C.t, bm.b, bm.h, Pc.cViga, M, br.floor.repeat || 1));
   }
   for (const v of (CALC.vergas || []).filter((v: any) => v.concreto)) {
-    const rec = v.rec, L = rec.lef * 100, b = v.l.t, h = rec.hv, wk = rec.qd / 1.4 / 100;
-    const r = designRCBeam({name: v.name, L, b, h, wg: wk, wq: 0, wSelf: P.gConc * b * h / 1e4 / 100, pts: [], hasWalls: true, apoio: C.apoio, ps}, Pc, M);
-    out.vergas.push({...r, v, floor: v.floor, name: v.name, canaleta: v.canaleta, viaViga: v.viaViga});
+    const viga = (rec: TentativaVerga) => {
+      const L = rec.lef * 100, b = v.l.t, h = rec.hv, wk = rec.qd / 1.4 / 100;
+      return designRCBeam({name: v.name, L, b, h, wg: wk, wq: 0, wSelf: P.gConc * b * h / 1e4 / 100, pts: [], hasWalls: true, apoio: C.apoio, ps}, Pc, M);
+    };
+    // altura da verga de concreto: de uma em uma fiada até atender (decisão do dono do produto, 11/11/2026); sem
+    // trialConc (ecológico), a altura é a da verga lançada
+    const tc = v.trialConc ?? [];
+    let r = viga(tc[0] ?? v.rec), nFiadas = tc[0]?.n;
+    for (let i = 1; !r.ok && i < tc.length; i++) { r = viga(tc[i]!); nFiadas = tc[i]!.n; }
+    if (tc.length) {
+      const nLanc = Math.max(1, v.o.vN ?? v.o.vergaN ?? 1);
+      r.memo.push(`Altura pela menor quantidade de fiadas que atende, subindo de uma em uma: ${nFiadas} fiada(s), h = ${fmt(r.spec.h)} cm${r.ok ? '' : ' (nenhuma altura que cabe acima do vão atende)'}.`);
+      if (v.o.verga === 'concreto' && nFiadas! > nLanc) out.warn.push(`${v.name}: a verga de concreto precisa de ${nFiadas} fiada(s) (h = ${fmt(r.spec.h)} cm), e estão lançadas ${nLanc}. Aumente as fiadas da verga.`);
+    }
+    const b = v.l.t, h = r.spec.h;
+    out.vergas.push({...r, v, floor: v.floor, name: v.name, canaleta: v.canaleta, viaViga: v.viaViga, ...(nFiadas != null ? {nFiadas} : {})});
     if (!v.viaViga) out.bars.push(...beamBars(pre(v.floor) + 'Verga ' + v.name.split(' · ')[0] + ' ' + v.l.label, r, v.o.w + 2 * C.apoio, b, h, Pc.cViga, M, v.floor.repeat || 1));
   }
   // escadas: laje inclinada armada numa direção, biapoiada nas bordas de saída e chegada
