@@ -301,6 +301,11 @@ function PreviaDesenho({previa, C}: {previa: Previa; C: ConfigLancamento}) {
         return <g transform={noEixo(w)}><rect x={o.pos} y={-t / 2 - 1} width={o.w} height={t + 2} fill="rgba(255,255,255,.85)" stroke={cor} strokeWidth={1.5} /></g>;
       })()}
       {alvo?.parede && alvo.abertura && (() => { const w = alvo.parede, o = alvo.abertura, hz = horizontal(w); return cota(hz ? w.x1 + o.pos + o.w / 2 : w.x1 + (w.t ?? C.t) / 2 + 10, hz ? w.y1 - (w.t ?? C.t) / 2 - 12 : w.y1 + o.pos + o.w / 2, `${fmt(o.w)} × ${fmt(o.h)}${o.sill ? ` · peit. ${fmt(o.sill)}` : ''}`, hz ? 'middle' : 'start'); })()}
+      {alvo?.parede && alvo.ponta && (() => {
+        // ponta do vão sob o cursor: traço atravessando a parede
+        const t = alvo.parede.t ?? C.t, hz = horizontal(alvo.parede), q = alvo.ponta, m = t / 2 + 8;
+        return <line x1={hz ? q.x : q.x - m} y1={hz ? q.y - m : q.y} x2={hz ? q.x : q.x + m} y2={hz ? q.y + m : q.y} stroke={cor} strokeWidth={2.5} />;
+      })()}
       {alvo?.parede && alvo.graute && <g transform={noEixo(alvo.parede)}><circle cx={alvo.graute.pos} cy={0} r={3.6} fill={cor} /></g>}
       {alvo?.ponto && <rect x={alvo.ponto.x - 30} y={alvo.ponto.y - 30} width={60} height={60} fill="rgba(241,102,46,.3)" stroke={cor} strokeWidth={1.2} />}
       {alvo?.pilar && (() => { const r = pillarRect(alvo.pilar); return <rect x={r.x1} y={r.y1} width={r.x2 - r.x1} height={r.y2 - r.y1} fill="rgba(241,102,46,.45)" stroke={cor} strokeWidth={1.2} />; })()}

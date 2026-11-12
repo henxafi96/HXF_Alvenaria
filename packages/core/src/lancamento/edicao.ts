@@ -222,6 +222,29 @@ export function novaAbertura(C: ConfigLancamento, w: ParedeL, tipo: 'porta' | 'j
   const topo = snapMod(212, ch), sill = tipo === 'porta' ? 0 : snapMod(100, ch);
   return {id, wallId: w.id, type: tipo, pos, w: largura, sill, h: topo - sill};
 }
+/** medidas escolhidas antes de lançar a abertura (vazio = padrão modulado de novaAbertura) */
+export interface MedidasAbertura { w?: Cm | null; h?: Cm | null; sill?: Cm | null; }
+/** largura, altura e peitoril padrão de cada tipo (os de novaAbertura), para mostrar como sugestão */
+export function medidasPadrao(C: ConfigLancamento, tipo: 'porta' | 'janela'): {w: Cm; h: Cm; sill: Cm} {
+  const o = novaAbertura(C, {id: '', name: '', kind: 'estrutural', t: null, h: null, x1: 0, y1: 0, x2: 10000, y2: 0} as ParedeL, tipo, null, '');
+  return {w: o.w, h: o.h, sill: o.sill};
+}
+/**
+ * Abertura lançada pela ponta, como no QiBuilder (pedido do dono de 12/11/2026): o primeiro clique marca uma ponta do
+ * vão (posição `ponta` ao longo do eixo) e o segundo, o sentido em que ele segue (+1 para o fim da parede, −1 para o
+ * início). A ponta cai na malha de juntas (face do nó + k·M), como em inicioModulado, e o vão fica dentro da parede.
+ * Largura, altura e peitoril vêm das medidas escolhidas antes; sem elas, os padrões de novaAbertura. Com peitoril e sem
+ * altura, o topo padrão é mantido (altura = topo − peitoril).
+ */
+export function aberturaPelaPonta(C: ConfigLancamento, w: ParedeL, tipo: 'porta' | 'janela', ponta: Cm, sentido: 1 | -1, m: MedidasAbertura, id: string): AberturaL {
+  const pad = medidasPadrao(C, tipo), M = modulo(C), t = w.t ?? C.t, L = comprimento(w);
+  const largura = m.w != null && m.w > 0 ? m.w : pad.w;
+  const sill = tipo === 'porta' ? 0 : m.sill != null && m.sill >= 0 ? m.sill : pad.sill;
+  const h = m.h != null && m.h > 0 ? m.h : pad.h + pad.sill - sill;
+  const ini = sentido > 0 ? ponta : ponta - largura;
+  const pos = Math.max(t / 2, Math.min(snapMod(ini - t / 2, M) + t / 2, L - largura - t / 2));
+  return {id, wallId: w.id, type: tipo, pos, w: largura, sill, h};
+}
 /**
  * Início de um vão de largura `largura` com o centro perto de `centro`: na malha de juntas (face do nó + k·M)
  * e dentro da parede, a meia espessura das pontas (protótipo, addOpening).
