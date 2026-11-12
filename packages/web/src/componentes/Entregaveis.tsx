@@ -10,6 +10,7 @@ import {
   type ModeloExportacao, type DadosProjeto, type CamadaId, type ArranjoPranchas
 } from '@hxf/core';
 import {OrganizarPranchas, PranchaSvg, type SelecaoPrancha} from './OrganizarPranchas';
+import {FolhaPropria} from './FolhaPropria';
 import type {Analise} from '../estado/analise';
 import {Campo, Dois} from './Campos';
 import {Conclusao} from './ResultadoComum';
@@ -104,7 +105,9 @@ export function Entregaveis({A, S, calculando = false, trocar, aoPendencias}: {A
             <label className="campo"><span>Leiaute da folha</span><select value={M.leiaute} onChange={e => setM({leiaute: e.target.value as ModeloExportacao['leiaute']})}>
               <option value="coluna">Coluna lateral: legenda, pinos de dobramento, notas e carimbo</option>
               <option value="nbr">Carimbo no canto inferior (NBR 10582)</option>
+              <option value="propria" disabled={!M.folhaPropria}>Folha própria do escritório (DXF enviado)</option>
             </select></label>
+            <FolhaPropria M={M} setM={setM} />
             <Dois>
               <label className="campo"><span>Folha</span><select value={M.formato} onChange={e => setM({formato: e.target.value as ModeloExportacao['formato']})}>{Object.entries(FORMATOS).map(([k, [w, h]]) => <option key={k} value={k}>{k} ({w} × {h} mm)</option>)}</select></label>
               <label className="campo"><span>Unidade do modelo no DXF</span><select value={M.unidadeDxf} onChange={e => setM({unidadeDxf: e.target.value as ModeloExportacao['unidadeDxf']})}><option value="mm">milímetro</option><option value="cm">centímetro</option><option value="m">metro</option></select></label>
@@ -115,7 +118,7 @@ export function Entregaveis({A, S, calculando = false, trocar, aoPendencias}: {A
             </Dois>
             <label className="check"><input type="checkbox" checked={M.escalaAuto} onChange={e => setM({escalaAuto: e.target.checked})} />Aumentar a escala quando o desenho não couber na folha</label>
             <label className="check"><input type="checkbox" checked={M.medidas} onChange={e => setM({medidas: e.target.checked})} />Comprimento escrito em cada bloco</label>
-            {M.leiaute === 'coluna' && <label className="campo"><span>Notas de projeto adicionais (uma por linha)</span>
+            {M.leiaute !== 'nbr' && <label className="campo"><span>Notas de projeto adicionais (uma por linha)</span>
               <textarea rows={3} defaultValue={M.notas} onBlur={e => { if (e.target.value !== M.notas) setM({notas: e.target.value}); }} placeholder="As notas de materiais, normas e cobrimentos já saem do projeto." /></label>}
             <div className="rotulo" style={{marginTop: 6}}>Pranchas</div>
             {([['fiada1', 'Planta da 1ª fiada (marcação)'], ['fiada2', 'Plantas da 2ª fiada e da fiada de canaletas'], ['elevacoes', 'Modulação das paredes'], ['fundacao', 'Locação da fundação'], ['formas', 'Plantas de formas'], ['armacao', 'Armação das lajes e vigas'], ['ferros', 'Quadro de ferros'], ['quantitativo', 'Quantitativo de materiais'], ['vistas3d', 'Vistas 3D (opacas e transparentes)']] as const).map(([k, r]) => (

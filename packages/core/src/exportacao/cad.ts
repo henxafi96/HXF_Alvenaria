@@ -22,7 +22,7 @@ interface Base { camada: CamadaId; /** cor própria (no DXF, cor verdadeira; no 
 export type EntidadeCad = Base & (
   | {t: 'linha'; x1: number; y1: number; x2: number; y2: number; tracejada?: boolean; peso: number}
   | {t: 'poli'; pts: number[]; fechada: boolean; peso: number}
-  | {t: 'hachura'; pts: number[]; cor: Cor}
+  | {t: 'hachura'; pts: number[]; cor: Cor; /** furos (par-ímpar) */ aneis?: number[][]}
   | {t: 'circulo'; x: number; y: number; r: number; peso: number}
   | {t: 'texto'; x: number; y: number; h: number; s: string; al: 'esq' | 'centro' | 'dir'; rot: number; negrito: boolean; titulo: boolean}
 );
@@ -50,8 +50,8 @@ export function entidadesDe(prims: readonly Primitiva[], X: (x: number) => numbe
     if (q.t === 'linha') out.push({t: 'linha', camada: q.c, x1: X(q.x1), y1: Y(q.y1), x2: X(q.x2), y2: Y(q.y2), tracejada: q.tracejado, peso: peso(q, papel ? 0.13 : fina ? 0.09 : 0.13), cor: q.cor});
     else if (q.t === 'poli') {
       const pts = q.pts.map((v, i) => (i % 2 ? Y(v) : X(v)));
-      if (q.fundo) out.push({t: 'hachura', camada: q.c, pts, cor: q.fundo});
-      if (!(q.fundo && q.semContorno)) out.push({t: 'poli', camada: q.c, pts, fechada: q.fechada, peso: papel ? 0.2 : fina ? 0.09 : 0.13});
+      if (q.fundo) out.push({t: 'hachura', camada: q.c, pts, cor: q.fundo, ...(q.aneis?.length ? {aneis: q.aneis.map(r => r.map((v, i) => (i % 2 ? Y(v) : X(v))))} : {})});
+      if (!(q.fundo && q.semContorno)) out.push({t: 'poli', camada: q.c, pts, fechada: q.fechada, peso: q.espessura != null ? espessuraValida(q.espessura * PT_MM) : papel ? 0.2 : fina ? 0.09 : 0.13});
     } else if (q.t === 'circulo') {
       if (q.fundo) out.push({t: 'hachura', camada: q.c, cor: q.fundo, pts: Array.from({length: 32}, (_, i) => [X(q.x) + q.r * e * Math.cos(i * Math.PI / 16), Y(q.y) + q.r * e * Math.sin(i * Math.PI / 16)]).flat()});
       out.push({t: 'circulo', camada: q.c, x: X(q.x), y: Y(q.y), r: q.r * e, peso: papel ? 0.2 : 0.13});

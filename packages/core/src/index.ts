@@ -37,5 +37,7 @@ export * from './exportacao/memorial';
 export * from './exportacao/vistas3d';
 export * from './exportacao/cad';
 export * from './exportacao/arranjo';
+export * from './exportacao/folhaModelo';
+export * from './importacao/folhaDxf';
 export * from './exportacao/dxf2018';
 export * from './entradas';
