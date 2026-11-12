@@ -19,7 +19,9 @@ export const SCHEMA_VERSION = 3;
  *   11, 9 ou 7 escolhida pela sobra do respaldo.
  * 0.19.0: platibanda (dono, 12/11/2026): parede que passa da laje principal tem altura efetiva até a laje e a platibanda
  *   verificada como balanço de topo livre (h_ef = 2·h_p, vento w·h_p²/2); antes valia a altura total. A confirmar pelo revisor.
+ * 0.20.0: laje em L, T… lançada em partes (dono, 12/11/2026): a borda sem apoio coberta por outra laje do mesmo nível é
+ *   ligação contínua (engaste), não borda livre; na laje armada numa direção a ligação tem de ficar paralela às nervuras.
  */
-export const CALC_VERSION = '0.19.0';
+export const CALC_VERSION = '0.20.0';
 /** Escopo comercial atual: edificações de até 3 pavimentos (repetições incluídas). */
 export const LIMITE_PAVIMENTOS = 3;

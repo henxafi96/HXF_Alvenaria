@@ -109,7 +109,10 @@ export function deflect(xs: number[], M: number[], EI: number): number {
 // painéis de laje: divide cada laje pelos apoios internos (paredes estruturais e vigas)
 
 export type LadoPainel = 'L' | 'R' | 'B' | 'T';
-export interface Borda { sup: number; nb: Painel | undefined; t: 'L' | 'E' | 'A'; }
+export interface Borda {
+  sup: number; nb: Painel | undefined; t: 'L' | 'E' | 'A';
+  /** ligação sem apoio com outra laje do mesmo nível (laje em L, T… lançada em partes): a laje é contínua ali */ junta?: boolean;
+}
 export interface Painel {
   /** pavimento (no radier rígido, um pavimento fictício só com as lajes) */ f: Pavimento; sl: LajeMotor; slabName: string; name: string; x1: number; x2: number; y1: number; y2: number; Lx: number; Ly: number;
   level: number; irregular: boolean; edges?: Record<LadoPainel, Borda>;
@@ -158,6 +161,13 @@ export function panelize(f: any, F: {res: {slabs: LajeMotor[]}; sup: ApoioLaje[]
       const nb = out.find(q => q !== p && Math.abs(q.level - p.level) <= 1 && (o === 'V'
         ? Math.abs((dirOut > 0 ? q.x1 : q.x2) - c) <= 1 && Math.min(b, q.y2) - Math.max(a, q.y1) > 0.5 * (b - a)
         : Math.abs((dirOut > 0 ? q.y1 : q.y2) - c) <= 1 && Math.min(b, q.x2) - Math.max(a, q.x1) > 0.5 * (b - a)));
+      // laje em L, T… (pedido do dono, 12/11/2026: "não teria bordo livre, só um vão menor numa região"): a parte da
+      // borda sem apoio coberta por outra laje do mesmo nível é ligação contínua, não borda livre
+      if (sup < 0.5) {
+        const ov = out.filter(q => q !== p && Math.abs(q.level - p.level) <= 1 && (o === 'V' ? Math.abs((dirOut > 0 ? q.x1 : q.x2) - c) <= 1 : Math.abs((dirOut > 0 ? q.y1 : q.y2) - c) <= 1))
+          .reduce((t, q) => t + Math.max(0, o === 'V' ? Math.min(b, q.y2) - Math.max(a, q.y1) : Math.min(b, q.x2) - Math.max(a, q.x1)), 0) / Math.max(1e-9, b - a);
+        if (ov > 0.05 && sup + ov >= 0.9) return {sup, nb, t: 'E', junta: true};
+      }
       return {sup, nb, t: sup < 0.5 ? 'L' : nb ? 'E' : 'A'};
     };
     p.edges = {L: side('V', p.x1, p.y1, p.y2, -1), R: side('V', p.x2, p.y1, p.y2, 1), B: side('H', p.y1, p.x1, p.x2, -1), T: side('H', p.y2, p.x1, p.x2, 1)};
@@ -200,7 +210,8 @@ export function designSlab(p: Painel, P: ParamAlvenaria, Pc: ParamConc, M: MatMo
   const r: ResultadoLaje = {p, tipo, ld, pk, pd, pqp, pfr, ps, h, checks: [], memo: [], bars: [], trel: []};
   const ok = (k: string, cond: boolean, txt: string) => { r.checks.push({k, ok: cond, txt}); };
   const cont = (tipo === 'macica' || tipo === 'prelaje') && Pc.contMacica;
-  const e = p.edges!, edgeT = (k: LadoPainel) => (e[k].t === 'E' && !cont ? 'A' : e[k].t);
+  // ligação sem apoio entre partes da mesma laje em L/T: sempre contínua (não vira apoio simples sem continuidade)
+  const e = p.edges!, edgeT = (k: LadoPainel) => (e[k].junta ? 'E' : e[k].t === 'E' && !cont ? 'A' : e[k].t);
   const nE = (a: LadoPainel, b: LadoPainel) => [a, b].filter(k => edgeT(k) === 'E').length;
   const free = (a: LadoPainel, b: LadoPainel) => [a, b].some(k => edgeT(k) === 'L');
   const Lx = p.Lx / 100, Ly = p.Ly / 100; // m
@@ -210,6 +221,10 @@ export function designSlab(p: Painel, P: ParamAlvenaria, Pc: ParamConc, M: MatMo
   if (free('L', 'R') && free('B', 'T')) { ok('apoios', false, 'painel sem apoio em nenhuma direção'); r.ok = false; return r; }
   if (dir === 'bi' && free('L', 'R')) dir = 'y';
   if (dir === 'bi' && free('B', 'T')) dir = 'x';
+  // laje armada numa direção (treliçada, alveolar…): a nervura que cruza a ligação continua na outra parte, então a
+  // ligação tem de ficar paralela às nervuras
+  const junta = (a: LadoPainel, b: LadoPainel) => [a, b].some(k => e[k].junta);
+  if ((dir === 'x' && junta('L', 'R')) || (dir === 'y' && junta('B', 'T'))) { ok('ligação', false, 'ligação com outra laje atravessa a direção das nervuras: lance a laje do ambiente dividida no sentido das nervuras (barra paralela a elas) ou apoie a ligação com viga ou parede'); r.ok = false; return r; }
   if (dir === 'x' && free('L', 'R')) { ok('apoios', false, 'borda livre na direção do vão (balanço não tratado)'); r.ok = false; return r; }
   if (dir === 'y' && free('B', 'T')) { ok('apoios', false, 'borda livre na direção do vão (balanço não tratado)'); r.ok = false; return r; }
   const nx = nE('L', 'R'), ny = nE('B', 'T');

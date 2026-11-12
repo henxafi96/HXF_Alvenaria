@@ -323,7 +323,7 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
           const ids = novas.map(() => novoId()), nomes: string[] = [];
           editar(pav.id, f => { novas.forEach((r, i) => { const l = novaLaje(f, {x: r.x1, y: r.y1}, {x: r.x2, y: r.y2}, C, ids[i]!, nivel); if (l) { f.slabs.push(l); nomes.push(l.name); } }); });
           setSel({tipo: 'laje', id: ids[0]!});
-          setAviso(`Ambiente não retangular: dividido em ${novas.length} lajes retangulares. A ligação entre elas não tem apoio; para apoiá-la, lance uma viga ou parede no corte.`);
+          setAviso(`Ambiente não retangular: dividido em ${novas.length} lajes retangulares. No cálculo a laje é contínua na ligação entre elas (só muda o vão de uma região para a outra).`);
           return;
         }
         setInicio({x: q.x, y: q.y});
