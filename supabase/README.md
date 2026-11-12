@@ -44,3 +44,10 @@ Os testes conferem, com usuários de teste, cada regra acima:
 - eventos.
 
 Eles fazem parte do `npm test`.
+
+## Produção (12/11/2026)
+- **Supabase:** projeto `HXF_Alvenaria` (ref `puefmsgwcqcimrkaieyt`, região `us-east-1`, plano gratuito). O dono decidiu manter nos EUA por enquanto; dá para migrar para São Paulo antes do lançamento.
+- **Migrações aplicadas pelo conector do Supabase:** `base` e `ajustes_advisor`.
+- **Site:** https://alvenaria.henxafi.com, na hospedagem Hostinger. É estático, montado com `VITE_SUPABASE_URL=https://puefmsgwcqcimrkaieyt.supabase.co` e a chave publicável (`sb_publishable_…`, pública por definição).
+  - O `.htaccess` (em `packages/web/public`) força HTTPS, define o cache e usa o `index.html` como página inicial.
+  - O destino está em `.hostinger/site.json`.
