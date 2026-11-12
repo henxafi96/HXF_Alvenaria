@@ -28,6 +28,8 @@ export interface ModeloExportacao {
   leiaute: Leiaute;
   /** notas de projeto adicionais, uma por linha (somadas às geradas do projeto) */
   notas: string;
+  /** contato do responsável no carimbo (telefone, e-mail), uma informação por linha */
+  contato?: string;
   unidadeDxf: 'mm' | 'cm' | 'm'; medidas: boolean;
   /** DXF com as folhas montadas (mm de papel, como o PDF) ou só os desenhos em escala real na unidadeDxf */
   dxfConteudo: 'folhas' | 'desenhos';
@@ -119,86 +121,128 @@ export function quebrarTexto(s: string, w: number, h: number): string[] {
   return out;
 }
 
+const VINHO: Cor = [0x7c / 255, 0x16 / 255, 0x14 / 255];
+/** polígono cheio sem contorno (no DXF, SOLID) */
+const cheio = (pts: number[], cor: Cor): Primitiva => ({t: 'poli', c: 'texto', pts, fechada: true, fundo: cor, solido: true, semContorno: true});
+
 /**
- * Coluna lateral (padrão do escritório), de baixo para cima: carimbo (projeto, endereço, proprietário, conteúdo,
- * data, revisão, escala, folha) com o rótulo vertical, responsável técnico com a linha de assinatura; de cima para
- * baixo: legenda dos blocos, pinos de dobramento e notas de projeto. Se não couber, sai a legenda e depois a
- * tabela de pinos; as notas ficam sempre.
+ * Faixa dupla do padrão do dono (arquivo TÍTULO DESENHO.dxf, ×10 para mm): laranja de 0,76 mm embaixo e vinho de
+ * 0,51 mm em cima, de xa a xb, com as pontas da direita chanfradas a 45°. y é a base da faixa laranja.
+ */
+export function faixaDupla(xa: number, xb: number, y: number, k = 1): Primitiva[] {
+  const a = 0.76 * k, b = 0.51 * k;
+  return [cheio([xa, y, xb - a, y, xb, y + a, xa, y + a], LARANJA), cheio([xa, y + a, xb, y + a, xb + b, y + a + b, xa, y + a + b], VINHO)];
+}
+/** anel decagonal vinho (moldura do número da vista): raio externo r, espessura e; 10 trapézios cheios */
+function anel(cx: number, cy: number, r: number, e: number): Primitiva[] {
+  const out: Primitiva[] = [], p = (rr: number, i: number) => [cx + rr * Math.cos(Math.PI * i / 5), cy + rr * Math.sin(Math.PI * i / 5)];
+  for (let i = 0; i < 10; i++) out.push(cheio([...p(r, i), ...p(r, i + 1), ...p(r - e, i + 1), ...p(r - e, i)], VINHO));
+  return out;
+}
+
+/**
+ * Coluna lateral no padrão do dono (arquivo PRANCHA TESTE.dxf, A1, medidas em mm a partir do canto inferior
+ * esquerdo da moldura; nas folhas menores tudo escala com a largura da coluna, k = largura/190):
+ *  - moldura 25/10/10/10 mm; coluna de 190 mm à direita; a borda direita e a de baixo terminam nas caixas do carimbo;
+ *  - carimbo (de y0 a y0 + 56,4): faixa "REVISÃO n" vertical em laranja à esquerda (15,3 mm, cantos chanfrados);
+ *    caixa PROJETO e ENDEREÇO; PROPRIETÁRIOS | DATA; CONTEÚDO | FOLHA "n / N" (canto chanfrado); formato da folha
+ *    fora da moldura, embaixo à direita;
+ *  - caixa do escritório (58,7 a 100,1, cantos de cima chanfrados): empresa à esquerda (lugar do logotipo),
+ *    linha de assinatura com responsável, registro e contato centrados embaixo;
+ *  - acima, a linha da "área de tabelas" (a 293,5 mm da base; sobe se faltar espaço): legenda dos blocos em cima;
+ *    pinos de dobramento e notas de projeto embaixo, com os títulos sobre a faixa dupla.
+ * Se não couber, sai a legenda e depois a tabela de pinos; as notas ficam sempre.
  */
 function papelColuna(p: {titulo: string; formato: Formato; folha: number; total: number; escalas: number[]}, M: ModeloExportacao, D: DadosProjeto, C: ConteudoColuna | undefined): Primitiva[] {
   const [W, H] = FORMATOS[p.formato], out: Primitiva[] = [];
   const x0 = MARGEM.esq, y0 = MARGEM.outras, x1 = W - MARGEM.outras, y1 = H - MARGEM.outras, cw = larguraColuna(p.formato), cx = x1 - cw, k = cw / 190;
-  out.push({t: 'poli', c: 'texto', pts: [x0, y0, x1, y0, x1, y1, x0, y1], fechada: true});
-  out.push(L(cx, y0, cx, y1));
-  // carimbo
-  const hc = 82 * k, faixa = 9 * k, bx = cx + faixa;
-  out.push(L(cx, y0 + hc, x1, y0 + hc), L(bx, y0, bx, y0 + hc));
-  out.push({t: 'texto', c: 'texto', x: cx + faixa * 0.68, y: y0 + hc / 2, h: 4.2 * k, s: 'PROJETO ESTRUTURAL', al: 'centro', negrito: true, rot: 90});
-  const linhas: [number, string, string, number, boolean][] = [
-    [22, 'PROJETO', D.obra || '—', 4.4, true], [12, 'ENDEREÇO', D.endereco || '—', 2.8, false], [12, 'PROPRIETÁRIO', D.cliente || '—', 3, false], [18, 'CONTEÚDO', p.titulo, 3.4, true]
-  ];
-  let y = y0 + hc;
-  for (const [alt, rot, txt, th, ng] of linhas) {
-    const a = alt * k, ls = quebrarTexto(txt, x1 - bx - 4, th * k).slice(0, alt >= 18 ? 2 : 1);
-    out.push(T(bx + 2, y - 3.2 * k, 2 * k, rot));
-    ls.forEach((l, i) => out.push(T(bx + 2, y - 3.2 * k - (2.6 + th * (i + 1) * 1.15) * k, th * k, l, 'esq', ng)));
-    y -= a; out.push(L(bx, y, x1, y));
-  }
-  // última faixa: data, revisão, escala e folha
-  const w4 = (x1 - bx) / 4, esc = p.escalas.length ? p.escalas.map(e => `1:${e}`).join(' e ') : 'indicada';
-  [['DATA', D.data, 3], ['REVISÃO', D.revisao || '0', 3], ['ESCALA', esc, 3], ['FOLHA', `${String(p.folha).padStart(2, '0')}/${String(p.total).padStart(2, '0')}`, 5.5]].forEach(([r, v, h], i) => {
-    const xa = bx + i * w4;
-    if (i) out.push(L(xa, y0, xa, y));
-    out.push(T(xa + 2, y - 3.2 * k, 2 * k, String(r)), T(xa + 2, y0 + 3 * k, (h as number) * k, String(v), 'esq', i === 3));
-  });
-  // responsável técnico
-  const hr = 34 * k, yr = y0 + hc;
-  out.push(L(cx, yr + hr, x1, yr + hr));
-  out.push(T(cx + 4, yr + hr - 9 * k, 6 * k, M.empresa || 'Empresa / escritório', 'esq', true));
-  out.push(L(cx + cw * 0.45, yr + 11 * k, x1 - 4, yr + 11 * k));
-  out.push(T(cx + cw * 0.45 + 1, yr + 7 * k, 2.6 * k, M.responsavel || 'Responsável técnico'));
-  out.push(T(cx + cw * 0.45 + 1, yr + 3.5 * k, 2.4 * k, M.registro ? `Registro ${M.registro}` : 'Assinatura'));
-  out.push(T(cx + 4, yr + 3.5 * k, 2 * k, `HXF Alvenaria ${CALC_VERSION}`));
-  // de cima para baixo: legenda, pinos e notas
-  const topoLivre = y1 - 4, baseLivre = yr + hr + 4, ht = 2.1 * k, alt = ht * 1.45, wTxt = cw - 8;
+  const X = (d: number) => cx + d * k, Y = (d: number) => y0 + d * k, ln = (a: number, b: number, c: number, d: number) => out.push(L(X(a), Y(b), X(c), Y(d)));
+  // moldura: de baixo da faixa de revisão até o topo e a borda direita até a caixa do escritório
+  out.push({t: 'poli', c: 'texto', pts: [X(6.2), y0, x0, y0, x0, y1, x1, y1, x1, Y(93.2)], fechada: false});
+  out.push(L(cx, Y(93.2), cx, y1));
+  // caixa do escritório, com os cantos de cima chanfrados
+  out.push({t: 'poli', c: 'texto', pts: [X(0), Y(58.7), X(0), Y(93.2), X(6.9), Y(100.1), X(183), Y(100.1), X(190), Y(93.2), X(190), Y(58.7)], fechada: true});
+  // faixa da revisão (chanfros embaixo à esquerda e em cima à direita)
+  out.push({t: 'poli', c: 'texto', pts: [X(0), Y(6.2), X(6.2), Y(0), X(15.3), Y(0), X(15.3), Y(50.1), X(9), Y(56.4), X(0), Y(56.4)], fechada: true});
+  // caixas do carimbo
+  const caixa = (a: number, b: number, c: number, d: number) => out.push({t: 'poli', c: 'texto', pts: [X(a), Y(b), X(c), Y(b), X(c), Y(d), X(a), Y(d)], fechada: true});
+  caixa(18.4, 33.1, 190, 56.4); caixa(18.4, 16.4, 151.7, 30.3); caixa(154, 16.4, 190, 30.3); caixa(18.4, 0, 152, 13.5);
+  out.push({t: 'poli', c: 'texto', pts: [X(154), Y(0), X(183), Y(0), X(190), Y(6.9), X(190), Y(13.5), X(154), Y(13.5)], fechada: true});
+  const rot = (x: number, y: number, s: string) => out.push(T(X(x), Y(y), 1.74 * k, s));
+  const cabe = (s: string, w: number, h: number) => Math.min(h, w / Math.max(1, s.length * 0.56));
+  rot(21.1, 52.7, 'PROJETO:');
+  const proj = D.obra ? `PROJETO ESTRUTURAL - ${D.obra.toUpperCase()}` : 'PROJETO ESTRUTURAL';
+  out.push(T(X(22.5), Y(47), cabe(proj, 162 * k, 4.63 * k), proj, 'esq', true));
+  rot(21.1, 40.2, 'ENDEREÇO:');
+  const end = (D.endereco || '—').toUpperCase(); out.push(T(X(24), Y(35.7), cabe(end, 160 * k, 2.31 * k), end));
+  rot(21.1, 26.9, 'PROPRIETÁRIOS:');
+  const cli = (D.cliente || '—').toUpperCase(); out.push(T(X(24), Y(21.2), cabe(cli, 124 * k, 2.55 * k), cli));
+  rot(157.5, 26.5, 'DATA:'); out.push(T(X(172), Y(19.7), cabe(D.data || '—', 32 * k, 3.47 * k), (D.data || '—').toUpperCase(), 'centro'));
+  rot(20.1, 10.4, 'CONTEÚDO:');
+  const cont = quebrarTexto(p.titulo.toUpperCase(), 124 * k, 2.55 * k).slice(0, 2);
+  cont.forEach((l, i) => out.push(T(X(24), Y(cont.length > 1 ? 5.4 - i * 3.4 : 3.2), 2.55 * k, l)));
+  rot(157.7, 9.9, 'FOLHA');
+  out.push(T(X(172), Y(1.6), 6.25 * k, `${p.folha} / ${p.total}`, 'centro', true));
+  out.push({t: 'texto', c: 'texto', x: X(9.7), y: Y(28.2), h: 5.7 * k, s: `REVISÃO ${D.revisao || '0'}`, al: 'centro', negrito: true, rot: 90, cor: LARANJA});
+  out.push(T(x1 + 1.2, 1.7, Math.min(3.8, MARGEM.outras * 0.38), p.formato));
+  // escritório: empresa no lugar do logotipo; responsável, registro e contato sob a linha de assinatura
+  out.push(T(X(6), Y(80), cabe(M.empresa || 'Empresa / escritório', 70 * k, 6 * k), M.empresa || 'Empresa / escritório', 'esq', true));
+  out.push(T(X(6), Y(62.5), 1.8 * k, `HXF Alvenaria ${CALC_VERSION}`));
+  ln(82, 76, 172.6, 76);
+  const resp = [M.responsavel || 'Responsável técnico', M.registro || '', ...(M.contato ?? '').split(/\n/)].filter(x => x.trim());
+  resp.slice(0, 4).forEach((l, i) => out.push(T(X(127.3), Y(76 - 3.4 - i * 3.3), 2.55 * k, l, 'centro')));
+  // de cima para baixo: legenda (área de tabelas), pinos e notas
+  const topo = y1 - 4, base = Y(100.1) + 4, ht = 2.1 * k, alt = ht * 1.45, wTxt = cw - 8;
   const notas = (C?.notas ?? []).map((n, i) => quebrarTexto(`${i + 1}. ${n}`, wTxt, ht));
-  const hNotas = 10 * k + notas.reduce((a, l) => a + l.length * alt + 1.2 * k, 0);
-  const hPinos = C?.pinos.length ? 9 * k + C.pinos.length * 4.4 * k + 4 : 0, hLeg = C?.legenda.length ? 9 * k + C.legenda.length * 5.2 * k + 4 : 0;
-  const livre = topoLivre - baseLivre;
+  const titH = 11 * k, hNotas = titH + notas.reduce((a, l) => a + l.length * alt + 1.2 * k, 0);
+  const hPinos = C?.pinos.length ? titH + C.pinos.length * 4.4 * k + 6 : 0, hLeg = C?.legenda.length ? titH + C.legenda.length * 5.2 * k + 4 : 0;
+  const livre = topo - base;
   const comLeg = hLeg && hNotas + hPinos + hLeg <= livre, comPinos = hPinos && hNotas + hPinos + (comLeg ? hLeg : 0) <= livre;
-  let yt = topoLivre;
-  const tituloBloco = (s: string) => { out.push(T(cx + cw / 2, yt - 6 * k, 3.6 * k, s, 'centro', true), {t: 'linha', c: 'texto', x1: cx + 4, y1: yt - 7.6 * k, x2: x1 - 4, y2: yt - 7.6 * k, cor: LARANJA, espessura: 0.8}); yt -= 10 * k; };
+  // linha da área de tabelas: na altura do padrão, ou acima se pinos e notas não couberem embaixo dela
+  const inf = (comPinos ? hPinos : 0) + hNotas + 4, divisa = Math.min(topo - (comLeg ? hLeg : 0), Math.max(Y(293.5), base + inf));
+  out.push(L(cx, divisa, x1, divisa));
+  const tituloBloco = (s: string, y: number) => {
+    out.push(T(cx + cw / 2, y - 6 * k, 4.24 * k, s, 'centro', true), ...faixaDupla(cx + cw / 2 - 35 * k, cx + cw / 2 + 35 * k, y - 9.2 * k, k));
+  };
+  let yt = topo;
   if (comLeg && C) {
-    tituloBloco('LEGENDA');
+    tituloBloco('LEGENDA', yt); yt -= titH;
     for (const l of C.legenda) { out.push({t: 'poli', c: 'texto', pts: [cx + 6, yt - 3.6 * k, cx + 20 * k, yt - 3.6 * k, cx + 20 * k, yt, cx + 6, yt], fechada: true, fundo: l.cor}, T(cx + 24 * k, yt - 3 * k, 2.6 * k, l.nome)); yt -= 5.2 * k; }
-    yt -= 4;
   }
+  yt = divisa - 4;
   if (comPinos && C) {
-    tituloBloco('DIÂMETRO DOS PINOS DE DOBRAMENTO');
+    tituloBloco('DIÂMETRO DOS PINOS DE DOBRAMENTO', yt); yt -= titH;
     const t = tabelaPapel(C.pinos, [cw * 0.38, cw * 0.27, cw * 0.27], cx + 4, yt, 2 * k);
     out.push(...t.prims); yt -= t.altura + 4;
     out.push(T(cx + 4, yt + 1, 1.8 * k, 'NBR 6118, Tabelas 9.1 (ganchos, CA-50) e 9.2 (estribos)'));
     yt -= 2;
   }
   if (notas.length) {
-    tituloBloco('NOTAS DE PROJETO');
+    tituloBloco('NOTAS DE PROJETO', yt); yt -= titH;
     for (const ls of notas) { for (const l of ls) { out.push(T(cx + 4, yt - ht, ht, l)); yt -= alt; } yt -= 1.2 * k; }
   }
   if (D.preliminar) out.push(T(x0 + 3, y0 + 3, 4.5, 'PRELIMINAR · há pendências', 'esq', true));
   return out;
 }
 
-/** título de uma vista: número no círculo, nome, sublinhado laranja e escala, embaixo (coluna) ou só o texto acima (nbr) */
+/**
+ * Título de uma vista. Coluna: padrão do dono (arquivo TÍTULO DESENHO.dxf, ×10 para mm), com o número dentro do
+ * anel decagonal vinho, o nome sobre a faixa dupla (laranja e vinho, ponta chanfrada) e a escala embaixo; a faixa
+ * tem 72 mm ou o comprimento do nome. NBR: só o texto acima da vista.
+ */
 export function tituloDaVista(v: Vista, n: number, M: Pick<ModeloExportacao, 'leiaute'>): Primitiva[] {
   const L0 = limitesNaFolha(v);
   if ((M.leiaute ?? 'nbr') !== 'coluna') return [T(L0.x0, L0.y1 + 2.5, 3.5, `${v.desenho.titulo} · ${v.desenho.semEscala ? 'sem escala' : `1:${v.escala}`}`, 'esq', true)];
-  const y = L0.y0 - 7, x = L0.x0, w = Math.max(50, v.desenho.titulo.length * 4.6 * 0.55 + 6);
+  // origem do arquivo do título: o anel começa na borda esquerda da vista e o topo do nome fica 3 mm abaixo dela
+  const titulo = v.desenho.titulo.toUpperCase(), ox = L0.x0 - 3.7, oy = L0.y0 - 3 - 10.3;
+  const P = (x: number, y: number) => [ox + x * 10, oy + y * 10] as const;
+  const [ax, ay] = P(0.8335, 0.587), [fx, fy] = P(1.292, 0.486), xb = Math.max(ox + 84.94, fx + titulo.length * 3 * 0.6 + 8);
   return [
-    {t: 'circulo', c: 'texto', x: x + 3.6, y, r: 3.6},
-    T(x + 3.6, y - 1.3, 3.4, String(n), 'centro', true),
-    T(x + 10, y + 0.6, 4.6, v.desenho.titulo.toUpperCase(), 'esq'),
-    {t: 'linha', c: 'texto', x1: x + 8.5, y1: y - 1.2, x2: x + 10 + w, y2: y - 1.2, cor: LARANJA, espessura: 1.2},
-    T(x + 10, y - 5.4, 2.6, v.desenho.semEscala ? 'SEM ESCALA' : `ESCALA: 1/${v.escala}`, 'esq', true)
+    ...anel(ax, ay, 4.63, 0.5),
+    T(ax, ay - 1.1, 3, String(n), 'centro', true),
+    ...faixaDupla(fx - 0.24, xb - 0.51, fy),
+    T(P(1.383, 0)[0], P(0, 0.727)[1], 3, titulo, 'esq'),
+    T(P(1.381, 0)[0], P(0, 0.146)[1], 2, v.desenho.semEscala ? 'SEM ESCALA' : `ESCALA: 1/${v.escala}`, 'esq')
   ];
 }
 

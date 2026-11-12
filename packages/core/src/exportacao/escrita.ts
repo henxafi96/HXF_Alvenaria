@@ -60,13 +60,14 @@ function entidadeDxf(g: Grupo, cam: string, p: Primitiva, X: (x: number) => numb
       g(0, 'SOLID'); g(8, cam); g(62, aciMaisProximo(p.fundo));
       v.forEach((k, i) => { g(10 + i, X(p.pts[2 * k]!)); g(20 + i, Y(p.pts[2 * k + 1]!)); g(30 + i, 0); });
     }
+    if (p.semContorno && p.solido && p.fundo) return;
     g(0, 'POLYLINE'); g(8, cam); g(66, 1); g(10, 0); g(20, 0); g(30, 0); g(70, p.fechada ? 1 : 0);
     for (let i = 0; i < p.pts.length; i += 2) { g(0, 'VERTEX'); g(8, cam); g(10, X(p.pts[i]!)); g(20, Y(p.pts[i + 1]!)); g(30, 0); }
     g(0, 'SEQEND'); g(8, cam);
   } else if (p.t === 'circulo') { g(0, 'CIRCLE'); g(8, cam); g(10, X(p.x)); g(20, Y(p.y)); g(30, 0); g(40, p.r * e); }
   else {
     const al = p.al === 'centro' ? 1 : p.al === 'dir' ? 2 : 0;
-    g(0, 'TEXT'); g(8, cam); g(10, X(p.x)); g(20, Y(p.y)); g(30, 0); g(40, p.h * e); g(1, textoDxf(p.s)); if (p.rot) g(50, p.rot);
+    g(0, 'TEXT'); g(8, cam); if (p.cor) g(62, aciMaisProximo(p.cor)); g(10, X(p.x)); g(20, Y(p.y)); g(30, 0); g(40, p.h * e); g(1, textoDxf(p.s)); if (p.rot) g(50, p.rot);
     if (al) { g(72, al); g(11, X(p.x)); g(21, Y(p.y)); g(31, 0); }
   }
 }
@@ -183,6 +184,7 @@ function opsPrimitiva(p: Primitiva, T: (x: number, y: number) => [number, number
     let s = '';
     for (let i = 0; i < p.pts.length; i += 2) { const [x, y] = T(p.pts[i]!, p.pts[i + 1]!); s += `${n3(x)} ${n3(y)} ${i ? 'l' : 'm'} `; }
     if (p.fechada) s += 'h ';
+    if (p.fundo && p.semContorno) return `${p.fundo.map(n3).join(' ')} rg ${s}f\n`;
     return p.fundo ? `${p.fundo.map(n3).join(' ')} rg ${n3(linha)} w ${s}B\n` : `${n3(linha)} w ${s}S\n`;
   }
   if (p.t === 'circulo') {
@@ -191,12 +193,13 @@ function opsPrimitiva(p: Primitiva, T: (x: number, y: number) => [number, number
     return p.fundo ? `${p.fundo.map(n3).join(' ')} rg ${n3(linha)} w ${s}B\n` : `${n3(linha)} w ${s}S\n`;
   }
   const h = p.h * esc, [x, y] = T(p.x, p.y), w = larguraTexto(p.s, h, p.negrito), x0 = p.al === 'centro' ? x - w / 2 : p.al === 'dir' ? x - w : x;
+  const cor = p.cor ? `${p.cor.map(n3).join(' ')} rg` : '0 g';
   if (p.rot) {
     // texto girado: matriz de texto com o alinhamento aplicado ao longo da direção do giro
     const r = p.rot * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), d = x0 - x;
-    return `0 g BT /${p.negrito ? 'F2' : 'F1'} ${n3(h)} Tf ${n3(cs)} ${n3(sn)} ${n3(-sn)} ${n3(cs)} ${n3(x + d * cs)} ${n3(y + d * sn)} Tm (${textoPdf(p.s)}) Tj ET\n`;
+    return `${cor} BT /${p.negrito ? 'F2' : 'F1'} ${n3(h)} Tf ${n3(cs)} ${n3(sn)} ${n3(-sn)} ${n3(cs)} ${n3(x + d * cs)} ${n3(y + d * sn)} Tm (${textoPdf(p.s)}) Tj ET${p.cor ? ' 0 g' : ''}\n`;
   }
-  return `0 g BT /${p.negrito ? 'F2' : 'F1'} ${n3(h)} Tf ${n3(x0)} ${n3(y)} Td (${textoPdf(p.s)}) Tj ET\n`;
+  return `${cor} BT /${p.negrito ? 'F2' : 'F1'} ${n3(h)} Tf ${n3(x0)} ${n3(y)} Td (${textoPdf(p.s)}) Tj ET${p.cor ? ' 0 g' : ''}\n`;
 }
 
 /** conteúdo de uma prancha: vistas recortadas na área delas e o papel (moldura, carimbo, títulos, tabelas) */

@@ -92,6 +92,7 @@ export function Entregaveis({A, S, calculando = false, trocar, aoPendencias}: {A
               <Campo rotulo="Responsável técnico" texto vazio valor={M.responsavel} aoMudar={v => setM({responsavel: v})} />
               <Campo rotulo="Registro (CREA/CAU)" texto vazio valor={M.registro} aoMudar={v => setM({registro: v})} />
             </Dois>
+            <Campo rotulo="Contato no carimbo (telefone; e-mail)" texto vazio ph="Telefone: …; contato@…" valor={(M.contato ?? '').split('\n').join('; ')} aoMudar={v => setM({contato: String(v).split(/\s*;\s*/).filter(Boolean).join('\n')})} />
             <label className="campo"><span>Leiaute da folha</span><select value={M.leiaute} onChange={e => setM({leiaute: e.target.value as ModeloExportacao['leiaute']})}>
               <option value="coluna">Coluna lateral: legenda, pinos de dobramento, notas e carimbo</option>
               <option value="nbr">Carimbo no canto inferior (NBR 10582)</option>
