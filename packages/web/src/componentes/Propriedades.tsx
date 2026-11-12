@@ -9,7 +9,7 @@ import {
   excluirElemento, copiarPavimento, pavimentoVazio, sincronizarAtivo, numerarPavimentos, renomearPorPavimento, nomePorPavimento, vincularNivel, novoNivel, definirAlturaNivel, excluirNivel, alturaFiada,
   type PavimentoL, type TipoElemento, type ConfigLancamento
 } from '@hxf/core';
-import {USOS, stairInfo, parseFiadas, floorHeight, avisoJunta, type ResultadoPaginacao} from '@hxf/core/motor';
+import {USOS, stairInfo, parseFiadas, floorHeight, avisoJunta, alturaPlatibanda, type ResultadoPaginacao} from '@hxf/core/motor';
 import type {Analise} from '../estado/analise';
 import {novoId, type Sel} from '../estado/lancamento';
 import {ResultadoParede} from './Partes';
@@ -81,8 +81,12 @@ function NivelDoElemento({p, lista, tipo, o}: {p: P; lista: 'walls' | 'slabs' | 
 function PainelParede(p: P) {
   const {pav, C, R, A, id} = p;
   const w = pav.walls.find(x => x.id === id)!, ved = w.kind === 'vedacao';
-  const ju = (w as any).junta as number | null | undefined;
   const l = R.lines.find(x => x.ids.includes(id)) ?? null;
+  const ju = (w as any).junta as number | null | undefined;
+  // platibanda: a parede passa da laje principal mais alta que a apoia (respaldo = laje + platibanda)
+  const plat = l ? alturaPlatibanda(l) : null;
+  const lajesPrinc = l ? l.sup.filter(x => !x.s.nv).map(x => x.s.level) : [];
+  const lajeBase = plat ? plat.laje : lajesPrinc.length ? Math.max(...lajesPrinc) : null;
   const ops = pav.openings.filter(o => o.wallId === id).sort((a, b) => a.pos - b.pos);
   const grs = pav.grout.filter(g => g.wallId === id).sort((a, b) => a.pos - b.pos);
   const set = (k: string, v: any) => mudar(p, 'walls', o => { o[k] = v; });
@@ -103,6 +107,11 @@ function PainelParede(p: P) {
         <Campo rotulo="Espessura" sufixo="cm" valor={w.t} vazio faixa="t" ph={`${fmt(C.t)} (padrão)`} aoMudar={v => set('t', v)} />
         <Campo rotulo={ved ? 'Topo de referência' : 'Respaldo'} sufixo="cm" valor={w.h} vazio faixa="wallH" ph={l ? `${fmt(ved ? l.ref ?? l.top : l.top)} (auto)` : 'auto'} aoMudar={v => set('h', v)} />
       </Dois>
+      {!ved && lajeBase != null && (
+        <Campo rotulo="Platibanda acima da laje" sufixo="cm" valor={plat?.hp ?? null} vazio ph="sem platibanda"
+          validar={v => (v != null && v <= 0 ? 'Informe a altura acima da laje' : null)}
+          aoMudar={v => set('h', v == null ? null : lajeBase + v)} />
+      )}
       <Coordenadas o={w} ortogonal aoMudar={set} />
       <NivelDoElemento p={p} lista="walls" tipo="parede" o={w} />
       {!ved && <Escolha rotulo="Viga de concreto no respaldo" valor={String(+(w.vr as any) || 0)} opcoes={[['0', 'Não (cinta de blocos)'], ['1', 'Sim · 1 fiada'], ['2', 'Sim · 2 fiadas']]} aoMudar={v => set('vr', +v)} />}
