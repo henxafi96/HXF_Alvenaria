@@ -1,6 +1,6 @@
 // Valores de referência (conta à mão) para as rotinas da descida de cargas e da alvenaria (motor/alvenaria.ts).
 import {describe, expect, it} from 'vitest';
-import {pressaoDinamica, designBeam, slabPP, slabLoads, slabDir, defaultCalc, matSpec, ARG, argOf, supOK} from '../src/motor/alvenaria';
+import {pressaoDinamica, designBeam, BARS_ALVENARIA, slabPP, slabLoads, slabDir, defaultCalc, matSpec, ARG, argOf, supOK} from '../src/motor/alvenaria';
 import {readFileSync} from 'node:fs';
 import {calcStructure, concAll, floorView, migrate, paginate} from '../src/motor';
 
@@ -55,6 +55,13 @@ describe('motor/alvenaria: verga armada (designBeam)', () => {
     expect(r.sol!.txt).toBe('1Ø8 CA-50'); expect(r.ok).toBe(true);
     // f_vk = 0,35 + 17,5·ρ = 0,392 MPa; τ = 3/(14·15)·10 = 0,143 ≤ f_vd = 0,196
     expect(r.fvk!).toBeCloseTo(0.35 + 17.5 * 0.503 / 210, 9);
+  });
+  it('barra mínima Ø8 (revisor, 11/11/2026): A_s = 0,294 cm² caberia em 1Ø6,3 (0,312), mas sai 1Ø8', () => {
+    // cob = 5 → d = 19 − 5 = 14 cm; A_s,mín = 0,15%·14·14 = 0,294 cm² ≥ A_s,calc = 50/(43,48·13,14) = 0,088 cm²
+    const r = designBeam(50, 2, 14, 19, fd, 'barras', 5, arg);
+    expect(r.AsCalc!).toBeCloseTo(0.0875, 3); expect(r.As).toBeCloseTo(0.294, 9);
+    expect(r.sol!.txt).toBe('1Ø8 CA-50'); expect(r.sol!.A).toBe(0.503); expect(r.ok).toBe(true);
+    expect(Math.min(...BARS_ALVENARIA.map(b => b.d))).toBe(8);
   });
   it('cisalhamento: τ_vd > f_vd reprova', () => {
     expect(designBeam(100, 5, 14, 19, fd, 'barras', 4, arg).why).toMatch(/τ_vd/);
