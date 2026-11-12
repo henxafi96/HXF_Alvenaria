@@ -17,10 +17,10 @@ export interface Quantitativo {
   /** peças da família (sem canaletas, J e preenchimentos) */ blocos: number; canaletas: number; blocosJ: number; preenchimentos: number;
 }
 
-/** nome da peça no quantitativo: "Bloco 14×29", "Canaleta U 14×29", "Bloco J 14×29", "Preenchimento com graute 7 cm" */
-export function nomePeca(p: Pick<Peca, 'kind' | 'L' | 'lb' | 'can' | 'name'>, sistema: string): string {
+/** nome da peça no quantitativo: "Bloco 14×29", "Canaleta U 14×29", "Bloco J 14×19 (29/19)", "Preenchimento com graute 7 cm" */
+export function nomePeca(p: Pick<Peca, 'kind' | 'L' | 'lb' | 'can' | 'name' | 'jTipo'>, sistema: string): string {
   const pc = (SYSTEMS[sistema] ?? SYSTEMS.bloco!).piece;
-  return p.kind === 'comp' ? `Preenchimento com graute ${fmt(p.L)} cm` : (p.lb ? 'Bloco J ' : p.can ? 'Canaleta U ' : pc + ' ') + p.name;
+  return p.kind === 'comp' ? `Preenchimento com graute ${fmt(p.L)} cm` : (p.lb ? 'Bloco J ' : p.can ? 'Canaleta U ' : pc + ' ') + p.name + (p.lb && p.jTipo ? ` (${p.jTipo})` : '');
 }
 const ordem = (p: Pick<Peca, 'kind' | 'lb' | 'can'>): number => (p.kind === 'comp' ? 20 : 0) + (p.lb ? 10 : p.can ? 5 : 0) + (({inteiro: 0, meio: 1, especial: 2, compensador: 3} as Record<string, number>)[p.kind] ?? 4);
 /** área de alvenaria da parede: (L + t)·H menos os vãos abaixo do topo */

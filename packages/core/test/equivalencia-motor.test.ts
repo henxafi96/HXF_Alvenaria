@@ -2,7 +2,15 @@
 import {describe, it, expect} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {legado} from './legado/carregar';
-import * as N from '../src/motor/index';
+import * as N0 from '../src/motor/index';
+/**
+ * Motor novo sem as alturas comerciais do bloco J (config.jotas, decisão do dono de 12/11/2026): escolha do J por
+ * altura e o J 19/9 no lugar da fiada de compensação são mudanças intencionais, testadas em paginacao-jotas.test.ts;
+ * sem elas o resultado continua idêntico ao do original.
+ */
+const N: typeof N0 = {...N0,
+  migrate: (S: any) => { const r = N0.migrate(S); if (r?.config) delete r.config.jotas; return r; },
+  defaultConfig: (f?: string) => { const c = N0.defaultConfig(f); delete c.jotas; return c; }};
 const O = legado();
 it('motor/norma.ts ≡ norma.js 0.11.0', () => {
   let n = 0;

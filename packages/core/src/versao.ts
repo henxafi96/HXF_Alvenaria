@@ -6,7 +6,9 @@ export const SCHEMA_VERSION = 3;
  * 0.13.0: verga acima de 2 fiadas vai a concreto com altura de 1 em 1 fiada (PR #28) e cobrimento + Ø/2 da
  * alvenaria armada 4 → 5 cm (PR #30), decisões do revisor de 11/11/2026.
  * 0.14.0: barra mínima Ø8 na alvenaria armada — vergas, contravergas e vento fora do plano (PR #32, revisor 11/11/2026).
+ * 0.15.0: bloco J comercial (29/19, 31/19, 19/9) escolhido pela espessura da laje; J 19/9 numa fiada a mais no lugar
+ * da fiada de compensação de 9 cm nas paredes de borda (decisão do dono de 12/11/2026).
  */
-export const CALC_VERSION = '0.14.0';
+export const CALC_VERSION = '0.15.0';
 /** Escopo comercial atual: edificações de até 3 pavimentos (repetições incluídas). */
 export const LIMITE_PAVIMENTOS = 3;

@@ -24,9 +24,11 @@ export type Orientacao = 'H' | 'V';
 export type TipoPeca = 'inteiro' | 'meio' | 'especial' | 'compensador';
 /** bloco de uma família: can = existe como canaleta U; soCan = só existe como canaleta; j = existe como bloco J */
 export interface Bloco { name: string; L: number; kind: TipoPeca | string; active?: boolean; uso?: 'T' | 'L' | string; can?: boolean; soCan?: boolean; j?: boolean; }
+/** bloco J: altura da aba alta (lado de fora, fôrma da laje) e do lado baixo (onde a laje se apoia), cm */
+export interface BlocoJ { nome: string; alto: number; baixo: number; }
 export interface Familia {
   sys: 'bloco' | 'ecologico'; label: string; grid: number; t?: number; bh?: number; joint?: number; cat?: string;
-  blocks: Bloco[]; alt9?: {name: string; L: number}[]; lines?: Record<string, Bloco[]>;
+  blocks: Bloco[]; alt9?: {name: string; L: number}[]; lines?: Record<string, Bloco[]>; jotas?: BlocoJ[];
 }
 export interface ConfigPag {
   system: string; family: string; joint: number; t: number; bh: number; wallH: number; grid: number;
@@ -34,6 +36,7 @@ export interface ConfigPag {
   respaldo: boolean; apoio: number; flip: boolean; folgaVed: number; apoioViga: number; coximL: number; coximF: number;
   autoGraute: boolean; barra: string; espelho: number;
   blocks: Bloco[]; lines: Record<string, Bloco[]> | null; alt9: {name: string; L: number}[] | null;
+  /** alturas comerciais do bloco J (peças marcadas com j) */ jotas?: BlocoJ[] | null;
   [k: string]: unknown;
 }
 /** encontro no meio da parede: posição e paredes que chegam */
@@ -53,6 +56,7 @@ export interface VigaParede { tipo: 'resp' | 'int'; k0: number; k1: number; y0: 
 export interface Peca {
   x0: number; x1: number; L: number; kind: string; name: string; uso: string | null; can: boolean; lb: boolean; flange: number; cells: number;
   gc: number[]; gall: boolean; cox: boolean; endA: string | null; endB: string | null; grf?: boolean; semJ?: boolean;
+  /** bloco J comercial adotado ("29/19", "31/19", "19/9"); sem ele, J sem altura comercial que sirva */ jTipo?: string;
 }
 /** junta: [posição, peso, tipo] */
 export type Junta = [number, number, string];
@@ -67,6 +71,7 @@ export interface Linha {
   L: number; label: string; key: string; startO: Linha[]; endO: Linha[]; nodes: No[];
   sup: {s: LajePag; r: [number, number]}[]; topSrc: string; top: number; nC: number; ajuste: number; gap: number; ref?: number;
   ajusteBlocos?: {name: string; n: number}; ajusteViga?: number;
+  /** respaldo com bloco J 19/9 numa fiada a mais, no lugar da fiada de compensação de 9 cm */ j19?: boolean;
   bands: Banda[]; cverga: {a: number; b: number; a1: number; b1: number; k0: number; k1: number; id: string}[]; cbeams: VigaParede[];
   pockets: {a: number; b: number; bot: number; top: number; name: string}[]; coxins: {k0: number; k1: number; a: number; b: number; name: string}[];
   pils: {a: number; b: number; bot: number; top: number; name: string; id: string}[];
@@ -89,6 +94,12 @@ export const SYSTEMS: Record<string, {label: string; short: string; piece: strin
   bloco: {label: 'Blocos estruturais (concreto/cerâmico) — NBR 16868', short: 'paginação · NBR 16868', piece: 'Bloco'},
   ecologico: {label: 'Tijolo ecológico (solo-cimento) — NBR 8491', short: 'tijolo ecológico · NBR 8491', piece: 'Tijolo'}
 };
+/**
+ * Blocos J comerciais genéricos, 14×19 em planta (decisão do dono, 12/11/2026): 29/19 (laje de 10 cm), 31/19 (laje
+ * de 12 cm) e 19/9, que dispensa a fiada de compensação de 9 cm (a laje se apoia no lado de 9 cm e a aba de 19 cm
+ * faz a fôrma).
+ */
+export const JOTAS: BlocoJ[] = [{nome: '29/19', alto: 29, baixo: 19}, {nome: '31/19', alto: 31, baixo: 19}, {nome: '19/9', alto: 19, baixo: 9}];
 export const FAMILIES: Record<string, Familia> = {
   '29': {sys: 'bloco', label: 'Família 29 (14×29)', grid: 15, blocks: [
     {name: '14×29', L: 29, kind: 'inteiro'},
@@ -103,8 +114,8 @@ export const FAMILIES: Record<string, Familia> = {
     {name: '14×54', L: 54, kind: 'especial', uso: 'T'},
     {name: '14×4 (pastilha)', L: 4, kind: 'compensador'},
     {name: '14×9 (compensador)', L: 9, kind: 'compensador'}]},
-  // Catálogo BLB (2023)
-  'blb29': {sys: 'bloco', label: 'BLB · Linha 14, família 29', grid: 15, cat: 'BLB', blocks: [
+  // Famílias comerciais genéricas (peças usuais de fábrica, sem fabricante): canaletas U, blocos J e altura 9
+  'blb29': {sys: 'bloco', label: 'Comercial · Linha 14, família 29', grid: 15, cat: 'comercial', blocks: [
     {name: '14×29', L: 29, kind: 'inteiro', can: true},
     {name: '14×14', L: 14, kind: 'meio'},
     {name: '14×44', L: 44, kind: 'especial', uso: 'T'},
@@ -113,7 +124,7 @@ export const FAMILIES: Record<string, Familia> = {
   lines: {'9': [{name: '9×29', L: 29, kind: 'inteiro'}, {name: '9×39', L: 39, kind: 'especial', can: true}, {name: '9×19', L: 19, kind: 'especial'}, {name: '9×9 (compensador)', L: 9, kind: 'compensador'}],
     '11.5': [{name: '11,5×31,5', L: 31.5, kind: 'inteiro'}, {name: '11,5×19', L: 19, kind: 'meio'}, {name: '11,5×39', L: 39, kind: 'especial'}],
     '19': [{name: '19×39', L: 39, kind: 'inteiro', can: true}, {name: '19×19', L: 19, kind: 'meio', can: true}]}},
-  'blb39': {sys: 'bloco', label: 'BLB · Linha 14, família 39', grid: 20, cat: 'BLB', blocks: [
+  'blb39': {sys: 'bloco', label: 'Comercial · Linha 14, família 39', grid: 20, cat: 'comercial', jotas: JOTAS, blocks: [
     {name: '14×39', L: 39, kind: 'inteiro', can: true},
     {name: '14×19', L: 19, kind: 'meio', can: true, j: true},
     {name: '14×54', L: 54, kind: 'especial', uso: 'T'},
@@ -123,7 +134,7 @@ export const FAMILIES: Record<string, Familia> = {
   lines: {'9': [{name: '9×39', L: 39, kind: 'inteiro', can: true}, {name: '9×19', L: 19, kind: 'meio'}, {name: '9×29', L: 29, kind: 'especial'}, {name: '9×9 (compensador)', L: 9, kind: 'compensador'}],
     '11.5': [{name: '11,5×39', L: 39, kind: 'inteiro'}, {name: '11,5×19', L: 19, kind: 'meio', j: true}, {name: '11,5×31,5', L: 31.5, kind: 'especial'}],
     '19': [{name: '19×39', L: 39, kind: 'inteiro', can: true}, {name: '19×19', L: 19, kind: 'meio', can: true}]}},
-  'blb19': {sys: 'bloco', label: 'BLB · Linha 19 (família 39)', grid: 20, t: 19, cat: 'BLB', blocks: [
+  'blb19': {sys: 'bloco', label: 'Comercial · Linha 19 (família 39)', grid: 20, t: 19, cat: 'comercial', blocks: [
     {name: '19×39', L: 39, kind: 'inteiro', can: true},
     {name: '19×19', L: 19, kind: 'meio', can: true}],
   lines: {'14': [{name: '14×39', L: 39, kind: 'inteiro', can: true}, {name: '14×19', L: 19, kind: 'meio', can: true, j: true}, {name: '14×54', L: 54, kind: 'especial', uso: 'T'}, {name: '14×9 (compensador)', L: 9, kind: 'compensador'}],
@@ -157,7 +168,7 @@ export function defaultConfig(fam?: string): ConfigPag {
     autoGraute: true, barra: '1Ø10', espelho: 17.5,
     blocks: F.blocks.map(b => ({...b, active: true})),
     lines: F.lines ? Object.fromEntries(Object.entries(F.lines).map(([t, bs]) => [t, bs.map(b => ({...b, active: true}))])) : null,
-    alt9: F.alt9 ? F.alt9.map(b => ({...b})) : null};
+    alt9: F.alt9 ? F.alt9.map(b => ({...b})) : null, jotas: F.jotas ? F.jotas.map(b => ({...b})) : null};
 }
 /** data da versão das rotinas de cálculo */
 export const CALC_DATE = '2026-11-10';
@@ -424,6 +435,18 @@ export function fill(R: number, blocks: Bloco[], j: number, below: (number | [nu
 interface GeoFiada { po: Orientacao; s: number; e: number; yb: number; yt: number; segs: [number, number][]; segEnds: [string, string][]; forced: Junta[]; }
 interface Montagem { pieces: Peca[]; joints: number[]; allJ: Junta[]; tx: Junta[]; }
 
+/** a laje do topo fica de um lado só da parede em todo o comprimento coberto (amostras a cada 20 cm) */
+function umLadoSo(l: Linha, lajes: readonly LajePag[]): boolean {
+  if (!lajes.length) return false;
+  const off = l.t / 2 + 2;
+  let algum = false;
+  for (let d = 10; d < l.L; d += 20) {
+    const plus = lajes.some(sl => inRect(sl, ...lineAt(l, d, off))), minus = lajes.some(sl => inRect(sl, ...lineAt(l, d, -off)));
+    if (plus && minus) return false;
+    if (plus || minus) algum = true;
+  }
+  return algum;
+}
 export function paginate(S: any): ResultadoPaginacao {
   const C: ConfigPag = S.config, j = C.joint, bh = C.bh, ch = bh + j;
   {
@@ -457,7 +480,12 @@ export function paginate(S: any): ResultadoPaginacao {
       l.nC = Math.max(1, Math.floor(l.top / ch + 1e-9));
       const r = l.top - l.nC * ch;
       l.ajuste = r > 0.5 ? r : 0;
-      if (l.ajuste && C.alt9 && C.alt9.length && Math.abs(l.ajuste - 10) <= 1.5 && !(l.vr > 0)) {
+      // bloco J 19/9 (laje de um lado só): a laje se apoia no lado de 9 cm de uma fiada a mais, sem fiada de compensação
+      const j9 = (C.jotas ?? []).find(b => Math.abs(b.alto - C.bh) < 0.5 && b.baixo < C.bh);
+      if (l.ajuste && j9 && C.respaldo && C.respaldoL && Math.abs(l.ajuste - (j9.baixo + j)) <= 1.5 && !(l.vr > 0) && umLadoSo(l, main.filter(x => x.s.level === slabTop).map(x => x.s))) {
+        l.nC += 1; l.ajuste = 0; l.j19 = true;
+        W('warn', l.label, `Respaldo a ${fmt(l.top)} cm com bloco J ${j9.nome} numa fiada a mais: a laje se apoia no lado de ${fmt(j9.baixo)} cm, sem fiada de compensação`);
+      } else if (l.ajuste && C.alt9 && C.alt9.length && Math.abs(l.ajuste - 10) <= 1.5 && !(l.vr > 0)) {
         const b9 = C.alt9[0]!, n9 = Math.ceil((l.L + l.t) / (b9.L + j));
         l.ajusteBlocos = {name: b9.name, n: n9};
         W('warn', l.label, `Respaldo a ${fmt(l.top)} cm: fiada de compensação de ${fmt(l.ajuste)} cm com blocos de altura 9 (${C.alt9.map(b => b.name).join(' / ')}), ≈ ${n9} peças`);
@@ -739,7 +767,15 @@ export function paginate(S: any): ResultadoPaginacao {
               pc.can = true;
               const mid = (x0 + x1) / 2, off = l.t / 2 + 2;
               const plus = topSlabs.some(sl => inRect(sl, ...lineAt(l, mid, off))), minus = topSlabs.some(sl => inRect(sl, ...lineAt(l, mid, -off)));
-              if (C.respaldoL && plus !== minus) { if (!catFlags || hasJ) { pc.lb = true; pc.flange = plus ? -1 : 1; } else pc.semJ = true; }
+              if (C.respaldoL && plus !== minus) {
+                if (!catFlags || hasJ) {
+                  pc.lb = true; pc.flange = plus ? -1 : 1;
+                  // bloco J comercial: 19/9 na fiada a mais; senão o de aba alta que cobre fiada + laje (o menor)
+                  const esp = Math.max(0, ...topSlabs.filter(sl => inRect(sl, ...lineAt(l, mid, plus ? off : -off))).map(sl => sl.esp));
+                  const jt = (C.jotas ?? []).filter(b => (l.j19 ? b.baixo < C.bh : Math.abs(b.baixo - C.bh) < 0.5 && b.alto >= C.bh + esp - 1)).sort((a2, b2) => a2.alto - b2.alto)[0];
+                  if (jt) pc.jTipo = jt.nome;
+                } else pc.semJ = true;
+              }
             }
             if (bands.some(r => x1 > r.a && x0 < r.b)) pc.can = true;
           } else pc.grf = true;
@@ -793,6 +829,8 @@ export function paginate(S: any): ResultadoPaginacao {
         const semJ = sem.filter(p => p.lb), semU = sem.filter(p => !p.lb);
         if (pieces.some(p => p.semJ) && !l.avisoSemJ) { l.avisoSemJ = true; W('warn', l.label, `A linha ${fmt(l.t)} cm do catálogo não tem bloco J neste módulo: respaldo com laje de um lado só em canaleta U com fôrma lateral`); }
         if (semJ.length) W('warn', l.label, hasJ ? `Fiada ${k + 1}: ${semJ.length} bloco(s) J sem equivalente no catálogo (${[...new Set(semJ.map(p => p.name))].join(', ')}) — completar com J comercial e recorte, ou canaleta U com fôrma lateral` : `Fiada ${k + 1}: a linha não tem bloco J no catálogo — respaldo com laje de um lado só em canaleta U com fôrma lateral (${semJ.length} peça(s)${semJ.some(p => !blocks.find(b => b.name === p.name && b.can)) ? `; ${[...new Set(semJ.filter(p => !blocks.find(b => b.name === p.name && b.can)).map(p => p.name))].join(', ')} também sem canaleta` : ''})`);
+        const jSemAltura = pieces.filter(p => p.lb && !p.jTipo && blocks.find(b => b.name === p.name && b.j));
+        if (jSemAltura.length && C.jotas?.length) W('warn', l.label, `Fiada ${k + 1}: ${jSemAltura.length} bloco(s) J sem altura comercial que cubra a fiada e a laje (${C.jotas.map(b => b.nome).join(', ')}) — J sob encomenda ou fôrma lateral`);
         if (semU.length) W('warn', l.label, `Fiada ${k + 1}: ${semU.length} canaleta(s) sem equivalente no catálogo (${[...new Set(semU.map(p => p.name))].join(', ')}) — usar canaleta comercial com recorte ou bloco comum com fôrma`);
         pieces.filter(p => !p.grf && !p.can && !p.lb && blocks.find(b => b.name === p.name && b.soCan)).forEach(p => W('warn', l.label, `Fiada ${k + 1}: ${p.name} só existe como canaleta no catálogo (x = ${fmt(p.x0)} cm)`));
       }

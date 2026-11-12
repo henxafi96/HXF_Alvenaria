@@ -11,7 +11,7 @@ import {floorHeight} from '../motor/paginacao';
 import {arranquesDasParedes, desenhoArmaduraRadier, desenhoSecaoRadier, embutimentoArranque} from './fundacao';
 import {arranqueDaEscada, desenhoCorteEscada, desenhoPatamar, desenhoPlantaEscada, geometriaLance, linhaArranqueEscada, type ArranqueEscada, type GeometriaLance, type PatamarDetalhe} from './escada';
 import {desenhoPlantaVigotas, desenhoSecaoTrelicada, desenhoTabelasTrelicadas, desenhoVigota, quantidadeTelas, tabelasTrelicadas, telasNegativas, TELA_NEGATIVA, vigotasDosPaineis} from './trelicadas';
-import type {Linha, ResultadoPaginacao} from '../motor/paginacao';
+import type {BlocoJ, Linha, ResultadoPaginacao} from '../motor/paginacao';
 import type {ParamConc, ResultadoConcreto} from '../motor/concreto';
 import type {Escada} from '../tipos';
 import type {ResultadoAlvenaria} from '../motor/alvenaria';
@@ -25,7 +25,7 @@ import {vistas3D, type Cena3D} from './vistas3d';
 
 /** dados do arquivo de projeto usados pelos entregáveis */
 export interface ProjetoEntregaveis {
-  config: {system?: string; bh: number; wallH?: number; blocks?: {name: string; kind: string; active: boolean; L: number}[]; cola?: number; t: number; apoio: number; espelho?: number; joint?: number; esperaPhi?: number; barraCinta?: string};
+  config: {system?: string; bh: number; wallH?: number; blocks?: {name: string; kind: string; active: boolean; L: number}[]; cola?: number; t: number; apoio: number; espelho?: number; joint?: number; esperaPhi?: number; barraCinta?: string; jotas?: BlocoJ[] | null};
   calc?: {cob?: number}; conc?: Partial<ParamConc>;
   /** parâmetros da fundação e elementos lançados (o arquivo pode não trazer todas as listas) */
   /** depois de migrate vem completo (padrões, cadastro de estacas e as quatro listas de elementos) */ fund?: Partial<ParamFund>;
@@ -67,10 +67,10 @@ export function desenhosDoProjeto(E: EntradaEntregaveis, M: ModeloExportacao): {
     // ecológico tem canaleta própria): U nas vergas, contravergas e cintas; J no respaldo com laje de um lado só;
     // U com fôrma lateral quando a família não tem J
     if (E.S.config.system !== 'ecologico') {
-      const tipos = secoesDeCanaleta(R);
+      const tipos = secoesDeCanaleta(R, E.S.config.jotas);
       const fgk = Math.max(0, ...(E.alv?.levels ?? []).filter(L => L.f?.id === f.id && L.spec).map(L => L.spec!.fgk ?? 0));
       const base = {t: E.S.config.t, bh: E.S.config.bh, cob: E.S.calc?.cob ?? COB_ALVENARIA_PADRAO, barra: lerBarra(E.S.config.barraCinta ?? BARRA_CINTA_PADRAO) ?? {n: 1, phi: 10}, ...(fgk > 0 ? {fgk} : {})};
-      if (tipos.J) ds.push(desenhoSecaoCanaleta({...base, tipo: 'J', laje: tipos.J}, `Seção do respaldo com bloco J${nome(f)}`));
+      for (const sj of tipos.Js) ds.push(desenhoSecaoCanaleta({...base, tipo: 'J', laje: {nome: sj.nome, esp: sj.esp}, ...(sj.jota ? {jota: sj.jota} : {})}, `Seção do respaldo com bloco J${sj.jota ? ` ${sj.jota.nome}` : ''}${nome(f)}`));
       if (tipos.forma) ds.push(desenhoSecaoCanaleta({...base, tipo: 'U-forma', laje: tipos.forma}, `Seção do respaldo em canaleta U com fôrma lateral${nome(f)}`));
       if (tipos.U) ds.push(desenhoSecaoCanaleta({...base, tipo: 'U'}, `Seção da canaleta U${nome(f)}`));
     }
@@ -215,15 +215,19 @@ export const COB_ALVENARIA_PADRAO = 5;
  * de um lado só) e U com fôrma (mesma situação numa família sem J). Para J e fôrma, a laje que se apoia no respaldo
  * (a mais espessa no nível do topo das paredes com essas peças; sem laje encontrada, 10 cm).
  */
-export function secoesDeCanaleta(R: Pick<ResultadoPaginacao, 'lines' | 'slabs'>): {U: boolean; J: {nome: string; esp: number} | null; forma: {nome: string; esp: number} | null} {
-  let U = false, J = false, forma = false; const tops = new Set<number>();
+export function secoesDeCanaleta(R: Pick<ResultadoPaginacao, 'lines' | 'slabs'>, jotas?: readonly BlocoJ[] | null): {U: boolean; J: SecaoJ | null; Js: SecaoJ[]; forma: {nome: string; esp: number} | null} {
+  let U = false, forma = false; const tops = new Set<number>(), tiposJ = new Map<string, number>();
   for (const l of R.lines) for (const c of l.courses) for (const p of c.pieces) {
-    if (p.lb) { J = true; tops.add(l.top); } else if (p.semJ) { forma = true; tops.add(l.top); } else if (p.can) U = true;
+    if (p.lb) { const k = p.jTipo ?? ''; tiposJ.set(k, (tiposJ.get(k) ?? 0) + 1); tops.add(l.top); } else if (p.semJ) { forma = true; tops.add(l.top); } else if (p.can) U = true;
   }
   const lajes = R.slabs.filter(sl => [...tops].some(tp => Math.abs(sl.level - tp) <= 1.5)).sort((a, b) => b.esp - a.esp);
   const laje = lajes[0] ? {nome: lajes[0].name, esp: lajes[0].esp} : {nome: 'Laje', esp: 10};
-  return {U, J: J ? laje : null, forma: forma ? laje : null};
+  // uma seção por bloco J comercial usado (o mais usado primeiro)
+  const Js: SecaoJ[] = [...tiposJ.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => { const jota = (jotas ?? []).find(x => x.nome === k); return jota ? {...laje, jota} : {...laje}; });
+  return {U, J: Js[0] ?? null, Js, forma: forma ? laje : null};
 }
+/** seção do respaldo com bloco J: laje e, se houver, o bloco J comercial (alturas da aba e do lado da laje) */
+export interface SecaoJ { nome: string; esp: number; jota?: BlocoJ; }
 
 const ESCALAS_3D = [20, 25, 30, 40, 50, 60, 75, 100, 125, 150, 200, 250, 300, 400, 500];
 /** cena das vistas 3D: pavimentos paginados (com as repetições) e a fundação lançada */
