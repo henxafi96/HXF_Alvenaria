@@ -1,0 +1,50 @@
+import {describe, expect, it} from 'vitest';
+import * as N from '../src/motor/index';
+
+/**
+ * Modulação a partir dos cantos e encontros (apontamento do dono de 12/11/2026, modulacao-cantos.md): no canto em que
+ * a parede passa vai a peça de canto do catálogo (14×34 na família 39 comercial); o ajuste de comprimento (meio bloco,
+ * compensador, especial fora da função, graute) fica no meio do trecho, nunca encostado num canto ou encontro.
+ */
+const w = (id: string, x1: number, y1: number, x2: number, y2: number) => ({id, name: id.toUpperCase(), x1, y1, x2, y2, kind: 'estrutural'});
+const paginar = (family: string, A: number, B: number) => {
+  const S: any = N.migrate({config: {family}, floors: [{id: 'F1', name: 'T', repeat: 1,
+    walls: [w('p1', 0, 0, A, 0), w('p2', A, 0, A, B), w('p3', 0, B, A, B), w('p4', 0, 0, 0, B)],
+    openings: [], slabs: [{id: 's1', name: 'L1', x1: 0, y1: 0, x2: A, y2: B, esp: 10, level: 280}], beams: [], stairs: [], grout: [], pillars: [], niveis: []}]});
+  return N.paginate(N.floorView(S, S.floors[0])) as any;
+};
+const JUNCAO = ['canto', 'enc', 'no'];
+/** peça de ajuste: tudo o que não é bloco inteiro nem a peça de canto no próprio canto (sem encontros em T aqui) */
+const ajuste = (p: any) => p.kind !== 'inteiro' && !(p.uso === 'L' && (p.endA === 'canto' || p.endB === 'canto'));
+/**
+ * Fiadas sujeitas à regra: abaixo das duas últimas. A de respaldo é toda de canaleta/J de 19 (juntas a cada 20 cm) e
+ * fica fora; na de baixo dela um canto pode ceder o 34 para não formar junta a prumo com os J.
+ */
+const fiadas = (R: any) => R.lines.flatMap((l: any) => l.courses.filter((c: any) => c.k < l.nC - 2).map((c: any) => ({l, c})));
+
+describe('modulação a partir dos cantos', () => {
+  it('família 39 comercial fora do módulo (eixos 600 × 400): 14×34 em todo canto em que a parede passa; ajuste longe das quinas', () => {
+    const R = paginar('blb39', 600, 400);
+    let cantos = 0;
+    for (const {c} of fiadas(R)) for (const p of c.pieces) {
+      if (p.endA === 'canto' || p.endB === 'canto') { cantos++; expect(p.name).toBe('14×34'); }
+      if (JUNCAO.includes(p.endA) || JUNCAO.includes(p.endB)) expect(ajuste(p), `${p.name} encostado no encontro`).toBe(false);
+    }
+    expect(cantos).toBe(4 * 12); // 4 cantos × 12 fiadas: em cada fiada uma das duas paredes passa
+    expect(R.lines.reduce((a: number, l: any) => a + l.prumo.filter((p: any) => p.tipo !== 'semT').length, 0)).toBe(0);
+  });
+  it('família 29 (600 × 450): as quinas só com blocos de 29; o 14 e os compensadores vão para o meio', () => {
+    const R = paginar('29', 600, 450);
+    for (const {c} of fiadas(R)) for (const p of c.pieces) if (JUNCAO.includes(p.endA) || JUNCAO.includes(p.endB)) expect(p.L, p.name).toBe(29);
+    expect(R.lines.reduce((a: number, l: any) => a + l.prumo.filter((p: any) => p.tipo !== 'semT').length, 0)).toBe(0);
+  });
+  it('parede que passa nos dois cantos fora do módulo: 34 nas duas pontas, ajuste no meio (P1, fiada 1, 600 × 400)', () => {
+    const f1 = paginar('blb39', 600, 400).lines.find((l: any) => l.label === 'P1').courses[0].pieces;
+    // faces externas: 600 + 14 = 614 = soma das peças + juntas de 1 cm
+    expect(f1.map((p: any) => p.L).reduce((a: number, b: number) => a + b, 0) + (f1.length - 1)).toBe(614);
+    expect([f1[0].name, f1[f1.length - 1].name]).toEqual(['14×34', '14×34']);
+    const idx = f1.map((p: any, i: number) => (ajuste(p) ? i : -1)).filter((i: number) => i >= 0);
+    expect(idx.length).toBeGreaterThan(0);
+    for (const i of idx) { expect(i).toBeGreaterThan(2); expect(i).toBeLessThan(f1.length - 3); }
+  });
+});

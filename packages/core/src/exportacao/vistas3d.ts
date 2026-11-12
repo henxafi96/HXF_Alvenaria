@@ -104,8 +104,15 @@ export function corposDaCena(cena: Cena3D, modo: ModoVista3D): {corpos: Corpo[];
             for (const gi of p.gc) { const h = holeCenters(p.x0, p.L)[gi]; if (h != null) (colunas.get(Math.round(h * 10)) ?? colunas.set(Math.round(h * 10), []).get(Math.round(h * 10))!).push(k); }
           }
         });
-        // graute dos furos: cursos consecutivos viram uma coluna
-        for (const [h10, ks] of colunas) {
+        // graute dos furos: cursos consecutivos viram uma coluna. O centro do furo muda até 0,5 cm de uma fiada para a
+        // outra (meia junta), então furos a até 1 cm um do outro formam a mesma coluna, na posição média
+        const grupos: {h10: number; soma: number; n: number; ks: number[]}[] = [];
+        for (const h10 of [...colunas.keys()].sort((a2, b2) => a2 - b2)) {
+          const g = grupos[grupos.length - 1];
+          if (g && h10 - g.h10 <= 10) { g.soma += h10; g.n++; g.ks.push(...colunas.get(h10)!); }
+          else grupos.push({h10, soma: h10, n: 1, ks: [...colunas.get(h10)!]});
+        }
+        for (const [h10, ks] of grupos.map(g => [g.soma / g.n, g.ks] as const)) {
           const s = [...new Set(ks)].sort((a, b) => a - b);
           for (let i = 0; i < s.length;) {
             let j = i; while (j + 1 < s.length && s[j + 1] === s[j]! + 1) j++;

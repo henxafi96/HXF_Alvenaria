@@ -16,7 +16,7 @@ describe('análise do projeto para a interface', () => {
     expect(A.etapas[5]!.estado).toBe(b ? 'bloqueada' : 'ok');
   });
   it('resumos da casa de exemplo (mesmos números do protótipo)', () => {
-    expect(A.etapas.map(e => e.resumo).slice(0, 5)).toEqual(['7 paredes · 1 pavimento(s)', '1.227 peças · 0 prumo(s)', 'f_bk 4 MPa', '4 painéis · 1 viga(s)', 'ainda não lançada']);
+    expect(A.etapas.map(e => e.resumo).slice(0, 5)).toEqual(['7 paredes · 1 pavimento(s)', '1.228 peças · 0 prumo(s)' /* 0.16.0: modulação pelos cantos (antes 1.227) */, 'f_bk 4 MPa', '4 painéis · 1 viga(s)', 'ainda não lançada']);
     expect(A.pendencias.map(p => [p.gravidade, p.etapa, p.itens?.length])).toEqual([['bloqueia', 'fundacoes', 7], ['decisao', 'alvenaria', 2]]);
     expect(A.pendencias[1]!.itens!.map(i => i.rotulo)).toEqual(['P2·2', 'P3·3']);
   });

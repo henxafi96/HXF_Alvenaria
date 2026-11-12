@@ -160,6 +160,16 @@ export const KCOST: Record<string, number> = {inteiro: 1, meio: 1.5, especial: 3
 export const USO_COST = {ok: 1.2, fora: 4};
 /** preenchimento com graute onde nenhuma peça encaixa: 30 + 3 por cm */
 export const COMP_COST = 30;
+/**
+ * Modulação a partir dos cantos e encontros (apontamento do dono de 12/11/2026, modulacao-cantos.md): peça de ajuste
+ * (meio bloco, compensador, especial fora da função, graute) custa até PONTA_PEN a mais quanto mais perto de um
+ * canto ou encontro, de modo que o ajuste vá para o meio do trecho (ou para junto de uma abertura).
+ */
+export const PONTA_PEN = 2;
+/** canto em que a parede passa sem a peça de canto do catálogo (14×34): pesa mais que um compensador + especial no meio */
+export const CANTO_L_PEN = 10;
+/** pontas de trecho que são encontro de paredes (canto, parede que encosta, nó de outra parede, ligação por tela) */
+const JUNCAO = new Set(['canto', 'enc', 'no', 'tela']);
 export const GROUT_PEN = 5;
 
 export function defaultConfig(fam?: string): ConfigPag {
@@ -413,9 +423,26 @@ export function fill(R: number, blocks: Bloco[], j: number, below: (number | [nu
   };
   cost[0] = 0;
   let best = Infinity, bx = -1, bv: Via | null = null;
+  // canto em que a parede passa: com peça de canto no catálogo (ex.: 14×34), ela é a primeira/última peça (preferência
+  // forte: cede só para evitar junta a prumo, ex.: sob a fiada de respaldo toda de blocos J de 19)
+  const bL = cands.find(c => c.b.uso === 'L');
+  const cantoA = !!bL && !sp.canalFull && eo[0] === 'canto' && bL.Lu <= Ru, cantoB = !!bL && !sp.canalFull && eo[1] === 'canto' && bL.Lu <= Ru;
+  // só na alvenaria de blocos (com junta) e fora da fiada de respaldo: no tijolo ecológico (junta 0) o meio tijolo na
+  // ponta é a própria amarração; no respaldo (canaleta/J em toda a fiada) a peça de 19 é o J, não ajuste
+  const regraCantos = ju > 0 && !sp.canalFull;
+  const jA = regraCantos && JUNCAO.has(eo[0] ?? ''), jB = regraCantos && JUNCAO.has(eo[1] ?? '');
+  // custo de posição de uma peça de ajuste: máximo encostada no encontro, zero no meio do trecho (ou longe dele)
+  const pontaPen = (x: number, Lu: number) => {
+    if (!jA && !jB) return 0;
+    const c = x + Lu / 2, d = Math.min(jA ? c : Infinity, jB ? Ru - c : Infinity), meio = (jA && jB ? Ru / 2 : Ru) || 1;
+    return PONTA_PEN * Math.max(0, 1 - d / meio);
+  };
   const edge = (x: number, Lu: number, c: number, v: Via) => {
     const e = x + Lu; if (e > Ru) return;
-    const cc = cost[x]! + c;
+    let pl = 0;
+    if (x === 0 && cantoA && v !== bL) pl += CANTO_L_PEN;
+    if (e === Ru && cantoB && v !== bL) pl += CANTO_L_PEN;
+    const cc = cost[x]! + c + pl;
     if (e === Ru) { if (cc < best - 1e-9) { best = cc; bx = x; bv = v; } return; }
     const nx = e + ju; if (nx >= Ru) return;
     const c2 = cc + jp[e]!;
@@ -432,15 +459,17 @@ export function fill(R: number, blocks: Bloco[], j: number, below: (number | [nu
         const cp = sp.canalFull ? 12 : 6; if (ov && sp.jreq && !cd.b.j) uc += cp; else if (ov && !cd.b.can && !(sp.jreq && cd.b.j)) uc += cp;
         if (!ov && cd.b.soCan) uc += 50;
       } else if (cd.b.soCan) uc += 50;
+      // meio bloco na ponta: só junto de abertura ou borda livre; no encontro, o ajuste vai para o meio do trecho
       if (cd.b.kind === 'meio') {
-        if (x === 0) bonus = eo[0] === 'ab' ? 0.5 : 0.1;
-        else if (x + cd.Lu === Ru) bonus = eo[1] === 'ab' ? 0.5 : 0.1;
+        if (x === 0 && !jA) bonus = eo[0] === 'ab' ? 0.5 : 0.1;
+        else if (x + cd.Lu === Ru && !jB) bonus = eo[1] === 'ab' ? 0.5 : 0.1;
       }
-      edge(x, cd.Lu, cd.c + uc - bonus + (gp.length ? gpen(x, cd) : 0), cd);
+      const ajuste = cd.b.kind !== 'inteiro' && !(cd.b.uso === 'L' && uc + cd.c === USO_COST.ok) && !(cd.b.uso === 'T' && uc + cd.c === USO_COST.ok);
+      edge(x, cd.Lu, cd.c + uc - bonus + (gp.length ? gpen(x, cd) : 0) + (ajuste ? pontaPen(x, cd.Lu) : 0), cd);
     }
     // preenchimento com graute (nenhuma peça encaixa): só nas pontas do trecho, o menor possível
-    if (x === 0) for (let Lu = 1; Lu <= Math.min(maxLu, Ru); Lu++) edge(0, Lu, COMP_COST + 3 * Lu / U, {Lu, comp: true});
-    const rest = Ru - x; if (rest <= 2 * maxLu) edge(x, rest, COMP_COST + 3 * rest / U, {Lu: rest, comp: true});
+    if (x === 0) for (let Lu = 1; Lu <= Math.min(maxLu, Ru); Lu++) edge(0, Lu, COMP_COST + 3 * Lu / U + pontaPen(0, Lu), {Lu, comp: true});
+    const rest = Ru - x; if (rest <= 2 * maxLu) edge(x, rest, COMP_COST + 3 * rest / U + pontaPen(x, rest), {Lu: rest, comp: true});
   }
   const mk = (xu: number, v: Via): PecaFill => ({x0: xu / U, x1: (xu + v.Lu) / U, L: v.Lu / U,
     kind: 'comp' in v ? 'comp' : v.b.kind, name: 'comp' in v ? 'graute' : v.b.name, uso: 'comp' in v ? null : (v.b.uso || null)});

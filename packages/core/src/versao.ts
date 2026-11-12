@@ -10,7 +10,9 @@ export const SCHEMA_VERSION = 3;
  * da fiada de compensação de 9 cm nas paredes de borda (decisão do dono de 12/11/2026).
  *   Na mesma versão: catálogo comercial conferido com um segundo catálogo — 14×34 de altura cheia (canto L em todas as
  *   fiadas da família 39) e compensador 14×5.
+ * 0.16.0: modulação a partir dos cantos e encontros (apontamento do dono de 12/11/2026): peça de canto (14×34) no canto
+ *   em que a parede passa e ajuste de comprimento no meio do trecho, não encostado em quina ou encontro.
  */
-export const CALC_VERSION = '0.15.0';
+export const CALC_VERSION = '0.16.0';
 /** Escopo comercial atual: edificações de até 3 pavimentos (repetições incluídas). */
 export const LIMITE_PAVIMENTOS = 3;
