@@ -63,6 +63,12 @@ const CORRECOES: {arq: string; de: string; para: string; motivo: string}[] = [
   {arq: 'engine', motivo: 'modulação pelos cantos — graute de preenchimento também paga pela posição',
     de: "    if (x === 0) for (let Lu = 1; Lu <= Math.min(maxLu, Ru); Lu++) edge(0, Lu, COMP_COST + 3 * Lu / U, {Lu, comp:true});\n    const rest = Ru - x; if (rest <= 2 * maxLu) edge(x, rest, COMP_COST + 3 * rest / U, {Lu:rest, comp:true});",
     para: "    if (x === 0) for (let Lu = 1; Lu <= Math.min(maxLu, Ru); Lu++) edge(0, Lu, COMP_COST + 3 * Lu / U + pontaPen(0, Lu), {Lu, comp:true});\n    const rest = Ru - x; if (rest <= 2 * maxLu) edge(x, rest, COMP_COST + 3 * rest / U + pontaPen(x, rest), {Lu:rest, comp:true});"},
+  {arq: 'engine', motivo: 'graute de preenchimento no meio do trecho que encosta em canto ou encontro (cálculo 0.17.0)',
+    de: "    if (x === 0) for (let Lu = 1; Lu <= Math.min(maxLu, Ru); Lu++) edge(0, Lu, COMP_COST + 3 * Lu / U + pontaPen(0, Lu), {Lu, comp:true});",
+    para: "    if (x > 0 && (jA || jB)) for (let Lu = 1; Lu < minLu && x + Lu < Ru; Lu++) edge(x, Lu, COMP_COST + 3 * Lu / U + pontaPen(x, Lu), {Lu, comp:true});\n    if (x === 0) for (let Lu = 1; Lu <= Math.min(maxLu, Ru); Lu++) edge(0, Lu, COMP_COST + 3 * Lu / U + pontaPen(0, Lu), {Lu, comp:true});"},
+  {arq: 'engine', motivo: 'graute de preenchimento no meio — menor peça do trecho',
+    de: "  const maxLu = Math.max(...cands.map(c => c.Lu), 20 * U);",
+    para: "  const maxLu = Math.max(...cands.map(c => c.Lu), 20 * U);\n  const minLu = Math.min(...cands.map(c => c.Lu));"},
   {arq: 'engine', motivo: 'catálogo comercial — arquivos gravados antes da revisão (migrate)',
     de: "    defs.forEach(d => { if (!S.config.blocks.some(b => b.L === d.L)) S.config.blocks.push({...d, active:true}); });\n  }",
     para: `    defs.forEach(d => { if (!S.config.blocks.some(b => b.L === d.L)) S.config.blocks.push({...d, active:true}); });

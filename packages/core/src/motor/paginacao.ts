@@ -403,6 +403,7 @@ export function fill(R: number, blocks: Bloco[], j: number, below: (number | [nu
     return {Lu, b, c: (KCOST[b.kind] ?? 2), holes: holeCenters(0, b.L).map(h => h * U)};
   });
   const maxLu = Math.max(...cands.map(c => c.Lu), 20 * U);
+  const minLu = Math.min(...cands.map(c => c.Lu));
   const cost = new Float64Array(Ru + 1).fill(Infinity), prev = new Int32Array(Ru + 1).fill(-1), via = new Array<Via>(Ru + 1);
   const jp = new Float64Array(Ru + 1);
   // penalidade de junta a prumo: só nas vizinhanças (±9 cm) das juntas das fiadas vizinhas
@@ -467,7 +468,10 @@ export function fill(R: number, blocks: Bloco[], j: number, below: (number | [nu
       const ajuste = cd.b.kind !== 'inteiro' && !(cd.b.uso === 'L' && uc + cd.c === USO_COST.ok) && !(cd.b.uso === 'T' && uc + cd.c === USO_COST.ok);
       edge(x, cd.Lu, cd.c + uc - bonus + (gp.length ? gpen(x, cd) : 0) + (ajuste ? pontaPen(x, cd.Lu) : 0), cd);
     }
-    // preenchimento com graute (nenhuma peça encaixa): só nas pontas do trecho, o menor possível
+    // preenchimento com graute (nenhuma peça encaixa): o menor possível. Em trecho que encosta em canto ou encontro, ele
+    // pode cair no meio (vão menor que a menor peça), pela mesma regra das peças de ajuste: a modulação parte das quinas
+    // e o ajuste fica no meio da parede (apontamento do dono de 12/11/2026, modulacao-cantos.md). Fora disso, só nas pontas.
+    if (x > 0 && (jA || jB)) for (let Lu = 1; Lu < minLu && x + Lu < Ru; Lu++) edge(x, Lu, COMP_COST + 3 * Lu / U + pontaPen(x, Lu), {Lu, comp: true});
     if (x === 0) for (let Lu = 1; Lu <= Math.min(maxLu, Ru); Lu++) edge(0, Lu, COMP_COST + 3 * Lu / U + pontaPen(0, Lu), {Lu, comp: true});
     const rest = Ru - x; if (rest <= 2 * maxLu) edge(x, rest, COMP_COST + 3 * rest / U + pontaPen(x, rest), {Lu: rest, comp: true});
   }
