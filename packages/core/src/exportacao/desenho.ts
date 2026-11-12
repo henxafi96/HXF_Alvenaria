@@ -17,7 +17,7 @@ export type Primitiva =
   | {t: 'linha'; c: CamadaId; x1: number; y1: number; x2: number; y2: number; tracejado?: boolean; /** cor no PDF (no DXF vale a da camada) */ cor?: Cor; espessura?: number}
   | {t: 'poli'; c: CamadaId; pts: number[]; fechada: boolean; fundo?: Cor; /** face cheia também no DXF (SOLID com a cor ACI mais próxima do fundo; só 3 ou 4 vértices, convexa) */ solido?: boolean; /** só o preenchimento, sem a linha do contorno */ semContorno?: boolean}
   | {t: 'circulo'; c: CamadaId; x: number; y: number; r: number; fundo?: Cor}
-  | {t: 'texto'; c: CamadaId; x: number; y: number; h: number; s: string; al?: 'esq' | 'centro' | 'dir'; negrito?: boolean; /** giro em graus, anti-horário */ rot?: number; /** cor no PDF e no DXF (padrão: preto / cor da camada) */ cor?: Cor};
+  | {t: 'texto'; c: CamadaId; x: number; y: number; h: number; s: string; al?: 'esq' | 'centro' | 'dir'; negrito?: boolean; /** giro em graus, anti-horário */ rot?: number; /** cor no PDF e no DXF (padrão: preto / cor da camada) */ cor?: Cor; /** fonte dos títulos (Chakra Petch no DXF; no PDF, Helvetica) */ fonte?: 'titulo'};
 export interface Limites { x0: number; y0: number; x1: number; y1: number; }
 export interface Desenho { titulo: string; prims: Primitiva[]; limites: Limites; /** perspectiva: o título sai como "SEM ESCALA" */ semEscala?: boolean; }
 

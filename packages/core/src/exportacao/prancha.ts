@@ -31,8 +31,6 @@ export interface ModeloExportacao {
   /** contato do responsável no carimbo (telefone, e-mail), uma informação por linha */
   contato?: string;
   unidadeDxf: 'mm' | 'cm' | 'm'; medidas: boolean;
-  /** DXF com as folhas montadas (mm de papel, como o PDF) ou só os desenhos em escala real na unidadeDxf */
-  dxfConteudo: 'folhas' | 'desenhos';
   camadas: Record<CamadaId, {nome: string; cor: number}>;
   pranchas: {fiada1: boolean; fiada2: boolean; elevacoes: boolean; fundacao: boolean; formas: boolean; armacao: boolean; ferros: boolean; quantitativo: boolean; /** folha de perspectivas (vistas 3D opacas e transparentes) */ vistas3d: boolean};
 }
@@ -40,7 +38,7 @@ export interface DadosProjeto { obra: string; cliente: string; endereco: string;
 
 export function modeloPadrao(): ModeloExportacao {
   return {
-    empresa: '', responsavel: '', registro: '', formato: 'A1', leiaute: 'coluna', notas: '', escalaPlanta: 50, escalaElevacao: 25, escalaAuto: true, unidadeDxf: 'cm', dxfConteudo: 'folhas', medidas: false,
+    empresa: '', responsavel: '', registro: '', formato: 'A1', leiaute: 'coluna', notas: '', escalaPlanta: 50, escalaElevacao: 25, escalaAuto: true, unidadeDxf: 'cm', medidas: false,
     camadas: Object.fromEntries(Object.entries(CAMADAS_PADRAO).map(([k, v]) => [k, {nome: v.nome, cor: v.cor}])) as ModeloExportacao['camadas'],
     pranchas: {fiada1: true, fiada2: true, elevacoes: true, fundacao: true, formas: true, armacao: true, ferros: true, quantitativo: true, vistas3d: true}
   };
@@ -101,7 +99,7 @@ export function distribuirItens(itens: {desenho: Desenho; escala: number}[], M: 
 }
 
 /** texto do carimbo e da folha (mm) */
-const T = (x: number, y: number, h: number, s: string, al: 'esq' | 'centro' | 'dir' = 'esq', negrito = false): Primitiva => ({t: 'texto', c: 'texto', x, y, h, s, al, negrito});
+const T = (x: number, y: number, h: number, s: string, al: 'esq' | 'centro' | 'dir' = 'esq', negrito = false): Extract<Primitiva, {t: 'texto'}> => ({t: 'texto', c: 'texto', x, y, h, s, al, negrito});
 const L = (x1: number, y1: number, x2: number, y2: number): Primitiva => ({t: 'linha', c: 'texto', x1, y1, x2, y2});
 const LARANJA: Cor = [0xf1 / 255, 0x66 / 255, 0x2e / 255];
 
@@ -172,7 +170,7 @@ function papelColuna(p: {titulo: string; formato: Formato; folha: number; total:
   const cabe = (s: string, w: number, h: number) => Math.min(h, w / Math.max(1, s.length * 0.56));
   rot(21.1, 52.7, 'PROJETO:');
   const proj = D.obra ? `PROJETO ESTRUTURAL - ${D.obra.toUpperCase()}` : 'PROJETO ESTRUTURAL';
-  out.push(T(X(22.5), Y(47), cabe(proj, 162 * k, 4.63 * k), proj, 'esq', true));
+  out.push({...T(X(22.5), Y(47), cabe(proj, 162 * k, 4.63 * k), proj, 'esq', true), fonte: 'titulo'});
   rot(21.1, 40.2, 'ENDEREÇO:');
   const end = (D.endereco || '—').toUpperCase(); out.push(T(X(24), Y(35.7), cabe(end, 160 * k, 2.31 * k), end));
   rot(21.1, 26.9, 'PROPRIETÁRIOS:');
@@ -182,8 +180,8 @@ function papelColuna(p: {titulo: string; formato: Formato; folha: number; total:
   const cont = quebrarTexto(p.titulo.toUpperCase(), 124 * k, 2.55 * k).slice(0, 2);
   cont.forEach((l, i) => out.push(T(X(24), Y(cont.length > 1 ? 5.4 - i * 3.4 : 3.2), 2.55 * k, l)));
   rot(157.7, 9.9, 'FOLHA');
-  out.push(T(X(172), Y(1.6), 6.25 * k, `${p.folha} / ${p.total}`, 'centro', true));
-  out.push({t: 'texto', c: 'texto', x: X(9.7), y: Y(28.2), h: 5.7 * k, s: `REVISÃO ${D.revisao || '0'}`, al: 'centro', negrito: true, rot: 90, cor: LARANJA});
+  out.push({...T(X(172), Y(1.6), 6.25 * k, `${p.folha} / ${p.total}`, 'centro', true), fonte: 'titulo'});
+  out.push({t: 'texto', c: 'texto', x: X(9.7), y: Y(28.2), h: 5.7 * k, s: `REVISÃO ${D.revisao || '0'}`, al: 'centro', negrito: true, rot: 90, cor: LARANJA, fonte: 'titulo'});
   out.push(T(x1 + 1.2, 1.7, Math.min(3.8, MARGEM.outras * 0.38), p.formato));
   // escritório: empresa no lugar do logotipo; responsável, registro e contato sob a linha de assinatura
   out.push(T(X(6), Y(80), cabe(M.empresa || 'Empresa / escritório', 70 * k, 6 * k), M.empresa || 'Empresa / escritório', 'esq', true));
@@ -202,7 +200,7 @@ function papelColuna(p: {titulo: string; formato: Formato; folha: number; total:
   const inf = (comPinos ? hPinos : 0) + hNotas + 4, divisa = Math.min(topo - (comLeg ? hLeg : 0), Math.max(Y(293.5), base + inf));
   out.push(L(cx, divisa, x1, divisa));
   const tituloBloco = (s: string, y: number) => {
-    out.push(T(cx + cw / 2, y - 6 * k, 4.24 * k, s, 'centro', true), ...faixaDupla(cx + cw / 2 - 35 * k, cx + cw / 2 + 35 * k, y - 9.2 * k, k));
+    out.push({...T(cx + cw / 2, y - 6 * k, 4.24 * k, s, 'centro', true), fonte: 'titulo'}, ...faixaDupla(cx + cw / 2 - 35 * k, cx + cw / 2 + 35 * k, y - 9.2 * k, k));
   };
   let yt = topo;
   if (comLeg && C) {
@@ -239,9 +237,9 @@ export function tituloDaVista(v: Vista, n: number, M: Pick<ModeloExportacao, 'le
   const [ax, ay] = P(0.8335, 0.587), [fx, fy] = P(1.292, 0.486), xb = Math.max(ox + 84.94, fx + titulo.length * 3 * 0.6 + 8);
   return [
     ...anel(ax, ay, 4.63, 0.5),
-    T(ax, ay - 1.1, 3, String(n), 'centro', true),
+    {...T(ax, ay - 1.1, 3, String(n), 'centro', true), fonte: 'titulo'},
     ...faixaDupla(fx - 0.24, xb - 0.51, fy),
-    T(P(1.383, 0)[0], P(0, 0.727)[1], 3, titulo, 'esq'),
+    {...T(P(1.383, 0)[0], P(0, 0.727)[1], 3, titulo, 'esq'), fonte: 'titulo'},
     T(P(1.381, 0)[0], P(0, 0.146)[1], 2, v.desenho.semEscala ? 'SEM ESCALA' : `ESCALA: 1/${v.escala}`, 'esq')
   ];
 }
