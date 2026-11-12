@@ -6,7 +6,7 @@ import {useAnalise} from './estado/useAnalise';
 import {floorView, paginate} from '@hxf/core/motor';
 import {useEditor} from './estado/editor';
 import {FERRAMENTAS, FERRAMENTAS_FUND, usePlanta, ehFundacao, QUADRANTE_PADRAO, type FerramentaId, type Sel, type ModoQuadrante} from './estado/lancamento';
-import {BarraEtapas, Cabecalho, Ferramentas, Legenda, ListaFiadas, PainelOpcoes3D, Pendencias, SeletorNivel, SeletorVista, type Vista} from './componentes/Partes';
+import {BarraEtapas, Cabecalho, Ferramentas, Legenda, ListaFiadas, PainelOpcoes3D, Pendencias, SeletorNivel, SeletorVista, TituloVista, type Vista} from './componentes/Partes';
 import {Propriedades} from './componentes/Propriedades';
 import {PainelFundacao} from './componentes/PainelFundacao';
 import {Premissas} from './componentes/Premissas';
@@ -200,6 +200,8 @@ export function App() {
         <section className="palco" aria-label="Desenho">
           {(erro || A.calculoBloqueado) && <div className="aviso-escopo" role="status">{erro ?? A.calculoBloqueado}</div>}
           <div className="barra-vista">
+            <TituloVista n={{planta: 1, fiadas: 2, '3d': 3, elevacao: 4}[vista]} nome={{planta: emFundacao ? 'Fundação' : 'Planta', fiadas: 'Fiadas', '3d': 'Vista 3D', elevacao: 'Elevação'}[vista]}
+              detalhe={vista === '3d' ? `${nPav} pavimento(s)` : vista === 'elevacao' ? (linhaE ? `Parede ${linhaE.label}, ${f.name}` : f.name) : vista === 'fiadas' ? `${f.name}, fiada ${fiada} de ${R.maxC}` : emFundacao ? 'nível da fundação' : `${f.name}${nivel ? `, ${nivel.name}` : ''}`} />
             <SeletorVista vista={vista} aoMudar={v => { setVista(v); if (v !== 'planta') { setFerramenta('selecionar'); if (fundacao) { setFundacao(false); setSel(null); } } }} />
             {vista !== '3d' && <SeletorNivel pavs={S.floors} ativo={f.id} fundacao={emFundacao} comFundacao={vista === 'planta'} aoMudar={irPara}
               niveis={f.niveis} nivel={nivel?.id ?? null} aoNivel={id => { setNivelId(id); setSel(null); planta.cancelar(); }} />}
@@ -253,12 +255,16 @@ export function App() {
             <button type="button" className={`bt-pend ${nPend ? '' : 'zero'}`} onClick={() => setPend({aberta: true, filtro: null})}>{nPend ? `${nPend} pendência(s)` : 'Sem pendências'}</button>
           </div>
         </section>
+        {/* painel-carimbo: faixa laranja com o contexto (como a faixa vertical do carimbo da prancha) */}
+        <div className="moldura-lateral">
+        <div className="faixa-carimbo" aria-hidden><span>{vista === 'fiadas' ? `Paginação, fiada ${fiada} de ${R.maxC}` : vista === '3d' ? 'Vista 3D' : vista === 'elevacao' ? 'Elevação' : emFundacao ? 'Fundação' : `Lançamento, ${f.name}${nivel ? `, ${nivel.name}` : ''}`}</span></div>
         {vista === 'fiadas' && !sel ? <ListaFiadas R={R} fiada={fiada} aoEscolher={setFiada} />
           : vista === '3d' && !sel ? <PainelOpcoes3D op={op} aoMudar={o => setOp(x => ({...x, ...o}))} nFiadas={Math.max(...Object.values(A.pag).map(r => r.maxC)) * nPav} />
           : emFundacao || (vista === '3d' && sel && ehFundacao(sel.tipo)) ? <PainelFundacao sel={sel} A={A} S={S} setSel={setSel} editarFund={ed.editarFund} trocar={ed.trocar} aoSair={() => irPara(S.floors[0].id)} rotuloVoltar={vista === '3d' ? 'Opções do 3D' : undefined} />
           : <Propriedades sel={sel} A={A} S={S} pav={f} R={R} C={C} setSel={setSel} editar={ed.editar} trocar={ed.trocar} aoPavimento={id => { setPav(id); setSel(null); setNivelId(null); }}
               nivel={nivel?.id ?? null} aoNivel={id => { setNivelId(id); setSel(null); planta.cancelar(); }}
               aoFechar={vista === '3d' || vista === 'fiadas' ? () => setSel(null) : undefined} rotuloFechar={vista === '3d' ? 'Opções do 3D' : 'Lista de fiadas'} />}
+        </div>
       </div>}
       {assistente && <Assistente aoFechar={() => setAssistente(false)} aoCriar={N => { carregar(N); setAssistente(false); setPagina('trabalho'); setFundacao(false); setVista('planta'); }} />}
       {pend.aberta && <Pendencias lista={A.pendencias} filtro={pend.filtro} aoFechar={() => setPend({aberta: false, filtro: null})}

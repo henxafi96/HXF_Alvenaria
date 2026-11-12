@@ -2,7 +2,7 @@
 import {memo} from 'react';
 import {matrizSvg, paraProjeto, type PlantaBase} from '@hxf/core';
 
-const COR = '#6d86a6';
+const COR = 'var(--d-base)';
 const MAX_TEXTOS = 3000;
 
 export const BasePlanta = memo(function BasePlanta({base, opacidade = 0.85}: {base: PlantaBase; opacidade?: number}) {
@@ -33,8 +33,8 @@ export function MarcaOrigem({tam = 60}: {tam?: number}) {
     <g pointerEvents="none" aria-label="Origem do projeto">
       <line x1={0} y1={0} x2={tam} y2={0} stroke="#c0392b" strokeWidth={2} vectorEffect="non-scaling-stroke" />
       <line x1={0} y1={0} x2={0} y2={tam} stroke="#2e8b57" strokeWidth={2} vectorEffect="non-scaling-stroke" />
-      <circle cx={0} cy={0} r={tam / 10} fill="none" stroke="#152826" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
-      <text x={tam * 0.15} y={-tam * 0.12} fontSize={tam * 0.22} fill="#152826" fontFamily="var(--fonte-titulo)">0, 0</text>
+      <circle cx={0} cy={0} r={tam / 10} fill="none" stroke="var(--d-tinta)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
+      <text x={tam * 0.15} y={-tam * 0.12} fontSize={tam * 0.22} fill="var(--d-tinta)" fontFamily="var(--fonte-titulo)">0, 0</text>
     </g>
   );
 }

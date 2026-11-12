@@ -45,20 +45,20 @@ export function Elevacao({l, ch, bh, medidas}: {l: Linha; ch: number; bh: number
       {/* vãos */}
       {l.ops.map(o => (
         <g key={o.id}>
-          <rect x={o.pos} y={-(o.sill + o.h)} width={o.w} height={o.h} fill="#fff" stroke="var(--verde)" strokeWidth={1} />
+          <rect x={o.pos} y={-(o.sill + o.h)} width={o.w} height={o.h} fill="var(--d-vao)" stroke="var(--verde)" strokeWidth={1} />
           <text x={o.pos + o.w / 2} y={-(o.sill + o.h / 2)} fontSize={fs} textAnchor="middle" fill="var(--verde)">{o.type === 'porta' ? 'P' : 'J'} {fmt(o.w)}×{fmt(o.h)}</text>
         </g>
       ))}
       {/* nichos de vigas aéreas e pilares */}
-      {l.pockets.map((p, i) => <rect key={'n' + i} x={p.a} y={-p.top} width={p.b - p.a} height={p.top - p.bot} fill="#fff" stroke="var(--vermelho)" strokeWidth={0.8} strokeDasharray="4 3"><title>Nicho {p.name}</title></rect>)}
-      {l.pils.map(p => <rect key={p.id} x={p.a} y={-p.top} width={p.b - p.a} height={p.top - p.bot} fill="#55635e" stroke="#3f4d49" strokeWidth={0.8}><title>Pilar {p.name}</title></rect>)}
+      {l.pockets.map((p, i) => <rect key={'n' + i} x={p.a} y={-p.top} width={p.b - p.a} height={p.top - p.bot} fill="var(--d-vao)" stroke="var(--vermelho)" strokeWidth={0.8} strokeDasharray="4 3"><title>Nicho {p.name}</title></rect>)}
+      {l.pils.map(p => <rect key={p.id} x={p.a} y={-p.top} width={p.b - p.a} height={p.top - p.bot} fill="#8a9a93" stroke="#c9d1cb" strokeWidth={0.8}><title>Pilar {p.name}</title></rect>)}
       {/* armaduras verticais nos pontos de graute */}
       {l.pts.map((p, i) => <line key={'a' + i} x1={p.d} y1={0} x2={p.d} y2={-topo} stroke="var(--vermelho)" strokeWidth={1.2} strokeDasharray={p.manual ? undefined : '6 3'}><title>{p.manual ? `Ponto lançado${p.bar ? ' · ' + p.bar : ''}` : 'Graute automático'}</title></line>)}
       {/* cotas */}
-      <line x1={u0} y1={18} x2={u1} y2={18} stroke="#3f4d49" strokeWidth={0.8} />
-      <text x={(u0 + u1) / 2} y={18 + fs * 1.3} fontSize={fs} textAnchor="middle" fill="#152826">{fmt(l.L)} cm (eixo) · {fmt(u1 - u0)} cm (faces)</text>
-      <text x={u1 + 8} y={-topo + fs * 0.35} fontSize={fs} fill="#152826">{fmt(topo)} cm</text>
-      <line x1={u1 + 4} y1={0} x2={u1 + 4} y2={-topo} stroke="#3f4d49" strokeWidth={0.8} />
+      <line x1={u0} y1={18} x2={u1} y2={18} stroke="var(--d-tinta-2)" strokeWidth={0.8} />
+      <text x={(u0 + u1) / 2} y={18 + fs * 1.3} fontSize={fs} textAnchor="middle" fill="var(--d-tinta)">{fmt(l.L)} cm (eixo) · {fmt(u1 - u0)} cm (faces)</text>
+      <text x={u1 + 8} y={-topo + fs * 0.35} fontSize={fs} fill="var(--d-tinta)">{fmt(topo)} cm</text>
+      <line x1={u1 + 4} y1={0} x2={u1 + 4} y2={-topo} stroke="var(--d-tinta-2)" strokeWidth={0.8} />
       <text x={u0} y={-(topo + 18)} fontSize={fs * 1.4} fontWeight={700} fill="var(--verde)" fontFamily="var(--fonte-titulo)">{l.label}{l.kind === 'vedacao' ? ' (vedação)' : ''} · {l.nC} fiadas</text>
     </Desenho2D>
   );

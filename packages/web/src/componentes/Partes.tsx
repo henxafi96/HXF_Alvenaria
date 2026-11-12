@@ -29,6 +29,16 @@ export function Cabecalho({nome, detalhe, aoAbrir, aoExemplo, aoSalvar, aoPremis
   );
 }
 
+/** título da vista no padrão de título de desenho do escritório: anel decagonal com o número e faixa dupla */
+export function TituloVista({n, nome, detalhe}: {n: number; nome: string; detalhe?: string}) {
+  return (
+    <div className="titulo-vista" aria-label={`Vista: ${nome}${detalhe ? `, ${detalhe}` : ''}`}>
+      <span className="anel" aria-hidden>{n}</span>
+      <span className="nome"><strong>{nome}</strong>{detalhe && <span>{detalhe}</span>}</span>
+    </div>
+  );
+}
+
 export function BarraEtapas({etapas, atual, aoEscolher}: {etapas: Etapa[]; atual: EtapaId; aoEscolher: (e: EtapaId) => void}) {
   return (
     <nav className="etapas" aria-label="Etapas do projeto">
@@ -99,7 +109,7 @@ export function Ferramentas({lista = FERRAMENTAS, ativa, aoEscolher, podeDesfaze
         const cab = f.grupo !== grupo && f.grupo; grupo = f.grupo;
         return (
           <div key={f.id} style={{display: 'contents'}}>
-            {cab && <div className="grupo">{f.grupo.toUpperCase()}</div>}
+            {cab && <div className="grupo">{f.grupo}</div>}
             <button type="button" className="ferramenta" aria-pressed={f.id === ativa} aria-keyshortcuts={f.tecla} title={`${f.rotulo} (tecla ${f.tecla})`} onClick={() => aoEscolher(f.id)}>
               {f.rotulo}<kbd>{f.tecla}</kbd>
             </button>
@@ -112,7 +122,7 @@ export function Ferramentas({lista = FERRAMENTAS, ativa, aoEscolher, podeDesfaze
           </div>
         );
       })}
-      <div className="grupo">EDIÇÃO</div>
+      <div className="grupo">Edição</div>
       <button type="button" className="ferramenta" disabled={!podeDesfazer} onClick={aoDesfazer} aria-keyshortcuts="Control+Z" title="Desfazer (Ctrl+Z)">Desfazer<kbd>Ctrl Z</kbd></button>
       <button type="button" className="ferramenta" disabled={!podeRefazer} onClick={aoRefazer} aria-keyshortcuts="Control+Y" title="Refazer (Ctrl+Y)">Refazer<kbd>Ctrl Y</kbd></button>
     </aside>
