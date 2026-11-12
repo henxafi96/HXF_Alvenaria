@@ -1,7 +1,7 @@
 /* Entregáveis: desenhos, pranchas (NBR 10068), DXF lido de volta pelo próprio leitor e estrutura do PDF. */
 import {describe, expect, it} from 'vitest';
 import {
-  desenhoFiada, desenhoElevacao, escalaQueCabe, areaUtil, larguraColuna, modeloPadrao, gerarPranchas, escreverDxf, escreverDxfPranchas, ESPACO_FOLHAS_DXF, FORMATOS, escreverPdf, textoPdf, larguraTexto,
+  desenhoFiada, desenhoElevacao, escalaQueCabe, areaUtil, larguraColuna, modeloPadrao, gerarPranchas, escreverDxf, escreverPdf, textoPdf, larguraTexto,
   lerDxf, bytesCp1252, limitesDe, limitesNaFolha, tituloDaVista, novaParede, novaLaje, novaAbertura, pavimentoVazio, type DadosProjeto,
   CALC_VERSION
 } from '../src';
@@ -76,23 +76,6 @@ describe('DXF', () => {
     // largura do desenho: em cm no modelo, ×10 no arquivo em mm
     const G = limitesDe(d.prims.filter(p => p.t !== 'texto'));
     expect((b.limites!.x1 - b.limites!.x0) / 10).toBeCloseTo(G.x1 - G.x0, 1);
-  });
-  it('folhas montadas: mm de papel, uma A1 (841 mm) ao lado da outra com 50 mm; vistas na escala e papel igual ao do PDF', () => {
-    const {S, pag} = casa(), M = modeloPadrao(), P = gerarPranchas({S, pag}, M, D);
-    const b = lerDxf(escreverDxfPranchas(P, M), 'pranchas.dxf');
-    expect(b.unidade).toBe(4); expect(b.escala).toBe(0.1);
-    // moldura: de 0 a 841 mm na 1ª folha; a última folha começa em (N − 1)·(841 + 50)
-    const W = FORMATOS.A1[0];
-    expect(b.limites!.x0).toBeCloseTo(0, 6); expect(b.limites!.y0).toBeCloseTo(0, 6);
-    expect(b.limites!.x1).toBeCloseTo((P.length - 1) * (W + ESPACO_FOLHAS_DXF) + W, 6); expect(b.limites!.y1).toBeCloseTo(FORMATOS.A1[1], 6);
-    // número da folha no carimbo de cada folha, deslocado de folha em folha
-    const f2 = b.textos.find(t => t.t === `2 / ${P.length}`)!, f1 = b.textos.find(t => t.t === `1 / ${P.length}`)!;
-    expect(f2.x - f1.x).toBeCloseTo(W + ESPACO_FOLHAS_DXF, 6); expect(f2.h).toBeCloseTo(f1.h, 9);
-    // PAR001 da planta da 1ª fiada (1ª vista da 1ª folha): posição = v.x + (x − x0)·10/escala
-    const v = P[0]!.vistas[0]!, tp = v.desenho.prims.find((p): p is Extract<typeof p, {t: 'texto'}> => p.t === 'texto' && p.s === 'PAR001')!;
-    const t = b.textos.filter(x => x.t === 'PAR001').sort((a, c) => a.x - c.x)[0]!;
-    expect(t.h).toBeCloseTo(tp.h * 10 / v.escala, 6);
-    expect(t.x).toBeCloseTo(v.x + (tp.x - v.desenho.limites.x0) * 10 / v.escala, 3);
   });
   it('nome de camada sem caracteres proibidos; Ø vira %%c; bytes em Windows-1252', () => {
     const M = {...modeloPadrao()}; M.camadas.texto = {nome: 'TEXTO/COTA', cor: 7};

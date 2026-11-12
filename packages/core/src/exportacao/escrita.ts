@@ -9,8 +9,9 @@
  * WinAnsiEncoding (acentos do português, ×, Ø, ², ³, ·); símbolos fora dessa tabela viram texto equivalente.
  * Referência: ISO 32000-1 (estrutura de objetos, xref, operadores de caminho e de texto).
  */
-import {FORMATOS, limitesNaFolha, type ModeloExportacao, type Prancha} from './prancha';
-import type {CamadaId, Desenho, Primitiva} from './desenho';
+import {FORMATOS, type ModeloExportacao, type Prancha} from './prancha';
+import {documentoCad, type DocumentoCad, type EntidadeCad, type LayoutCad} from './cad';
+import {CAMADAS_PADRAO, type CamadaId, type Desenho, type Primitiva} from './desenho';
 
 // ---------------------------------------------------------------------------------------------------------------
 // DXF
@@ -91,33 +92,6 @@ export function escreverDxf(desenhos: Desenho[], M: Pick<ModeloExportacao, 'cama
   });
 }
 
-/** espaço entre as folhas no DXF das pranchas (mm de papel) */
-export const ESPACO_FOLHAS_DXF = 50;
-
-/**
- * DXF com as folhas montadas, como no PDF: cada prancha em milímetros de papel (1 unidade = 1 mm, $INSUNITS mm),
- * uma ao lado da outra com 50 mm de espaço, com moldura, carimbo ou coluna lateral, títulos, tabelas e as vistas
- * já reduzidas à escala de cada uma (cm de desenho × 10/escala), e a borda do papel. Imprimir em 1:1 dá a folha do
- * formato escolhido.
- * Diferença do PDF: o DXF não recorta as vistas na área delas (os desenhos não passam dos próprios limites).
- */
-export function escreverDxfPranchas(pranchas: Prancha[], M: Pick<ModeloExportacao, 'camadas'>): string {
-  return arquivoDxf(M, INSUNITS.mm, [3, 2], (g, nomeCamada) => {
-    let ox = 0;
-    for (const p of pranchas) {
-      for (const v of p.vistas) {
-        const e = 10 / v.escala; // cm de desenho → mm de papel
-        const X = (x: number) => ox + v.x + (x - v.desenho.limites.x0) * e, Y = (y: number) => v.y + (y - v.desenho.limites.y0) * e;
-        for (const q of v.desenho.prims) entidadeDxf(g, nomeCamada(q.c), q, X, Y, e);
-      }
-      // borda do papel (no PDF é a própria página), para imprimir pela janela da folha
-      const [W, H] = FORMATOS[p.formato];
-      entidadeDxf(g, nomeCamada('texto'), {t: 'poli', c: 'texto', pts: [0, 0, W, 0, W, H, 0, H], fechada: true}, x => ox + x, y => y, 1);
-      for (const q of p.papel) entidadeDxf(g, nomeCamada(q.c), q, x => ox + x, y => y, 1);
-      ox += FORMATOS[p.formato][0] + ESPACO_FOLHAS_DXF;
-    }
-  });
-}
 /**
  * Cor ACI (paleta padrão do AutoCAD) mais próxima de uma cor RGB 0–1: matizes de 15 em 15° (índices 10 a 249,
  * cinco níveis de valor, cheios e meio saturados) e cinzas 250 a 255. Aproximação da paleta, suficiente para o
@@ -174,59 +148,65 @@ export function larguraTexto(s: string, h: number, negrito = false): number {
 const MM = 72 / 25.4; // pontos por mm
 const n3 = (v: number): string => String(Math.round(v * 1000) / 1000);
 
-/** operadores de desenho de uma primitiva (coordenadas já em pontos) */
-function opsPrimitiva(p: Primitiva, T: (x: number, y: number) => [number, number], esc: number, linha: number): string {
-  if (p.t === 'linha') {
-    const [a, b] = T(p.x1, p.y1), [c, d] = T(p.x2, p.y2), cor = p.cor ? `${p.cor.map(n3).join(' ')} RG ` : '';
-    return `${cor}${p.tracejado ? '[3 2] 0 d ' : ''}${n3(p.espessura ?? linha)} w ${n3(a)} ${n3(b)} m ${n3(c)} ${n3(d)} l S${p.tracejado ? ' [] 0 d' : ''}${p.cor ? ' 0 G' : ''}\n`;
+/** operadores de desenho de uma entidade do documento CAD; T leva ao papel em pontos e e é pontos por unidade */
+function opsEntidade(q: EntidadeCad, T: (x: number, y: number) => [number, number], e: number): string {
+  const w = (mm: number) => n3(Math.max(0.1, mm * MM));
+  const caminho = (pts: number[], fecha: boolean) => { let s = ''; for (let i = 0; i < pts.length; i += 2) { const [x, y] = T(pts[i]!, pts[i + 1]!); s += `${n3(x)} ${n3(y)} ${i ? 'l' : 'm'} `; } return s + (fecha ? 'h ' : ''); };
+  if (q.t === 'linha') {
+    const [a, b] = T(q.x1, q.y1), [c, d] = T(q.x2, q.y2), cor = q.cor ? `${q.cor.map(n3).join(' ')} RG ` : '';
+    return `${cor}${q.tracejada ? '[3 2] 0 d ' : ''}${w(q.peso)} w ${n3(a)} ${n3(b)} m ${n3(c)} ${n3(d)} l S${q.tracejada ? ' [] 0 d' : ''}${q.cor ? ' 0 G' : ''}\n`;
   }
-  if (p.t === 'poli') {
-    let s = '';
-    for (let i = 0; i < p.pts.length; i += 2) { const [x, y] = T(p.pts[i]!, p.pts[i + 1]!); s += `${n3(x)} ${n3(y)} ${i ? 'l' : 'm'} `; }
-    if (p.fechada) s += 'h ';
-    if (p.fundo && p.semContorno) return `${p.fundo.map(n3).join(' ')} rg ${s}f\n`;
-    return p.fundo ? `${p.fundo.map(n3).join(' ')} rg ${n3(linha)} w ${s}B\n` : `${n3(linha)} w ${s}S\n`;
+  if (q.t === 'hachura') return `${q.cor.map(n3).join(' ')} rg ${caminho(q.pts, true)}f\n`;
+  if (q.t === 'poli') return `${w(q.peso)} w ${caminho(q.pts, q.fechada)}S\n`;
+  if (q.t === 'circulo') {
+    const [x, y] = T(q.x, q.y), r = q.r * e, c = r * 0.5523;
+    return `${w(q.peso)} w ${n3(x + r)} ${n3(y)} m ${n3(x + r)} ${n3(y + c)} ${n3(x + c)} ${n3(y + r)} ${n3(x)} ${n3(y + r)} c ${n3(x - c)} ${n3(y + r)} ${n3(x - r)} ${n3(y + c)} ${n3(x - r)} ${n3(y)} c ${n3(x - r)} ${n3(y - c)} ${n3(x - c)} ${n3(y - r)} ${n3(x)} ${n3(y - r)} c ${n3(x + c)} ${n3(y - r)} ${n3(x + r)} ${n3(y - c)} ${n3(x + r)} ${n3(y)} c h S\n`;
   }
-  if (p.t === 'circulo') {
-    const [x, y] = T(p.x, p.y), r = p.r * esc, c = r * 0.5523;
-    const s = `${n3(x + r)} ${n3(y)} m ${n3(x + r)} ${n3(y + c)} ${n3(x + c)} ${n3(y + r)} ${n3(x)} ${n3(y + r)} c ${n3(x - c)} ${n3(y + r)} ${n3(x - r)} ${n3(y + c)} ${n3(x - r)} ${n3(y)} c ${n3(x - r)} ${n3(y - c)} ${n3(x - c)} ${n3(y - r)} ${n3(x)} ${n3(y - r)} c ${n3(x + c)} ${n3(y - r)} ${n3(x + r)} ${n3(y - c)} ${n3(x + r)} ${n3(y)} c h `;
-    return p.fundo ? `${p.fundo.map(n3).join(' ')} rg ${n3(linha)} w ${s}B\n` : `${n3(linha)} w ${s}S\n`;
-  }
-  const h = p.h * esc, [x, y] = T(p.x, p.y), w = larguraTexto(p.s, h, p.negrito), x0 = p.al === 'centro' ? x - w / 2 : p.al === 'dir' ? x - w : x;
-  const cor = p.cor ? `${p.cor.map(n3).join(' ')} rg` : '0 g';
-  if (p.rot) {
+  const h = q.h * e, [x, y] = T(q.x, q.y), lw = larguraTexto(q.s, h, q.negrito), x0 = q.al === 'centro' ? x - lw / 2 : q.al === 'dir' ? x - lw : x;
+  const cor = q.cor ? `${q.cor.map(n3).join(' ')} rg` : '0 g', fim = q.cor ? ' 0 g' : '', f = q.negrito ? 'F2' : 'F1';
+  if (q.rot) {
     // texto girado: matriz de texto com o alinhamento aplicado ao longo da direção do giro
-    const r = p.rot * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), d = x0 - x;
-    return `${cor} BT /${p.negrito ? 'F2' : 'F1'} ${n3(h)} Tf ${n3(cs)} ${n3(sn)} ${n3(-sn)} ${n3(cs)} ${n3(x + d * cs)} ${n3(y + d * sn)} Tm (${textoPdf(p.s)}) Tj ET${p.cor ? ' 0 g' : ''}\n`;
+    const r = q.rot * Math.PI / 180, cs = Math.cos(r), sn = Math.sin(r), d = x0 - x;
+    return `${cor} BT /${f} ${n3(h)} Tf ${n3(cs)} ${n3(sn)} ${n3(-sn)} ${n3(cs)} ${n3(x + d * cs)} ${n3(y + d * sn)} Tm (${textoPdf(q.s)}) Tj ET${fim}\n`;
   }
-  return `${cor} BT /${p.negrito ? 'F2' : 'F1'} ${n3(h)} Tf ${n3(x0)} ${n3(y)} Td (${textoPdf(p.s)}) Tj ET${p.cor ? ' 0 g' : ''}\n`;
+  return `${cor} BT /${f} ${n3(h)} Tf ${n3(x0)} ${n3(y)} Td (${textoPdf(q.s)}) Tj ET${fim}\n`;
 }
 
-/** conteúdo de uma prancha: vistas recortadas na área delas e o papel (moldura, carimbo, títulos, tabelas) */
-function conteudoPrancha(p: Prancha): string {
+/**
+ * Conteúdo de um layout: cada janela recortada no seu retângulo, com as entidades do modelo da vista dela
+ * (papel = centro da janela + (modelo − alvo)·s), e depois o papel (moldura, carimbo, títulos, tabelas).
+ */
+function conteudoLayout(lay: LayoutCad, porGrupo: Map<number, EntidadeCad[]>): string {
   let s = '0 G 1 J 1 j\n';
-  for (const v of p.vistas) {
-    const L = limitesNaFolha(v), e = 10 / v.escala; // cm → mm
-    const T = (x: number, y: number): [number, number] => [(v.x + (x - v.desenho.limites.x0) * e) * MM, (v.y + (y - v.desenho.limites.y0) * e) * MM];
-    s += `q ${n3(L.x0 * MM - 2)} ${n3(L.y0 * MM - 2)} ${n3((L.x1 - L.x0) * MM + 4)} ${n3((L.y1 - L.y0) * MM + 4)} re W n\n`;
-    for (const q of v.desenho.prims) s += opsPrimitiva(q, T, e * MM, q.c === 'cota' || q.c === 'referencia' ? 0.25 : 0.35);
+  for (const j of lay.janelas) {
+    const x0 = j.cx - j.w / 2, y0 = j.cy - j.h / 2, e = j.s * MM;
+    const T = (x: number, y: number): [number, number] => [(j.cx + (x - j.alvo[0]) * j.s) * MM, (j.cy + (y - j.alvo[1]) * j.s) * MM];
+    s += `q ${n3(x0 * MM)} ${n3(y0 * MM)} ${n3(j.w * MM)} ${n3(j.h * MM)} re W n\n`;
+    for (const q of porGrupo.get(j.grupo) ?? []) s += opsEntidade(q, T, e);
     s += 'Q\n';
   }
   const Tp = (x: number, y: number): [number, number] => [x * MM, y * MM];
-  for (const q of p.papel) s += opsPrimitiva(q, Tp, MM, q.t === 'poli' ? 0.6 : 0.3);
+  for (const q of lay.papel) s += opsEntidade(q, Tp, MM);
   return s;
 }
 
-/** PDF com uma página por prancha; devolve o arquivo como texto ASCII (cada caractere é um byte) */
+/** PDF com uma página por prancha, desenhado do mesmo documento CAD do DXF; devolve o arquivo como texto ASCII (cada caractere é um byte) */
 export function escreverPdf(pranchas: Prancha[], titulo = 'HXF Alvenaria'): string {
+  return escreverPdfCad(documentoCad(pranchas, {camadas: CAMADAS_PADRAO, unidadeDxf: 'cm'}), titulo);
+}
+
+/** PDF de um documento CAD: uma página por layout */
+export function escreverPdfCad(doc: DocumentoCad, titulo = 'HXF Alvenaria'): string {
   const objs: string[] = [];
   const add = (corpo: string) => { objs.push(corpo); return objs.length; };
   const cat = add(''), pags = add('');
   const f1 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
   const f2 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
   const kids: number[] = [];
-  for (const p of pranchas) {
-    const [W, H] = FORMATOS[p.formato], c = conteudoPrancha(p);
+  const porGrupo = new Map<number, EntidadeCad[]>();
+  for (const {e, grupo} of doc.modelo) (porGrupo.get(grupo) ?? porGrupo.set(grupo, []).get(grupo)!).push(e);
+  for (const lay of doc.layouts) {
+    const W = lay.W, H = lay.H, c = conteudoLayout(lay, porGrupo);
     const cont = add(`<< /Length ${c.length} >>\nstream\n${c}endstream`);
     kids.push(add(`<< /Type /Page /Parent ${pags} 0 R /MediaBox [0 0 ${n3(W * MM)} ${n3(H * MM)}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R >> >> /Contents ${cont} 0 R >>`));
   }

@@ -6,7 +6,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {useMemo, useState} from 'react';
 import {
-  gerarPranchas, desenhosDoProjeto, escreverPdf, escreverDxf, escreverDxfPranchas, xlsxListaMateriais, docxMemorial, bytesCp1252, modeloPadrao, limitesNaFolha, FORMATOS, ESCALAS, CAMADAS_PADRAO,
+  gerarPranchas, escreverPdf, escreverDxf2018, documentoCad, xlsxListaMateriais, docxMemorial, bytesCp1252, modeloPadrao, limitesNaFolha, FORMATOS, ESCALAS, CAMADAS_PADRAO,
   type ModeloExportacao, type Prancha, type Primitiva, type DadosProjeto, type CamadaId
 } from '@hxf/core';
 import type {Analise} from '../estado/analise';
@@ -53,10 +53,9 @@ export function Entregaveis({A, S, calculando = false, trocar, aoPendencias}: {A
   const setMeta = (k: string, v: string) => { const N = JSON.parse(JSON.stringify(S)); N.meta = {...(N.meta || {}), [k]: v}; trocar(N); };
   const setCamada = (c: CamadaId, o: Partial<{nome: string; cor: number}>) => setM({camadas: {...M.camadas, [c]: {...M.camadas[c], ...o}}});
   const pdf = () => baixar(`${nomeArquivo(D.obra)}-pranchas.pdf`, bytesCp1252(escreverPdf(pranchas, D.obra || 'HXF Alvenaria')), 'application/pdf');
-  // folhas montadas (mm de papel, como o PDF) ou os desenhos em escala real lado a lado
-  const dxf = () => (M.dxfConteudo === 'desenhos'
-    ? baixar(`${nomeArquivo(D.obra)}-desenhos.dxf`, bytesCp1252(escreverDxf(desenhosDoProjeto(E, M).flatMap(g => g.desenhos), M)), 'application/dxf')
-    : baixar(`${nomeArquivo(D.obra)}-pranchas.dxf`, bytesCp1252(escreverDxfPranchas(pranchas, M)), 'application/dxf'));
+  // DXF AutoCAD 2018: desenhos em escala real no modelo e uma aba de layout por prancha, com as janelas nas escalas;
+  // o PDF sai do mesmo documento
+  const dxf = () => baixar(`${nomeArquivo(D.obra)}-pranchas.dxf`, new TextEncoder().encode(escreverDxf2018(documentoCad(pranchas, M))), 'application/dxf');
   const lm = () => baixar(`${nomeArquivo(D.obra)}-lista-de-materiais.xlsx`, xlsxListaMateriais(E, D, M), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   const mem = () => baixar(`${nomeArquivo(D.obra)}-memorial-de-calculo.docx`, docxMemorial(E, D, M), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
   const avisos = pranchas.flatMap(p => p.avisos);
@@ -99,11 +98,8 @@ export function Entregaveis({A, S, calculando = false, trocar, aoPendencias}: {A
             </select></label>
             <Dois>
               <label className="campo"><span>Folha</span><select value={M.formato} onChange={e => setM({formato: e.target.value as ModeloExportacao['formato']})}>{Object.entries(FORMATOS).map(([k, [w, h]]) => <option key={k} value={k}>{k} ({w} × {h} mm)</option>)}</select></label>
-              <label className="campo"><span>Conteúdo do DXF</span><select value={M.dxfConteudo} onChange={e => setM({dxfConteudo: e.target.value as ModeloExportacao['dxfConteudo']})}><option value="folhas">folhas montadas (mm de papel, imprimir em 1:1)</option><option value="desenhos">desenhos em escala real</option></select></label>
+              <label className="campo"><span>Unidade do modelo no DXF</span><select value={M.unidadeDxf} onChange={e => setM({unidadeDxf: e.target.value as ModeloExportacao['unidadeDxf']})}><option value="mm">milímetro</option><option value="cm">centímetro</option><option value="m">metro</option></select></label>
             </Dois>
-            {M.dxfConteudo === 'desenhos' && <Dois>
-              <label className="campo"><span>Unidade do DXF</span><select value={M.unidadeDxf} onChange={e => setM({unidadeDxf: e.target.value as ModeloExportacao['unidadeDxf']})}><option value="mm">milímetro</option><option value="cm">centímetro</option><option value="m">metro</option></select></label>
-            </Dois>}
             <Dois>
               <label className="campo"><span>Escala das plantas</span><select value={M.escalaPlanta} onChange={e => setM({escalaPlanta: +e.target.value})}>{ESCALAS.map(e => <option key={e} value={e}>1:{e}</option>)}</select></label>
               <label className="campo"><span>Escala da modulação das paredes</span><select value={M.escalaElevacao} onChange={e => setM({escalaElevacao: +e.target.value})}>{ESCALAS.map(e => <option key={e} value={e}>1:{e}</option>)}</select></label>

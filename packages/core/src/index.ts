@@ -35,4 +35,6 @@ export * from './exportacao/listaMateriais';
 export * from './exportacao/docx';
 export * from './exportacao/memorial';
 export * from './exportacao/vistas3d';
+export * from './exportacao/cad';
+export * from './exportacao/dxf2018';
 export * from './entradas';
