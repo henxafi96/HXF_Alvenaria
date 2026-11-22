@@ -1,8 +1,6 @@
 name: Publicar site
-# A cada merge no main: monta a interface com o Supabase de produção e grava o resultado na branch `site`.
-# A Hostinger (alvenaria.henxafi.com) puxa essa branch por Git e publica sozinha.
-# A URL e a chave publicável do Supabase são públicas por definição (vão no JavaScript do site);
-# as regras de acesso ficam no banco (supabase/migrations).
+# A cada merge no main: monta a interface (versão de demonstração no navegador, sem servidor) e grava o resultado na
+# branch `site`. A Hostinger (alvenaria.henxafi.com) puxa essa branch por Git e publica sozinha.
 on:
   push:
     branches: [main]
@@ -13,9 +11,6 @@ concurrency: publicar-site
 jobs:
   publicar:
     runs-on: ubuntu-latest
-    env:
-      VITE_SUPABASE_URL: https://puefmsgwcqcimrkaieyt.supabase.co
-      VITE_SUPABASE_ANON_KEY: sb_publishable_BD02oG7kOeLCEVi0UH1zFw_NRYnPluo
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

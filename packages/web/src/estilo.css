@@ -237,7 +237,7 @@ fieldset.pecas legend { padding: 0 6px; font-size: 12px; color: var(--texto-2); 
 .peca-chave:focus-within { outline: 2px solid var(--laranja); outline-offset: 1px; }
 @media (max-width: 900px) { .premissas-nav { display: none; } .premissa { grid-template-columns: 1fr; } }
 
-/* diálogos centrais (assistente, planta base, nuvem) */
+/* diálogos centrais (assistente, planta base) */
 .fundo-modal.centro { justify-content: center; align-items: center; padding: 20px; }
 .dialogo { background: var(--painel); border: 1px solid var(--linha-2); border-radius: 0; width: min(1180px, 100%); max-height: 100%; overflow: auto; padding: 22px 24px; display: flex; flex-direction: column; gap: 16px; box-shadow: 0 24px 70px rgba(0, 0, 0, .5); }
 .dialogo h2 { margin: 0; font-family: var(--fonte-titulo); font-size: 28px; font-weight: 800; color: var(--texto); }
@@ -366,25 +366,6 @@ table.ct select { min-height: 32px; border: 1px solid var(--linha-2); border-rad
 .campos-folha td { font-size: 13px; padding: 2px 4px; }
 .campos-folha select { width: 100%; min-height: 30px; background: var(--campo); color: var(--texto); border: 1px solid var(--linha-2); }
 
-/* nuvem */
-.dialogo.nuvem { width: min(980px, 100%); }
-.nuvem-topo { display: flex; align-items: center; gap: 16px; }
-.nuvem-topo .bt-x { margin-left: auto; align-self: center; }
-.abas-nuvem { display: flex; gap: 0; border: 1px solid var(--linha-2); }
-.abas-nuvem button { min-height: 36px; padding: 0 14px; border: none; border-right: 1px solid var(--linha); border-radius: 0; background: transparent; color: var(--texto-2); font-size: 14px; }
-.abas-nuvem button[aria-pressed='true'] { background: var(--painel-2); color: var(--texto); box-shadow: inset 0 3px 0 var(--laranja); font-weight: 700; }
-.faixa-org { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; padding: 10px 14px; border-radius: 0; background: var(--ok-fundo); color: var(--verde); border-left: 3px solid var(--verde-claro); font-size: 14px; }
-.faixa-org .alerta { color: var(--vermelho); font-weight: 700; }
-.form-nuvem { display: flex; flex-direction: column; gap: 12px; max-width: 420px; }
-.form-nuvem small { color: var(--texto-2); }
-.links-nuvem { display: flex; gap: 16px; }
-.lista-nuvem { display: flex; flex-direction: column; gap: 12px; }
-.lista-nuvem h3 { margin: 6px 0 0; font-size: 17px; color: var(--texto); }
-.lista-nuvem tr[aria-current='true'] td { background: var(--laranja-fundo); }
-.faixa-acao { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; justify-content: space-between; }
-.faixa-acao > span { align-self: center; }
-.aviso-nuvem { position: fixed; top: 64px; right: 16px; z-index: 20; max-width: 520px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; border-radius: 0; background: var(--painel); border: 1px solid var(--vermelho); border-left-width: 4px; color: var(--vermelho); box-shadow: 0 14px 40px rgba(0, 0, 0, .5); font-size: 14px; }
-.aviso-nuvem > span { flex: 1 1 100%; }
 
 /* lançamento por quadrante */
 .campos-quadrante { display: flex; align-items: center; gap: 10px; margin-left: 12px; font-size: 13px; color: var(--texto-2); }
