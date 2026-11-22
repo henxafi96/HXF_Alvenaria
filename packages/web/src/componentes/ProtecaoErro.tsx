@@ -5,6 +5,7 @@
  */
 import {Component, type ErrorInfo, type ReactNode} from 'react';
 import {CHAVE, guardarReserva} from '../estado/armazenamento';
+import {plataforma} from '../plataforma';
 
 export class ProtecaoErro extends Component<{children: ReactNode}, {erro: Error | null; tentativa: number}> {
   override state = {erro: null as Error | null, tentativa: 0};
@@ -17,8 +18,7 @@ export class ProtecaoErro extends Component<{children: ReactNode}, {erro: Error 
     let txt = '';
     try { txt = localStorage.getItem(CHAVE) ?? ''; } catch { /* sem armazenamento */ }
     if (!txt) return;
-    const url = URL.createObjectURL(new Blob([txt], {type: 'application/json'}));
-    const a = document.createElement('a'); a.href = url; a.download = 'projeto-recuperado.hxf.json'; a.click(); URL.revokeObjectURL(url);
+    void plataforma.salvarProjeto(txt, 'projeto-recuperado.hxf.json', null).catch(() => { /* sem gravação */ });
   };
   private exemplo = () => {
     guardarReserva();

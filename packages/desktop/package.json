@@ -1,0 +1,18 @@
+{
+  "name": "@hxf/desktop",
+  "private": true,
+  "license": "GPL-3.0-or-later",
+  "version": "0.1.0",
+  "description": "HXF Alvenaria para computador (Tauri 2): a interface de packages/web numa janela própria, com arquivos no disco",
+  "type": "module",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "icones": "tauri icon icone.svg",
+    "fumaca": "node fumaca.mjs"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.12.6"
+  }
+}

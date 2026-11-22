@@ -1,0 +1,22 @@
+[package]
+name = "hxf-alvenaria"
+version = "0.1.0"
+description = "HXF Alvenaria: paginação, dimensionamento e detalhamento de alvenaria estrutural"
+license = "GPL-3.0-or-later"
+edition = "2021"
+publish = false
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true
