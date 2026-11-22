@@ -79,6 +79,7 @@ export const PREMISSAS: Premissa[] = [
   // regras
   bool('config.respaldoL', 'regras', 'Bloco J na última fiada do perímetro (senão, canaleta U)'),
   bool('config.cintasCorridas', 'regras', 'Cintas corridas nas alturas de verga e contraverga'),
+  bool('config.curadoVapor', 'regras', 'Blocos de concreto curados a vapor', {ajuda: 'Sem cura a vapor, a NBR 16868-1 (Tabela 10, notas 2 e 3) reduz em 20 % (sem abertura) ou 30 % (com abertura) o espaçamento entre juntas de controle.'}),
   num('config.canalCada', 'regras', 'Canaleta (cinta) a cada X fiadas nas paredes estruturais', {unidade: 'fiadas', ajuda: '0 = não usar.'}),
   num('config.pilMax', 'regras', 'Espaçamento máximo entre pilaretes', {unidade: 'cm', ajuda: '0 = livre.'}),
   num('config.grampoEsp', 'regras', 'Grampos nos encontros a cada', {unidade: 'cm', ajuda: '0 = não usar.'}),

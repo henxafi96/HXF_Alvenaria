@@ -17,7 +17,10 @@ describe('análise do projeto para a interface', () => {
   });
   it('resumos da casa de exemplo (mesmos números do protótipo)', () => {
     expect(A.etapas.map(e => e.resumo).slice(0, 5)).toEqual(['7 paredes · 1 pavimento(s)', '1.228 peças · 0 prumo(s)' /* 0.16.0: modulação pelos cantos (antes 1.227) */, 'f_bk 4 MPa', '4 painéis · 1 viga(s)', 'ainda não lançada']);
-    expect(A.pendencias.map(p => [p.gravidade, p.etapa, p.itens?.length])).toEqual([['bloqueia', 'fundacoes', 7], ['decisao', 'alvenaria', 2]]);
+    // lote 2 do plano Bastos (22/11/2026): as duas fachadas de 6 m passam do espaçamento entre juntas de controle da
+    // NBR 16868-1 (Tabela 10) e viram pendências "conferir" da alvenaria
+    expect(A.pendencias.map(p => [p.gravidade, p.etapa, p.itens?.length])).toEqual([['bloqueia', 'fundacoes', 7], ['decisao', 'alvenaria', 2], ['conferir', 'alvenaria', undefined], ['conferir', 'alvenaria', undefined]]);
+    expect(A.pendencias.slice(2).every(p => /juntas verticais de controle/.test(p.titulo))).toBe(true);
     expect(A.pendencias[1]!.itens!.map(i => i.rotulo)).toEqual(['P2·2', 'P3·3']);
   });
   it('sem fundação lançada, uma pendência agregada', () => {
