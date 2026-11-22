@@ -638,8 +638,8 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
           else {
             // armadura horizontal de cisalhamento (NBR 16868-1, 11.4.3; Bastos 10.5.3): V_a = f_vd·b·d, V_s = 0,75·f_yd·A_sw·d/s,
             // s ≤ 0,5·d e ≤ 60 cm. d = L − meio módulo (barra vertical da borda no primeiro furo). f_pk e f_gk do f_bk mínimo
-            // do projeto (o f_bk do nível só sai depois das verificações): V_s,máx e a armadura mínima ficam do lado seguro
-            // para f_pk; a taxa mínima com o f_gk mínimo é a do graute de 15 MPa ou mais, conforme a Tabela 3.2.
+            // do projeto (o f_bk do nível só sai depois das verificações): V_s,máx fica do lado seguro. Taxa mínima de 0,05 %·t·s
+            // (decisão do revisor, 22/11/2026; a norma não fixa taxa para paredes armadas ao cisalhamento).
             const sp0 = matSpec(P.fbkMin || 4), dP = Lp * 100 - C.grid / 2;
             const cis = armaduraCisalhamento({Vd: g * V, b: t * 100, d: dP, fvd, fpk: sp0.fpks, fgk: sp0.fgk, elemento: 'parede', minimaObrigatoria: false, gamaM: gm});
             const hor = cis.ok ? escolherArmaduraHorizontal({Vs: cis.Vs, d: dP, aswMin: cis.aswMin}, cis.sMax, ch) : null;

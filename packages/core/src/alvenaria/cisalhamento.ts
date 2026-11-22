@@ -6,8 +6,11 @@
  * - parcela da alvenaria: V_a = f_vd·b·d (11.4.3);
  * - parcela da armadura: V_s = 0,75·f_yd·(A_sw/s)·d ≤ 0,4·b·d·√f_pk/γm (11.4.3);
  * - espaçamento: s ≤ 0,5·d e, em vigas, s ≤ 40 cm; em paredes, s ≤ 60 cm (11.4.3);
- * - armadura mínima de cisalhamento: (A_sw/s)_mín = ρ_w·b, com ρ_w de 0,07 % (f_gk = 15 MPa) a 0,14 % (f_gk = 40 MPa),
- *   interpolado (12.2; Bastos 9.3);
+ * - armadura mínima de cisalhamento em vigas: (A_sw/s)_mín = ρ_w·b, com ρ_w de 0,07 % (f_gk = 15 MPa) a 0,14 %
+ *   (f_gk = 40 MPa), interpolado (12.2; Bastos 9.3);
+ * - paredes armadas ao cisalhamento: a norma não fixa taxa mínima (11.4.3 só limita s). Decisão do revisor
+ *   (22/11/2026): quando a parede precisa da armadura, no mínimo 0,05 %·t·s, a taxa da armadura secundária de
+ *   paredes do 12.2, para evitar ruptura frágil depois da fissuração diagonal;
  * - vigas de alvenaria com duas ou mais fiadas de altura têm sempre a armadura mínima de cisalhamento (11.4.3).
  *
  * Unidades (unidades.ts): forças em kN, dimensões em cm, tensões em MPa, áreas em cm², taxas A_sw/s em cm²/cm.
@@ -27,6 +30,9 @@ export function taxaMinimaCisalhamento(fgk: MPa): number {
   return 0.0007 + (f - 15) / 25 * 0.0007;
 }
 
+/** taxa mínima da armadura horizontal de cisalhamento em paredes (revisor, 22/11/2026; NBR 16868-1, 12.2, secundária) */
+export const TAXA_MINIMA_CISALHAMENTO_PAREDE = 0.0005;
+
 /** espaçamento máximo da armadura de cisalhamento (cm): 0,5·d, e até 40 cm em vigas ou 60 cm em paredes (11.4.3). */
 export const espacamentoMaximoCisalhamento = (d: Cm, elemento: 'viga' | 'parede'): Cm => Math.min(0.5 * d, elemento === 'viga' ? 40 : 60);
 
@@ -36,7 +42,7 @@ export interface EntradaCisalhamento {
   /** altura útil */ d: Cm;
   /** resistência de cálculo da alvenaria ao cisalhamento */ fvd: MPa;
   /** resistência do prisma (cheio, na peça grauteada), para o limite de V_s */ fpk: MPa;
-  /** resistência do graute, para a armadura mínima */ fgk: MPa;
+  /** resistência do graute, para a armadura mínima das vigas */ fgk: MPa;
   elemento: 'viga' | 'parede';
   /** armadura mínima obrigatória (viga de duas ou mais fiadas) */ minimaObrigatoria: boolean;
   gamaM?: number;
@@ -59,7 +65,7 @@ export function armaduraCisalhamento(e: EntradaCisalhamento): ResultadoCisalhame
   const VsMax = 0.4 * e.b * e.d * Math.sqrt(e.fpk) / gm / 10;
   const aswCalc = Vs / (0.75 * fyd / 10 * e.d);
   const precisa = Vs > 1e-9 || e.minimaObrigatoria;
-  const aswMin = precisa ? taxaMinimaCisalhamento(e.fgk) * e.b : 0;
+  const aswMin = precisa ? (e.elemento === 'parede' ? TAXA_MINIMA_CISALHAMENTO_PAREDE : taxaMinimaCisalhamento(e.fgk)) * e.b : 0;
   const asw = precisa ? Math.max(aswCalc, aswMin) : 0;
   const sMax = espacamentoMaximoCisalhamento(e.d, e.elemento);
   const r: ResultadoCisalhamento = {tau, Va, Vs, VsMax, aswCalc, aswMin, asw, sMax, ok: true};

@@ -82,6 +82,14 @@ describe('Bastos 10.5.4: armadura de cisalhamento', () => {
     expect(e.txt).toBe('estribo Ø8 c/20 (1 ramo)'); expect(e.aco).toBe('CA-50'); ref(e.aswNec, 0.0177);
     expect(aswNecessaria({Vs: c.Vs, d: 63, aswMin: c.aswMin}, BARRAS_ESTRIBO[0]!)).toBeCloseTo(c.Vs / (0.75 * 60 / 1.15 * 63), 9);
   });
+  it('parede: taxa mínima de 0,05 %·t (revisor, 22/11/2026), só quando há V_s', () => {
+    const c = armaduraCisalhamento({Vd: 60, b: 14, d: 290, fvd: 0.12, fpk: 4.5, fgk: 25, elemento: 'parede', minimaObrigatoria: false});
+    // V_a = 0,012·14·290 = 48,72 kN; V_s = 11,28 kN; A_sw/s = 11,28/(0,75·43,48·290) = 0,00119 < mín 0,0005·14 = 0,007
+    expect(c.Va).toBeCloseTo(48.72, 9); expect(c.aswMin).toBeCloseTo(0.007, 12); expect(c.asw).toBeCloseTo(0.007, 12); expect(c.sMax).toBe(60);
+    // 1Ø8 a cada 3 fiadas: 0,503/60 = 0,0084 ≥ 0,007 (com 0,07 % seria 1Ø10)
+    expect(escolherArmaduraHorizontal({Vs: c.Vs, d: 290, aswMin: c.aswMin}, c.sMax, 20)!.txt).toBe('1Ø8 em canaleta a cada 3 fiadas (s = 60 cm)');
+    expect(armaduraCisalhamento({Vd: 40, b: 14, d: 290, fvd: 0.12, fpk: 4.5, fgk: 25, elemento: 'parede', minimaObrigatoria: false}).asw).toBe(0);
+  });
   it('V_s acima do limite reprova', () => {
     const c = armaduraCisalhamento({Vd: 80, b: 14, d: 63, fvd: 0.199, fpk: 8, fgk: 25, elemento: 'viga', minimaObrigatoria: true});
     expect(c.ok).toBe(false); expect(c.why).toMatch(/0,4·b·d·√f_pk/);
