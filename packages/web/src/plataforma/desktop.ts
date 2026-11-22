@@ -36,8 +36,11 @@ export const desktop: Plataforma = {
   async salvarProjeto(texto, nomeSugerido, caminho) {
     const destino = caminho ?? await escolherOnde(nomeSugerido, FILTRO_PROJETO, '.json');
     if (!destino) return null;
-    const {writeTextFile} = await fs();
-    await writeTextFile(destino, texto);
+    // gravação atômica: primeiro num temporário ao lado, depois o temporário substitui o arquivo; uma queda no meio não
+    // deixa o projeto pela metade
+    const {writeTextFile, rename} = await fs(), tmp = destino + '.gravando.json';
+    await writeTextFile(tmp, texto);
+    await rename(tmp, destino);
     return {nome: nomeDoCaminho(destino), caminho: destino};
   },
   async salvarArquivo(bytes, nomeSugerido, filtro) {

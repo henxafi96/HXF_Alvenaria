@@ -94,7 +94,10 @@ try {
   await passo('Ctrl+S grava no mesmo arquivo', async () => {
     if (JSON.parse(readFileSync(arq, 'utf8')).meta.salvo) throw new Error('o arquivo de teste já tinha meta.salvo');
     await tecla('s');
-    for (let t = 0; t < 50 && !JSON.parse(readFileSync(arq, 'utf8')).meta.salvo; t++) await pausa(200);
+    // o arquivo é substituído de uma vez (temporário + renomear); a leitura tolera o instante da troca
+    const ler = () => { try { return JSON.parse(readFileSync(arq, 'utf8')); } catch { return {meta: {}}; } };
+    for (let t = 0; t < 50 && !ler().meta.salvo; t++) await pausa(200);
+    if (existsSync(arq + '.gravando.json')) throw new Error('o temporário da gravação ficou para trás');
     const P = JSON.parse(readFileSync(arq, 'utf8'));
     if (!P.meta.salvo || !P.meta.schema || !P.meta.calc || P.meta.descricao !== 'Projeto do teste desktop') throw new Error('gravação incompleta');
   });
