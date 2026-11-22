@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest';
 import {pontoNoQuadrante, pontosDaBase, verticesDaBase, ortogonal, type PlantaBase} from '../src';
 
 /**
- * Ferramenta de quadrante (QiBuilder; vídeo do dono de 12/11/2026, lancamento-quadrante.md). Valores de referência
+ * Ferramenta de quadrante (pedido do dono de 12/11/2026). Valores de referência
  * à mão, parede de 15 cm na planta de arquitetura → deslocamento 7,5 × 7,5 (padrão pedido pelo dono).
  */
 describe('ponto no quadrante', () => {

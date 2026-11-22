@@ -3,7 +3,7 @@ import {aberturaPelaPonta, medidasPadrao, novaParede, pavimentoVazio} from '../s
 import {defaultConfig} from '../src/motor';
 
 /**
- * Abertura lançada pela ponta (pedido do dono de 12/11/2026, como no QiBuilder): clique numa ponta, clique no sentido;
+ * Abertura lançada pela ponta (pedido do dono de 12/11/2026): clique numa ponta, clique no sentido;
  * medidas escolhidas antes. Conta à mão, família 29 (M = 15, junta 1, t = 14), parede de 600 cm:
  *  · porta padrão 6·15 + 1 = 91 × 220 (topo 220 = 11 fiadas de 20);
  *  · ponta em 100, para a direita: 100 − 7 = 93 → malha 90 → início 90 + 7 = 97, fim 188;

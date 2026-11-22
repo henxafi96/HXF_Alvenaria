@@ -3,6 +3,10 @@
 Software de paginação, dimensionamento e detalhamento de alvenaria estrutural (NBR 16868), com concreto armado
 complementar (NBR 6118) e fundações (NBR 6122). Escopo atual: edificações de até 3 pavimentos.
 
+> **Responsabilidade técnica.** O HXF Alvenaria é software livre, fornecido sem nenhuma garantia. Os resultados
+> são apoio ao projeto: a conferência dos dados e dos resultados e a responsabilidade técnica pelo projeto são do
+> usuário, profissional legalmente habilitado. O mesmo aviso sai no memorial de cálculo e na tela de entregáveis.
+
 ## Estrutura
 
 | pasta | conteúdo |
@@ -46,3 +50,12 @@ referência em MPa/kN·m ficam em `packages/core/src` fora dessa pasta.
 - **Equivalência**: o motor e as funções do core são comparados com a cópia congelada do protótipo 0.11.0 (`packages/core/test/legado`), campo a campo.
 - **Caracterização**: `prototipo/test/__snapshots__` guarda o resultado completo dos projetos-exemplo. Mudança de
   snapshot é mudança de resultado de cálculo: revisar e justificar no PR (`npx vitest run -u` para aceitar).
+
+## Licença
+
+Copyright (C) 2026 HXF.
+
+Este programa é software livre: você pode redistribuí-lo e modificá-lo nos termos da GNU General Public License,
+versão 3 ou (a seu critério) qualquer versão posterior, publicada pela Free Software Foundation. Ele é distribuído
+na esperança de ser útil, mas SEM NENHUMA GARANTIA, nem mesmo a garantia implícita de COMERCIABILIDADE ou de
+ADEQUAÇÃO A UM FIM ESPECÍFICO. Veja o texto completo em [`LICENSE`](LICENSE).

@@ -14,7 +14,7 @@ export const SCHEMA_VERSION = 3;
  *   em que a parede passa e ajuste de comprimento no meio do trecho, não encostado em quina ou encontro.
  * 0.17.0: o graute de preenchimento (vão sem peça que encaixe, ex.: linha 19 fora do módulo) também vai para o meio do
  *   trecho que encosta em canto ou encontro; antes só podia ficar nas pontas, ou seja, na quina (apontamento do dono).
- * 0.18.0: linha 19 pelo catálogo do QiBuilder, família 19×39×19 (dono, 12/11/2026): contrafiamentos L (19×39), T (19×59)
+ * 0.18.0: linha 19 pelo catálogo comercial, família 19×39×19 (dono, 12/11/2026): contrafiamentos L (19×39), T (19×59)
  *   e compensador (19×24), pastilhas 4, 6,5 e 9, bloco J (27/19, 29/19, 31/19, 19/11, 19/9, 19/7) e compensação de altura
  *   11, 9 ou 7 escolhida pela sobra do respaldo.
  * 0.19.0: platibanda (dono, 12/11/2026): parede que passa da laje principal tem altura efetiva até a laje e a platibanda
@@ -25,3 +25,13 @@ export const SCHEMA_VERSION = 3;
 export const CALC_VERSION = '0.20.0';
 /** Escopo comercial atual: edificações de até 3 pavimentos (repetições incluídas). */
 export const LIMITE_PAVIMENTOS = 3;
+
+/**
+ * Licença e responsabilidade técnica (decisão do dono de 22/11/2026). Texto único, usado no memorial, na tela de
+ * entregáveis e no README.
+ */
+export const LICENCA = 'GPL-3.0-or-later';
+export const AVISO_RESPONSABILIDADE =
+  'O HXF Alvenaria é software livre (GNU GPL v3 ou posterior), fornecido sem nenhuma garantia. Os resultados são '
+  + 'apoio ao projeto: a conferência dos dados e dos resultados e a responsabilidade técnica pelo projeto são do '
+  + 'usuário, profissional legalmente habilitado.';

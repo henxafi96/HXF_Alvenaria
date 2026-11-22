@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest';
 import * as N from '../src/motor/index';
 
 /**
- * Linha 19 pelo catálogo do QiBuilder, família 19×39×19 (decisão do dono de 12/11/2026). Contas à mão, módulo 20 e
+ * Linha 19 pelo catálogo comercial, família 19×39×19 (decisão do dono de 12/11/2026). Contas à mão, módulo 20 e
  * junta 1 cm, parede de 19:
  *  · canto L: a parede que passa começa no próprio 19×39 (19 da outra parede + 1 + 19) → "contrafiamento L";
  *  · encontro em T: 19×59 centrado no nó (20 + 19 + 20);
@@ -22,7 +22,7 @@ const JUNCAO = ['canto', 'enc', 'no'];
 const prumos = (R: any) => R.lines.reduce((a: number, l: any) => a + l.prumo.filter((p: any) => p.tipo !== 'semT').length, 0);
 const tiposJ = (l: any) => [...new Set(l.courses.flatMap((c: any) => c.pieces).filter((p: any) => p.jTipo).map((p: any) => p.jTipo))];
 
-describe('linha 19 pelo catálogo do QiBuilder', () => {
+describe('linha 19 pelo catálogo comercial', () => {
   it('peças da família 19×39×19', () => {
     const c = N.defaultConfig('blb19');
     expect(c.blocks.map(b => [b.name, b.L, b.uso ?? null])).toEqual([['19×39', 39, null], ['19×19', 19, null], ['19×39 (contrafiamento L)', 39, 'L'], ['19×59 (contrafiamento T)', 59, 'T'],

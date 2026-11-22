@@ -104,7 +104,7 @@ export const SYSTEMS: Record<string, {label: string; short: string; piece: strin
  * faz a fôrma).
  */
 export const JOTAS: BlocoJ[] = [{nome: '29/19', alto: 29, baixo: 19}, {nome: '31/19', alto: 31, baixo: 19}, {nome: '19/9', alto: 19, baixo: 9}];
-/** bloco J da linha 19 (catálogo do QiBuilder): abas altas 27, 29 e 31 sobre 19; baixos 11, 9 e 7 sob a aba de 19 */
+/** bloco J da linha 19 (catálogo comercial): abas altas 27, 29 e 31 sobre 19; baixos 11, 9 e 7 sob a aba de 19 */
 export const JOTAS_19: BlocoJ[] = [{nome: '27/19', alto: 27, baixo: 19}, {nome: '29/19', alto: 29, baixo: 19}, {nome: '31/19', alto: 31, baixo: 19},
   {nome: '19/11', alto: 19, baixo: 11}, {nome: '19/9', alto: 19, baixo: 9}, {nome: '19/7', alto: 19, baixo: 7}];
 export const FAMILIES: Record<string, Familia> = {
@@ -145,7 +145,7 @@ export const FAMILIES: Record<string, Familia> = {
   lines: {'9': [{name: '9×39', L: 39, kind: 'inteiro', can: true}, {name: '9×19', L: 19, kind: 'meio'}, {name: '9×29', L: 29, kind: 'especial'}, {name: '9×9 (compensador)', L: 9, kind: 'compensador'}],
     '11.5': [{name: '11,5×39', L: 39, kind: 'inteiro'}, {name: '11,5×19', L: 19, kind: 'meio', j: true}, {name: '11,5×31,5', L: 31.5, kind: 'especial'}],
     '19': [{name: '19×39', L: 39, kind: 'inteiro', can: true}, {name: '19×19', L: 19, kind: 'meio', can: true}]}},
-  // Linha 19: catálogo do QiBuilder, família 19×39×19 (dono, 12/11/2026). Com parede de 19 o canto amarra com o
+  // Linha 19: catálogo comercial, família 19×39×19 (dono, 12/11/2026). Com parede de 19 o canto amarra com o
   // próprio 19×39 (19 + 1 + 19), lançado como "contrafiamento L" para a modulação partir dele; T com 19×59
   // (20 + 19 + 20); ajuste com o contrafiamento compensador 19×24 e as pastilhas 4, 6,5 e 9.
   'blb19': {sys: 'bloco', label: 'Comercial · Linha 19 (família 39)', grid: 20, t: 19, cat: 'comercial', jotas: JOTAS_19, blocks: [
