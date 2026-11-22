@@ -96,6 +96,35 @@ referência em MPa/kN·m ficam em `packages/core/src` fora dessa pasta.
 - **Caracterização**: `prototipo/test/__snapshots__` guarda o resultado completo dos projetos-exemplo. Mudança de
   snapshot é mudança de resultado de cálculo: revisar e justificar no PR (`npx vitest run -u` para aceitar).
 
+## Referências técnicas
+
+**Normas ABNT** (o memorial de cálculo lista as edições usadas no projeto):
+
+| Assunto | Normas |
+|---|---|
+| Alvenaria estrutural | NBR 16868-1:2020 (projeto), NBR 16868-2:2020 (execução e controle), NBR 16868-3 (ensaios) |
+| Componentes | NBR 6136 (blocos de concreto), NBR 15270-1 (blocos cerâmicos), NBR 8491 (tijolo de solo-cimento, sem função estrutural) |
+| Concreto armado | NBR 6118:2023, NBR 12655, NBR 7480 (barras), NBR 7481 (telas soldadas), NBR 7191 (desenho de armaduras) |
+| Ações e segurança | NBR 6120:2019 (cargas), NBR 6123 (vento), NBR 8681:2003 (combinações) |
+| Fundações | NBR 6122:2019, NBR 8036 (sondagens) |
+
+**Bibliografia**
+
+- PARSEKIAN, G. A.; MEDEIROS, W. A. *Parâmetros de projeto de alvenaria estrutural com blocos de concreto*. 2. ed.
+  Tabela 3.2 (resistências de bloco, argamassa, graute e prisma, incorporada à NBR 16868-1) e Tabela 20.1 (capacidade
+  das paredes), reproduzidas pelo motor; modulação (cap. 2).
+- BASTOS, P. S. S. *Alvenaria estrutural*. Notas de aula da disciplina 2156. Bauru: UNESP, Departamento de Engenharia
+  Civil, jul. 2021. Disponível em <https://wwwp.feb.unesp.br/pbastos/pag_alv.estrutural.htm>. Dimensionamento pela
+  NBR 16868:2020 (compressão, forças concentradas, flexão, cisalhamento, flexocompressão), distribuição de cargas
+  verticais e interação de paredes, vento, desaprumo, abas e contraventamento.
+- NONATO, L. F. C. *Alvenaria estrutural descomplicada: guia prático*. 2013. Coordenação modular, subsistemas
+  (instalações, esquadrias, revestimentos), técnicas de execução (marcação e elevação) e patologias. Anterior à
+  NBR 16868.
+
+**Métodos de cálculo:** coeficientes de Grashof/Marcus (lajes armadas em cruz), método de Blévot (blocos sobre 3 e 4
+estacas), grelha sobre base elástica de Winkler (radier), fatores de forma de Perloff/Schleicher (recalque de sapata),
+Décourt-Quaresma (capacidade de estaca, só no gerador automático com SPT).
+
 ## Licença
 
 Copyright (C) 2026 HXF.
