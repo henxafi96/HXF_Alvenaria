@@ -3,7 +3,7 @@ import * as N from '../src/motor/index';
 import {blocosTransversais, desenhoElevacao} from '../src/exportacao/desenho';
 
 /**
- * Blocos das paredes perpendiculares na elevação (pedido do dono de 12/11/2026, convenção do QiBuilder: bloco com X).
+ * Blocos das paredes perpendiculares na elevação (pedido do dono de 12/11/2026: bloco com X).
  * Referência por geometria: retângulo 600 × 450 com parede interna em x = 300, família 39, parede de 14. Em cada fiada
  * sem vão, as peças da P1 mais os blocos das outras paredes cobrem a face inteira (−7 a 607) com juntas de 1 cm.
  */

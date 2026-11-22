@@ -6,7 +6,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {useMemo, useState} from 'react';
 import {
-  gerarPranchas, catalogoDesenhos, conciliarArranjo, escreverPdf, escreverDxf2018, documentoCad, xlsxListaMateriais, docxMemorial, bytesCp1252, modeloPadrao, FORMATOS, ESCALAS, CAMADAS_PADRAO,
+  gerarPranchas, catalogoDesenhos, conciliarArranjo, escreverPdf, escreverDxf2018, documentoCad, xlsxListaMateriais, docxMemorial, bytesCp1252, modeloPadrao, FORMATOS, ESCALAS, CAMADAS_PADRAO, AVISO_RESPONSABILIDADE,
   type ModeloExportacao, type DadosProjeto, type CamadaId, type ArranjoPranchas
 } from '@hxf/core';
 import {OrganizarPranchas, PranchaSvg, type SelecaoPrancha} from './OrganizarPranchas';
@@ -83,6 +83,7 @@ export function Entregaveis({A, S, calculando = false, trocar, aoPendencias}: {A
           <button type="button" className="bt-escuro" onClick={mem} disabled={calculando || !A.alv}>Memorial de cálculo (.docx)</button>
         </div>} />
       {avisos.length > 0 && <div className="aviso">{avisos.map(a => <div key={a}>{a}</div>)}</div>}
+      <p className="nota responsabilidade">{AVISO_RESPONSABILIDADE}</p>
       <div className="entregaveis-corpo">
         <div className="entregaveis-modelo">
           <section className="cartao">

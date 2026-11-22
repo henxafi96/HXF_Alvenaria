@@ -8,7 +8,7 @@
  */
 import {fmt} from '../unidades';
 import {DURABILIDADE} from '../norma/nbr6118';
-import {CALC_VERSION} from '../versao';
+import {AVISO_RESPONSABILIDADE, CALC_VERSION} from '../versao';
 import {escreverDocx, trechosDeHtml, type BlocoDoc, type DocumentoDocx, type Trecho} from './docx';
 import type {EntradaEntregaveis, ProjetoEntregaveis} from './entregaveis';
 import type {NivelResultado, ParamCalc, TentativaVerga} from '../motor/alvenaria';
@@ -205,6 +205,7 @@ export function memorialDeCalculo(E: EntradaEntregaveis, D: DadosProjeto, M: Pic
   const avisos = [...(alv?.warnings ?? []), ...(conc?.warn ?? [])];
   if (avisos.length) { h2('Avisos do cálculo'); for (const a of avisos) B.push(p(`• ${a}`, 'item')); }
   B.push(p('As resistências dos materiais adotadas devem ser comprovadas no controle tecnológico da obra (NBR 16868-2 e NBR 12655). Qualquer alteração de arquitetura, uso ou cargas exige a revisão deste dimensionamento.'));
+  B.push(p(AVISO_RESPONSABILIDADE));
   B.push(p(''), p(''), p('_______________________________________________'));
   B.push(p([{t: M.responsavel || 'Responsável técnico', b: true}]), p(M.registro || 'CREA/CAU nº'), p(D.data || ''));
   return {titulo: `Memorial de cálculo - ${D.obra || 'HXF Alvenaria'}`, rodape: `${D.obra || 'Memorial de cálculo'} - rev. ${D.revisao || '0'} - HXF Alvenaria ${CALC_VERSION}`, blocos: B};

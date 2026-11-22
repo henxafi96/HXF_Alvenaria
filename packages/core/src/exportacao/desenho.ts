@@ -109,7 +109,7 @@ const PASSA = new Set(['enc', 'tela']);
 /**
  * Blocos das paredes perpendiculares que atravessam esta parede (canto ou encontro em que a outra passa): nas fiadas
  * em que a peça desta parede para na face da outra, o trecho fica com o bloco da outra parede, desenhado com um X
- * (convenção do QiBuilder, pedido do dono de 12/11/2026). O bloco ocupa a espessura da outra parede, centrada no eixo
+ * (pedido do dono de 12/11/2026). O bloco ocupa a espessura da outra parede, centrada no eixo
  * dela. Onde a outra parede tem viga de concreto naquela fiada, não há bloco.
  */
 export function blocosTransversais(l: Linha): BlocoTransversal[] {

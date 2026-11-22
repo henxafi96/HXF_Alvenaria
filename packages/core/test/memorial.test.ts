@@ -1,7 +1,7 @@
 /* Memorial de cálculo (.docx): documento montado com as memórias do motor e o gravador WordprocessingML. */
 import {readFileSync} from 'node:fs';
 import {describe, expect, it} from 'vitest';
-import {CALC_VERSION, comIndices, trechosDeHtml, escreverDocx, memorialDeCalculo, docxMemorial, modeloPadrao, type BlocoDoc} from '../src';
+import {AVISO_RESPONSABILIDADE, CALC_VERSION, comIndices, trechosDeHtml, escreverDocx, memorialDeCalculo, docxMemorial, modeloPadrao, type BlocoDoc} from '../src';
 import {migrate, paginate, floorView, calcStructure, concAll, fundAll, fundAutoEls} from '../src/motor';
 
 function projeto(nome: string) {
@@ -67,6 +67,13 @@ describe('memorial do projeto', () => {
     // as memórias das lajes entram com o negrito da solução
     const r0 = E.conc.slabs.find((r: any) => r.dirs)!;
     expect(doc.blocos.some(b => b.k === 'p' && Array.isArray(b.r) && b.r.some(x => x.b && x.t === (r0.memo[1]!.match(/<b>(.*?)<\/b>/)?.[1])))).toBe(true);
+  });
+  it('conclusão traz o aviso de responsabilidade técnica do usuário, antes da assinatura (decisão de 22/11/2026)', () => {
+    const doc = memorialDeCalculo(projeto('escada-patamar') as any, D, M), txt = doc.blocos.map(texto);
+    const i = txt.indexOf(AVISO_RESPONSABILIDADE), assinatura = txt.indexOf('Eng. Fulano');
+    expect(i).toBeGreaterThan(txt.indexOf('12 CONCLUSÃO E RESPONSABILIDADE TÉCNICA'));
+    expect(assinatura).toBeGreaterThan(i);
+    expect(AVISO_RESPONSABILIDADE).toContain('responsabilidade técnica pelo projeto são do usuário');
   });
   it('conclusão lista os elementos que não atendem (a viga VP1 do exemplo falha na ancoragem)', () => {
     const E: any = projeto('escada-patamar'), doc = memorialDeCalculo(E, D, M), tudo = doc.blocos.map(texto).join('\n');

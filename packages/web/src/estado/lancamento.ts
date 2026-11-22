@@ -62,7 +62,7 @@ export interface Previa {
 }
 const SEM_PREVIA: Previa = {cursor: null, segmento: null, retangulo: null, alvo: null, quadrante: null};
 
-/** lançamento de paredes por quadrante (como no QiBuilder): ligado/desligado e deslocamento da referência ao eixo */
+/** lançamento de paredes por quadrante: ligado/desligado e deslocamento da referência ao eixo */
 export interface ModoQuadrante { ativo: boolean; dx: number; dy: number; }
 /** padrão do dono (12/11/2026): a planta de arquitetura costuma ter paredes de 15 cm → 7,5 × 7,5 */
 export const QUADRANTE_PADRAO: ModoQuadrante = {ativo: false, dx: 7.5, dy: 7.5};
@@ -346,7 +346,7 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
         setSel({tipo: 'pilar', id}); return;
       }
       if ((ferramenta === 'porta' || ferramenta === 'janela') && pontaAb) {
-        // 2º clique da abertura: o sentido em que o vão segue a partir da ponta (como no QiBuilder)
+        // 2º clique da abertura: o sentido em que o vão segue a partir da ponta
         const tipo = ferramenta, wa = pav.walls.find(k => k.id === pontaAb.wallId), id = novoId();
         if (!wa) { setPontaAb(null); return; }
         const sentido = posicaoNaParede(wa, p) >= pontaAb.a ? 1 : -1;

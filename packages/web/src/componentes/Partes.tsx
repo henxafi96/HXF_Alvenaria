@@ -98,7 +98,7 @@ export function SeletorNivel({pavs, ativo, fundacao, comFundacao, aoMudar, nivei
 /** barra de ferramentas de lançamento, agrupada, com a tecla de atalho de cada uma */
 export function Ferramentas({lista = FERRAMENTAS, ativa, aoEscolher, podeDesfazer, podeRefazer, aoDesfazer, aoRefazer, quadrante}: {
   lista?: typeof FERRAMENTAS; ativa: FerramentaId; aoEscolher: (f: FerramentaId) => void; podeDesfazer: boolean; podeRefazer: boolean; aoDesfazer: () => void; aoRefazer: () => void;
-  /** modo de lançamento das paredes por quadrante (referência + quadrante, como no QiBuilder) */
+  /** modo de lançamento das paredes por quadrante (referência + quadrante) */
   quadrante?: {ativo: boolean; aoAlternar: () => void};
 }) {
   let grupo = '';

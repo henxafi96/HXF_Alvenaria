@@ -158,7 +158,7 @@ export function encaixar(p: Ponto, ref: ReferenciasEncaixe, tol: Cm, malha: Cm):
   return {x: ax ?? Math.round(p.x / g) * g, y: ay ?? Math.round(p.y / g) * g, tipo: ax != null || ay != null ? 'alinhamento' : 'malha'};
 }
 /**
- * Lançamento por quadrante (ferramenta do QiBuilder, pedido do dono de 12/11/2026, lancamento-quadrante.md): o ponto
+ * Lançamento por quadrante (pedido do dono de 12/11/2026): o ponto
  * é a referência deslocada (dx, dy) para o lado do quadrante em que está o cursor. Com a referência no canto da face
  * de uma parede e dx = dy = t/2, o ponto cai no cruzamento dos eixos das duas paredes que se encontram ali.
  * O cursor exatamente sobre a linha da referência conta como lado positivo.
@@ -315,7 +315,7 @@ export function medidasPadrao(C: ConfigLancamento, tipo: 'porta' | 'janela'): {w
   return {w: o.w, h: o.h, sill: o.sill};
 }
 /**
- * Abertura lançada pela ponta, como no QiBuilder (pedido do dono de 12/11/2026): o primeiro clique marca uma ponta do
+ * Abertura lançada pela ponta (pedido do dono de 12/11/2026): o primeiro clique marca uma ponta do
  * vão (posição `ponta` ao longo do eixo) e o segundo, o sentido em que ele segue (+1 para o fim da parede, −1 para o
  * início). A ponta cai na malha de juntas (face do nó + k·M), como em inicioModulado, e o vão fica dentro da parede.
  * Largura, altura e peitoril vêm das medidas escolhidas antes; sem elas, os padrões de novaAbertura. Com peitoril e sem
