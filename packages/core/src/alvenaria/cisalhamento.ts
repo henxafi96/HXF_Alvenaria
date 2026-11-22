@@ -111,3 +111,23 @@ export function escolherArmaduraHorizontal(nec: NecessidadeCisalhamento, sMax: C
 }
 
 const fmtN = (n: number): string => String(Math.round(n * 100) / 100).replace('.', ',');
+
+/**
+ * Fiadas (numeradas a partir de 1, de baixo para cima) que recebem a canaleta armada ao cisalhamento a cada n fiadas:
+ * n, 2n, 3n… abaixo da fiada de respaldo (que já é canaleta), ou até a última fiada quando não há respaldo em canaleta.
+ * O espaçamento entre canaletas armadas fica ≤ n fiadas, como pede s ≤ n·(altura da fiada) (NBR 16868-1, 11.4.3).
+ */
+export function fiadasCisalhamento(nFiadas: number, n: number, respaldoEmCanaleta: boolean): number[] {
+  const ult = respaldoEmCanaleta ? nFiadas - 1 : nFiadas, out: number[] = [];
+  if (n < 1) return out;
+  for (let j = n; j <= ult; j += n) out.push(j);
+  return out;
+}
+
+/**
+ * Fiadas pedidas que ainda não têm canaleta corrida no trecho [a, b] da parede (cm ao longo da linha). Uma banda de
+ * canaleta (bands da paginação, k a partir de 0) cobre a fiada quando vai de a a b, com 1 cm de folga.
+ */
+export function fiadasSemCanaleta(pedidas: number[], bandas: {k: number; a: number; b: number}[], a: Cm, b: Cm): number[] {
+  return pedidas.filter(j => !bandas.some(bd => bd.k === j - 1 && bd.a <= a + 1 && bd.b >= b - 1));
+}

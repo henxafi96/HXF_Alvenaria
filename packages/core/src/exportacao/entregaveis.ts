@@ -183,7 +183,7 @@ export function desenhosDoProjeto(E: EntradaEntregaveis, M: Pick<ModeloExportaca
  * e o quadro de ferros. Pontos de graute de quina ou encontro contam só na parede dona (a primeira, como marca o
  * motor); nas outras, o desenho indica a dona.
  */
-export function acoDasParedes(E: Pick<EntradaEntregaveis, 'S' | 'pag'> & {alv?: Pick<ResultadoAlvenaria, 'vergas' | 'contra'> | null}): Map<string, AcoDaParede> {
+export function acoDasParedes(E: Pick<EntradaEntregaveis, 'S' | 'pag'> & {alv?: (Pick<ResultadoAlvenaria, 'vergas' | 'contra'> & Partial<Pick<ResultadoAlvenaria, 'levels'>>) | null}): Map<string, AcoDaParede> {
   const out = new Map<string, AcoDaParede>(), n = E.S.floors.length, multi = n > 1, C = E.S.config;
   E.S.floors.forEach((f, i) => {
     const R = E.pag[f.id]; if (!R) return;
@@ -194,8 +194,14 @@ export function acoDasParedes(E: Pick<EntradaEntregaveis, 'S' | 'pag'> & {alv?: 
     for (const l of R.lines) {
       const el = (multi ? f.name + ' · ' : '') + l.label, rep = f.repeat ?? 1;
       const V = barrasDaParede(l, el, {esperaPhi: C.esperaPhi, temAcima: i < n - 1 || rep > 1, rep});
+      // canaletas armadas ao cisalhamento no plano (motor: plano.canaletas e plano.hor), em qualquer nível deste pavimento
+      const cisalhamento = new Map<number, {phi: number; A: number}>();
+      for (const L of E.alv?.levels ?? []) if (L.f?.id === f.id) for (const r of L.rows) {
+        const pl = r.plano; if (r.p.l?.key !== l.key || !pl?.hor || !pl.canaletas) continue;
+        for (const j of pl.canaletas.fiadas) { const v = cisalhamento.get(j - 1); if (!v || pl.hor.A > v.A) cisalhamento.set(j - 1, {phi: pl.hor.phi, A: pl.hor.A}); }
+      }
       const H = barrasHorizontais(l, el, {inicio: V.linhas.length + 1, esperaPhi: C.esperaPhi, barraCinta: C.barraCinta, cob: E.S.calc?.cob, apoio: C.apoio, rep,
-        vergas: daParede(E.alv?.vergas, l), contras: daParede(E.alv?.contra, l)});
+        vergas: daParede(E.alv?.vergas, l), contras: daParede(E.alv?.contra, l), cisalhamento});
       const donoDoPonto = new Map<number, string>();
       l.pts.forEach((p, j) => { if (p.dup) { const d = donos.get(fisico(l, p.d)); if (d && d !== l.label) donoDoPonto.set(j, d); } });
       out.set(f.id + '|' + l.key, {linhas: [...V.linhas, ...H.linhas], posDoPonto: V.posDoPonto, horizontais: H.barras, notas: H.notas, donoDoPonto});
