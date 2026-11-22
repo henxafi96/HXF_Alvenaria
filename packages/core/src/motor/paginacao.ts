@@ -30,6 +30,7 @@ export interface BlocoJ { nome: string; alto: number; baixo: number; }
 export interface BlocoAlt { name: string; L: number; h?: number; }
 export interface Familia {
   sys: 'bloco' | 'ecologico'; label: string; grid: number; t?: number; bh?: number; joint?: number; cat?: string;
+  /** espessura das paredes do bloco (cm), para o cobrimento e o espaço útil do graute (NBR 16868-1, 12.1 e 12.5) */ paredeBloco?: number;
   blocks: Bloco[]; alt9?: BlocoAlt[]; lines?: Record<string, Bloco[]>; jotas?: BlocoJ[];
 }
 export interface ConfigPag {

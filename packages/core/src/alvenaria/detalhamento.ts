@@ -9,16 +9,19 @@
  * - 12.5 distância livre entre barras ≥ max(d_máx,agr + 5 mm; 1,5·Φ; 20 mm);
  * - 12.7.3 a) ancoragem em apoio simples: 12·Φ além do centro do apoio.
  *
- * Geometria do bloco (estimativas, sem dado do fabricante): paredes do bloco de 2,5 cm (NBR 6136, mínimo das paredes
- * longitudinais dos blocos classe A) e área de graute do furo ou da canaleta pela fração de vazios (1 − A_líq/A_br).
- * A espessura maior da parede do bloco deixa o cobrimento e o espaço livre do lado seguro.
+ * Geometria do bloco: espessura das paredes do bloco do campo "paredeBloco" da configuração (premissa; padrão da família
+ * ou 2,5 cm, o mínimo das paredes longitudinais dos blocos de concreto classe A da NBR 6136; usar o valor do fabricante)
+ * e área de graute do furo ou da canaleta pela fração de vazios (1 − A_líq/A_br).
  *
  * Unidades (unidades.ts): dimensões em cm, diâmetros em mm, áreas em cm².
  */
 import type {Cm, Cm2, Mm} from '../unidades';
 
-/** espessura estimada das paredes do bloco (cm) */
+/** espessura padrão das paredes do bloco (cm), quando a família não informa */
 export const ESPESSURA_PAREDE_BLOCO: Cm = 2.5;
+/** espessura das paredes do bloco do projeto: campo da configuração, senão o da família, senão o padrão */
+export const paredeDoBloco = (config: {paredeBloco?: unknown}, familia?: {paredeBloco?: number} | null): Cm =>
+  (Number(config.paredeBloco) > 0 ? Number(config.paredeBloco) : familia?.paredeBloco ?? ESPESSURA_PAREDE_BLOCO);
 /** diâmetro máximo do agregado do graute (mm; brita 0) */
 export const AGREGADO_GRAUTE: Mm = 9.5;
 /** cobrimento mínimo na região grauteada (cm; 12.1) */
@@ -33,9 +36,9 @@ export const areaGrauteCanaleta = (t: Cm, bh: Cm, aliq: number): Cm2 => (1 - ali
 export const areaGrauteFuro = (t: Cm, passo: Cm, aliq: number): Cm2 => (1 - aliq) * t * passo;
 
 /** 12.1: cobrimento na região grauteada, com o centro da barra a "cob" da face do bloco */
-export function verificarCobrimento(cob: Cm, phi: Mm): VerifDetalhe {
-  const c = cob - phi / 20 - ESPESSURA_PAREDE_BLOCO;
-  return {k: 'cobrimento', ok: c >= COBRIMENTO_GRAUTE - 1e-9, txt: `cobrimento no graute = ${f(cob)} − ${f(phi / 20)} − ${f(ESPESSURA_PAREDE_BLOCO)} = ${f(c)} cm ${c >= COBRIMENTO_GRAUTE - 1e-9 ? '≥' : '<'} 1,5 cm (12.1)`};
+export function verificarCobrimento(cob: Cm, phi: Mm, parede: Cm = ESPESSURA_PAREDE_BLOCO): VerifDetalhe {
+  const c = cob - phi / 20 - parede;
+  return {k: 'cobrimento', ok: c >= COBRIMENTO_GRAUTE - 1e-9, txt: `cobrimento no graute = ${f(cob)} − ${f(phi / 20)} − ${f(parede)} (parede do bloco) = ${f(c)} cm ${c >= COBRIMENTO_GRAUTE - 1e-9 ? '≥' : '<'} 1,5 cm (12.1)`};
 }
 
 /** 12.3: área de aço no mesmo espaço grauteado ≤ 8 % do graute */
@@ -54,8 +57,8 @@ export function verificarDiametro(phi: Mm, emJunta: boolean): VerifDetalhe {
  * 12.5: n barras lado a lado no espaço grauteado de largura t − 2·(parede do bloco), com 1,5 cm de cobrimento de cada
  * lado; distância livre ≥ max(d_agr + 5 mm; 1,5·Φ; 20 mm). Uma barra só: confere que ela cabe com o cobrimento.
  */
-export function verificarEspacoEntreBarras(n: number, phi: Mm, t: Cm): VerifDetalhe {
-  const util = t - 2 * ESPESSURA_PAREDE_BLOCO - 2 * COBRIMENTO_GRAUTE, min = Math.max((AGREGADO_GRAUTE + 5) / 10, 1.5 * phi / 10, 2);
+export function verificarEspacoEntreBarras(n: number, phi: Mm, t: Cm, parede: Cm = ESPESSURA_PAREDE_BLOCO): VerifDetalhe {
+  const util = t - 2 * parede - 2 * COBRIMENTO_GRAUTE, min = Math.max((AGREGADO_GRAUTE + 5) / 10, 1.5 * phi / 10, 2);
   if (n <= 1) { const ok = util >= phi / 10 - 1e-9; return {k: 'espaço entre barras', ok, txt: `1 barra Φ ${f(phi, 1)} mm em ${f(util)} cm úteis ${ok ? '' : '(não cabe com o cobrimento) '}(12.1 e 12.5)`}; }
   const livre = (util - n * phi / 10) / (n - 1), ok = livre >= min - 1e-9;
   return {k: 'espaço entre barras', ok, txt: `${n} barras Φ ${f(phi, 1)} mm em ${f(util)} cm úteis: livre ${f(livre)} cm ${ok ? '≥' : '<'} ${f(min)} cm (12.5)`};

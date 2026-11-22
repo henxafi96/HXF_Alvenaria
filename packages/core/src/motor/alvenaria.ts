@@ -10,10 +10,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {fmt} from '../unidades';
 import {FBK_COMERCIAIS, TABELA_3_2, especificacao, faixaArgamassa} from '../alvenaria/materiais';
-import {areaBarra, areaGrauteCanaleta, areaGrauteFuro, verificarAncoragemApoio, verificarArmaduraMaxima, verificarArmaduraMinimaParede, verificarCobrimento, verificarDiametro, verificarEspacoEntreBarras, type VerifDetalhe} from '../alvenaria/detalhamento';
+import {paredeDoBloco, areaBarra, areaGrauteCanaleta, areaGrauteFuro, verificarAncoragemApoio, verificarArmaduraMaxima, verificarArmaduraMinimaParede, verificarCobrimento, verificarDiametro, verificarEspacoEntreBarras, type VerifDetalhe} from '../alvenaria/detalhamento';
 import {DILATACAO_MAXIMA, espacamentoMaximoJuntaControle, lerBarraTexto, taxaArmaduraHorizontal} from '../alvenaria/juntas';
 import {armaduraCisalhamento, escolherArmaduraHorizontal, escolherEstribo, fiadasCisalhamento, fiadasSemCanaleta, type EstriboAlvenaria, type ResultadoCisalhamento} from '../alvenaria/cisalhamento';
-import {floorHeight, inRect, lineAt, onLine, stairInfo, type AberturaLinha, type InfoEscada, type Linha} from './paginacao';
+import {FAMILIES, floorHeight, inRect, lineAt, onLine, stairInfo, type AberturaLinha, type InfoEscada, type Linha} from './paginacao';
 import type {Escada, Pavimento, Viga} from '../tipos';
 
 /** Linha (parede) produzida pela paginação. */
@@ -860,9 +860,10 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
   out.vergas = [...vmap.values()]; out.contra = [...cmap.values()]; out.coxins = [...xmap.values()];
   // juntas de controle e de dilatação (NBR 16868-1, 10.2.2 e 10.2.3, Tabela 10): avisos, sem mudar o dimensionamento.
   // Cada linha de paredes estruturais (paredes alinhadas e contínuas, como a paginação as junta) é um painel num plano.
-  // Material: cerâmico pela NBR; bloco de concreto e tijolo ecológico com a coluna do concreto (a mais restritiva).
+  // Material: cerâmico pela NBR; os demais blocos com a coluna do concreto.
   // Armadura horizontal: cintas corridas (bandas da paginação de ponta a ponta) e o respaldo, com a barra de cinta.
-  if (P.avisosConstrutivos !== false) {
+  // tijolo ecológico: fora destas verificações (decisão do revisor, 22/11/2026: caso à parte, a tratar depois)
+  if (P.avisosConstrutivos !== false && !eco) {
     const cinta = lerBarraTexto(String((C as {barraCinta?: string}).barraCinta ?? '1Ø10'))?.A ?? 0;
     const material = C.system === 'ceramico' ? 'ceramico' as const : 'concreto' as const, curadoVapor = !!(C as {curadoVapor?: boolean}).curadoVapor;
     const vistos = new Set<string>(), extensao = new Map<string, {x0: number; x1: number; y0: number; y1: number; nome: string}>();
@@ -886,7 +887,8 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
     }
   }
   // detalhamento (NBR 16868-1, seção 12): avisos das verificações que falham, sem mudar o dimensionamento
-  if (P.avisosConstrutivos !== false) {
+  if (P.avisosConstrutivos !== false && !eco) {
+    const parede = paredeDoBloco(C as {paredeBloco?: unknown}, FAMILIES[C.family]);
     const pre = (f?: {name: string} | null) => (S.floors.length > 1 && f ? f.name + ' · ' : '');
     // a mesma falha (mesmo texto) em várias peças sai num aviso só, com a lista das peças
     const falhas = new Map<string, string[]>();
@@ -901,7 +903,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
       const onde = pre(h.floor) + h.nome;
       if (/treliça/.test(txt)) { const phi = phiDe(txt); if (phi) avisar(onde, [verificarDiametro(phi, true)]); continue; }
       const b = lerBarraTexto(txt); if (!b) continue;
-      avisar(onde, [verificarCobrimento(P.cob, b.phi), verificarDiametro(b.phi, false), verificarEspacoEntreBarras(b.n, b.phi, h.t),
+      avisar(onde, [verificarCobrimento(P.cob, b.phi, parede), verificarDiametro(b.phi, false), verificarEspacoEntreBarras(b.n, b.phi, h.t, parede),
         verificarArmaduraMaxima(b.A, areaGrauteCanaleta(h.t, C.bh, P.aliq), 'canaleta'), verificarAncoragemApoio(C.apoio, b.phi)]);
     }
     // barras verticais nos furos: 8 % do furo contando o traspasse (o dobro das barras) e o espaço entre elas
@@ -912,7 +914,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
         linhasVistas.add(k);
         const specs = new Set(l.pts.filter(pt => !pt.dup && pt.bar).map(pt => pt.bar!));
         for (const sp of specs) { const b = lerBarraTexto(sp); if (!b) continue;
-          avisar(pre(Lv.f) + l.label + ` (${sp} no furo)`, [verificarDiametro(b.phi, false), verificarEspacoEntreBarras(b.n, b.phi, l.t),
+          avisar(pre(Lv.f) + l.label + ` (${sp} no furo)`, [verificarDiametro(b.phi, false), verificarEspacoEntreBarras(b.n, b.phi, l.t, parede),
             verificarArmaduraMaxima(2 * b.A, areaGrauteFuro(l.t, C.grid, P.aliq), 'furo com traspasse')]); }
       }
       // armadura vertical mínima da parede armada fora do plano (12.2)

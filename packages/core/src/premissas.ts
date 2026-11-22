@@ -12,6 +12,7 @@ import {BARRA_CINTA_PADRAO, ESPERA_PADRAO_PHI} from './exportacao/modulacao';
 import {FAIXAS, dentroDaFaixa} from './validacao';
 import {fmt} from './unidades';
 import {defaultConfig, FAMILIES, SYSTEMS} from './motor/paginacao';
+import {paredeDoBloco} from './alvenaria/detalhamento';
 import {defaultCalc, ARG, FBK_LIST} from './motor/alvenaria';
 import {CONC_DEF} from './motor/concreto';
 import {FUND_DEF} from './motor/fundacoes';
@@ -79,6 +80,7 @@ export const PREMISSAS: Premissa[] = [
   // regras
   bool('config.respaldoL', 'regras', 'Bloco J na última fiada do perímetro (senão, canaleta U)'),
   bool('config.cintasCorridas', 'regras', 'Cintas corridas nas alturas de verga e contraverga'),
+  num('config.paredeBloco', 'regras', 'Espessura das paredes do bloco', {unidade: 'cm', ajuda: 'Do fabricante. Entra no cobrimento de 15 mm no graute e no espaço útil para as barras (NBR 16868-1, 12.1 e 12.5). Padrão: o da família, ou 2,5 cm (mínimo dos blocos de concreto classe A, NBR 6136).'}),
   bool('config.curadoVapor', 'regras', 'Blocos de concreto curados a vapor', {ajuda: 'Sem cura a vapor, a NBR 16868-1 (Tabela 10, notas 2 e 3) reduz em 20 % (sem abertura) ou 30 % (com abertura) o espaçamento entre juntas de controle.'}),
   num('config.canalCada', 'regras', 'Canaleta (cinta) a cada X fiadas nas paredes estruturais', {unidade: 'fiadas', ajuda: '0 = não usar.'}),
   num('config.pilMax', 'regras', 'Espaçamento máximo entre pilaretes', {unidade: 'cm', ajuda: '0 = livre.'}),
@@ -171,6 +173,7 @@ export function padraoDe(S: ProjetoPremissas, p: Premissa): Valor {
     if (p.chave === 'family') return Object.keys(FAMILIES).find(k => FAMILIES[k]!.sys === sys) ?? '29';
     if (p.chave === 'esperaPhi') return ESPERA_PADRAO_PHI;
     if (p.chave === 'barraCinta') return BARRA_CINTA_PADRAO;
+    if (p.chave === 'paredeBloco') return paredeDoBloco({}, FAMILIES[fam]);
     const base = defaultConfig(FAMILIES[fam] ? fam : sys === 'ecologico' ? 'e125' : '29') as unknown as Record<string, Valor>;
     return base[p.chave] ?? null;
   }

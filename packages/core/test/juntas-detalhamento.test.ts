@@ -5,7 +5,8 @@
 import {describe, expect, it} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {espacamentoMaximoJuntaControle, taxaArmaduraHorizontal, lerBarraTexto, verificarCobrimento, verificarArmaduraMaxima, verificarDiametro,
-  verificarEspacoEntreBarras, verificarAncoragemApoio, verificarArmaduraMinimaParede, areaGrauteCanaleta, areaGrauteFuro} from '../src';
+  verificarEspacoEntreBarras, verificarAncoragemApoio, verificarArmaduraMinimaParede, areaGrauteCanaleta, areaGrauteFuro, paredeDoBloco} from '../src';
+import {padraoDe, premissa} from '../src/premissas';
 import * as N from '../src/motor/index';
 import {notasDeProjeto} from '../src/exportacao/notas';
 
@@ -40,6 +41,8 @@ describe('disposições construtivas (seção 12)', () => {
   it('12.1: Bastos 10.4.7, ex. 1, verga cerâmica com Ø8 e CG a 4,4 cm da face → 1,5 cm de graute; com cob = 4 e Ø10, 1,0 cm', () => {
     expect(verificarCobrimento(4.4, 8).ok).toBe(true);
     const v = verificarCobrimento(4, 10); expect(v.ok).toBe(false); expect(v.txt).toMatch(/= 1 cm < 1,5/);
+    // parede do bloco do fabricante (campo da configuração): 1,5 cm → 4 − 0,5 − 1,5 = 2 cm
+    expect(verificarCobrimento(4, 10, 1.5).ok).toBe(true);
     expect(verificarCobrimento(5, 10).ok).toBe(true);
   });
   it('12.3: Bastos 10.4.7, ex. 3, 3Ø10 (2,40 cm²) em 156,8 cm² de graute = 1,5 % ≤ 8 %', () => {
@@ -90,6 +93,16 @@ describe('avisos no motor e notas', () => {
     expect(cob(rodar('casa-29', {cob: 4}).C).length).toBeGreaterThan(0);
     expect(cob(rodar('casa-29', {cob: 4}).C)[0]).toMatch(/em \d+ peças/);
     expect(cob(rodar('casa-29', {cob: 5}).C)).toHaveLength(0);
+  });
+  it('campo da parede do bloco: config, senão família, senão 2,5 cm; cob = 4 com parede de 1,5 cm passa', () => {
+    expect(paredeDoBloco({}, null)).toBe(2.5); expect(paredeDoBloco({}, {paredeBloco: 1.2})).toBe(1.2); expect(paredeDoBloco({paredeBloco: 1.8}, {paredeBloco: 1.2})).toBe(1.8);
+    expect(padraoDe({config: {family: '39', system: 'bloco'}} as any, premissa('config.paredeBloco')!)).toBe(2.5);
+    const cob = (C: any) => C.warnings.filter((w: string) => /Detalhamento .*cobrimento/.test(w));
+    expect(cob(rodar('casa-29', {cob: 4}, {paredeBloco: 1.5}).C)).toHaveLength(0);
+  });
+  it('tijolo ecológico fica fora dos avisos de juntas e de detalhamento (caso à parte, revisor, 22/11/2026)', () => {
+    const {C} = rodar('eco-125');
+    expect(C.warnings.some((w: string) => /juntas verticais de controle|Detalhamento/.test(w))).toBe(false);
   });
   it('desligado (avisosConstrutivos = false): sem avisos de juntas nem de detalhamento', () => {
     const {C} = rodar('casa-29', {avisosConstrutivos: false, cob: 4});

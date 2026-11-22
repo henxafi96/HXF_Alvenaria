@@ -7,6 +7,8 @@
  * 7 vergas e contravergas · 8 lajes · 9 vigas e cintas · 10 escadas · 11 fundação · 12 conclusão e responsabilidade.
  */
 import {fmt} from '../unidades';
+import {paredeDoBloco} from '../alvenaria/detalhamento';
+import {FAMILIES} from '../motor/paginacao';
 import {DURABILIDADE} from '../norma/nbr6118';
 import {AVISO_RESPONSABILIDADE, CALC_VERSION} from '../versao';
 import {escreverDocx, trechosDeHtml, type BlocoDoc, type DocumentoDocx, type Trecho} from './docx';
@@ -117,7 +119,7 @@ export function memorialDeCalculo(E: EntradaEntregaveis, D: DadosProjeto, M: Pic
     'As ações horizontais (vento e desaprumo) são distribuídas entre as paredes de contraventamento de cada direção na proporção das rigidezes (inércia t·L³/12 da seção retangular de cada trecho de parede, sem a contribuição das abas das paredes amarradas), em lajes consideradas diafragmas rígidos, sem torção em planta.',
     'As paredes são verificadas à compressão simples com redução por esbeltez R = 1 − (λ/40)³, à tração por flexão fora do plano (vento sobre a faixa de 1 m biapoiada), ao cisalhamento e à tração no plano. Quando τ_vd > f_vd, a parede recebe armadura horizontal de cisalhamento em canaletas grauteadas, com V_s = 0,75·f_yd·(A_sw/s)·d, s ≤ 0,5·d e ≤ 60 cm (NBR 16868-1, 11.4.3) e taxa mínima de 0,05 %·t·s.',
     `As vergas são vigas de alvenaria armada (canaletas grauteadas) biapoiadas sobre as aberturas${P.arco ? ', com o efeito arco quando há altura de parede suficiente acima' : ''}; quando a alvenaria não atende, passam a concreto armado. Contravergas ${P.contraMode === 'minima' ? 'com armadura mínima' : 'dimensionadas'}.`,
-    'Disposições construtivas (NBR 16868-1, 10.2 e 12): espaçamento entre juntas verticais de controle pela Tabela 10 (com as reduções por abertura e, no bloco de concreto, por cura sem vapor), juntas de dilatação a cada 24 m em planta, cobrimento de 15 mm no graute (paredes do bloco estimadas em 2,5 cm), armadura até 8 % da área de graute do furo ou da canaleta (com o traspasse), diâmetros máximos, espaço livre entre barras, ancoragem de 12·Φ além do centro do apoio das vergas e armadura vertical mínima das paredes armadas. As situações fora desses limites estão nas pendências do projeto.',
+    ...(eco ? [] : [`Disposições construtivas (NBR 16868-1, 10.2 e 12): espaçamento entre juntas verticais de controle pela Tabela 10 (com as reduções por abertura e, no bloco de concreto, por cura sem vapor), juntas de dilatação a cada 24 m em planta, cobrimento de 15 mm no graute (paredes do bloco de ${fmt(paredeDoBloco(S.config as {paredeBloco?: unknown}, FAMILIES[String((S.config as {family?: string}).family)]))} cm), armadura até 8 % da área de graute do furo ou da canaleta (com o traspasse), diâmetros máximos, espaço livre entre barras, ancoragem de 12·Φ além do centro do apoio das vergas e armadura vertical mínima das paredes armadas. As situações fora desses limites estão nas pendências do projeto.`]),
     ...(conc ? ['Lajes maciças e treliçadas calculadas como placas isoladas (coeficientes de Grashof/Marcus nas armadas em cruz), com engaste nas bordas contínuas; vigas aéreas biapoiadas; escadas como lajes inclinadas armadas numa direção.'] : [])
   ]) B.push(p(t));
 
