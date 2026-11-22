@@ -4,7 +4,7 @@
  * As tolerâncias seguem os arredondamentos da apostila (2 ou 3 algarismos significativos).
  */
 import {describe, expect, it} from 'vitest';
-import {prismaNecessario, redutorEsbeltez, armaduraCisalhamento, escolherEstribo, fvkArmada, taxaMinimaCisalhamento, escolherArmaduraHorizontal, aswNecessaria, BARRAS_ESTRIBO} from '../src';
+import {prismaNecessario, redutorEsbeltez, armaduraCisalhamento, escolherEstribo, fvkArmada, taxaMinimaCisalhamento, escolherArmaduraHorizontal, aswNecessaria, BARRAS_ESTRIBO, fiadasCisalhamento, fiadasSemCanaleta} from '../src';
 import {designBeam, ARG} from '../src/motor/alvenaria';
 
 /** valor da apostila: confere com 1 % de tolerância (a apostila arredonda os passos intermediários) */
@@ -100,5 +100,17 @@ describe('Bastos 10.5.4: armadura de cisalhamento', () => {
     expect(escolherArmaduraHorizontal({Vs: 0, d: 300, aswMin: 0.0098}, 60, 20)!.txt).toBe('1Ø10 em canaleta a cada 3 fiadas (s = 60 cm)');
     expect(escolherArmaduraHorizontal({Vs: 0, d: 300, aswMin: 0.0098}, 30, 20)!.txt).toBe('1Ø8 em canaleta a cada 1 fiada (s = 20 cm)');
     expect(escolherArmaduraHorizontal({Vs: 0, d: 300, aswMin: 0.1}, 60, 20)).toBeNull();
+  });
+});
+
+describe('fiadas da canaleta armada ao cisalhamento', () => {
+  it('a cada 3 fiadas abaixo do respaldo de uma parede de 14 fiadas: 3, 6, 9, 12', () => {
+    expect(fiadasCisalhamento(14, 3, true)).toEqual([3, 6, 9, 12]);
+    expect(fiadasCisalhamento(12, 3, true)).toEqual([3, 6, 9]);
+    expect(fiadasCisalhamento(12, 3, false)).toEqual([3, 6, 9, 12]);
+  });
+  it('fiada já com canaleta corrida no trecho não falta', () => {
+    const bandas = [{k: 2, a: -14, b: 400}, {k: 5, a: 100, b: 200}];
+    expect(fiadasSemCanaleta([3, 6, 9], bandas, 0, 300)).toEqual([6, 9]);
   });
 });

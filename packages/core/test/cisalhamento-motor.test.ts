@@ -7,8 +7,9 @@ import {readFileSync} from 'node:fs';
 import * as N from '../src/motor/index';
 import {acoDasParedes} from '../src/exportacao/entregaveis';
 
-const rodarTudo = (nome: string, calc: Record<string, unknown> = {}): any => {
+const rodarTudo = (nome: string, calc: Record<string, unknown> = {}, mod?: (S: any) => void): any => {
   const S: any = N.migrate(JSON.parse(readFileSync(new URL(`../../../prototipo/test/fixtures/${nome}.json`, import.meta.url), 'utf8')));
+  mod?.(S);
   S.calc = {...(S.calc || {}), ...calc};
   const RES: any = {}; for (const f of S.floors) RES[f.id] = N.paginate(N.floorView(S, f));
   return {S, RES, C: (N as any).calcStructure(S, RES)};
@@ -48,7 +49,7 @@ describe('paredes de contraventamento: armadura horizontal de cisalhamento', () 
       expect(r.plano.hor.s).toBeLessThanOrEqual(60); expect(r.plano.hor.asw).toBeGreaterThanOrEqual(r.plano.hor.aswNec - 1e-12);
       expect(r.plano.cis.Vs).toBeCloseTo(1.4 * r.plano.V - r.plano.cis.Va, 9);
     }
-    expect(C.warnings.some((w: string) => w.includes('cisalhamento no plano pede armadura horizontal'))).toBe(true);
+    expect(C.warnings.some((w: string) => w.includes('o cisalhamento no plano pede canaleta armada'))).toBe(true);
   });
   it('V_s acima de 0,4·b·d·√f_pk/γm reprova', () => {
     const L = linhas(rodar('sobrado-blc39', {vento: true, V0: 160, cat: 'I', classe: 'C', cp: 1.5}));
@@ -66,5 +67,48 @@ describe('quadro de ferros e notas da modulação', () => {
     expect(linhas.reduce((t, l) => t + l.n, 0)).toBe(esperado);
     for (const l of linhas) { expect(l.phi).toBe(5); expect(l.aco).toBe('CA-60'); expect(l.comp).toBe(39 - 3 + 10); }
     expect(todas.flatMap(a => a.notas).filter(n => /estribo Ø5 c\/15 \(1 ramo\)/.test(n ?? ""))).toHaveLength(duas.length);
+  });
+});
+
+describe('canaletas armadas ao cisalhamento no plano', () => {
+  const VENTO = {vento: true, V0: 120, cat: 'I', classe: 'C', cp: 1.5};
+  const linhas = (C: any) => C.levels.flatMap((L: any) => L.rows.map((r: any) => ({...r, f: L.f}))).filter((r: any) => r.plano?.canaletas);
+  it('sem lançar: fiadas a cada n abaixo do respaldo, pendência com as fiadas', () => {
+    const {C} = rodarTudo('sobrado-blc39', VENTO), L = linhas(C);
+    expect(L.length).toBeGreaterThan(0);
+    for (const r of L) {
+      const n = r.plano.hor.fiadas, nC = r.p.l.nC;
+      expect(r.plano.canaletas.fiadas).toEqual(Array.from({length: Math.floor((nC - 1) / n)}, (_, i) => (i + 1) * n));
+      expect(r.plano.canaletas.faltam).toEqual(r.plano.canaletas.fiadas);
+    }
+    expect(C.warnings.some((w: string) => /pede canaleta armada .*"Aplicar canaletas"/.test(w))).toBe(true);
+  });
+  it('lançadas na parede (como o botão "Aplicar canaletas"): sem pendência, e a cinta dessas fiadas sai no quadro com a barra pedida', () => {
+    const {C: C0} = rodarTudo('sobrado-blc39', VENTO);
+    const pedir = new Map<string, Set<number>>();
+    for (const r of linhas(C0)) for (const id of r.p.l.ids) { const k = r.f.id + '|' + id; pedir.set(k, new Set([...(pedir.get(k) ?? []), ...r.plano.canaletas.faltam])); }
+    const {S, RES, C} = rodarTudo('sobrado-blc39', VENTO, S => { for (const f of S.floors) for (const w of f.walls) { const p = pedir.get(f.id + '|' + w.id); if (p) w.cf = [...p].sort((a, b) => a - b).join(', '); } });
+    const L = linhas(C);
+    expect(L.length).toBeGreaterThan(0);
+    for (const r of L) expect(r.plano.canaletas.faltam).toEqual([]);
+    expect(C.warnings.some((w: string) => /pede canaleta armada/.test(w))).toBe(false);
+    const aco = acoDasParedes({S, pag: RES, alv: C});
+    for (const r of L) {
+      const a: any = aco.get(r.f.id + '|' + r.p.l.key);
+      for (const j of r.plano.canaletas.fiadas) {
+        const bs = a.horizontais.filter((b: any) => b.tipo === 'cinta' && b.k === j - 1);
+        expect(bs.length, `${r.p.name} fiada ${j}`).toBeGreaterThan(0);
+        for (const b of bs) expect(b.n * Math.PI * b.phi ** 2 / 400).toBeGreaterThanOrEqual(r.plano.hor.A - 1e-3);
+      }
+    }
+  });
+  it('barra da cinta menor que a pedida: a fiada armada ao cisalhamento usa a barra pedida', () => {
+    const {C: C0} = rodarTudo('sobrado-blc39', VENTO);
+    const pedir = new Map<string, Set<number>>();
+    for (const r of linhas(C0)) for (const id of r.p.l.ids) { const k = r.f.id + '|' + id; pedir.set(k, new Set([...(pedir.get(k) ?? []), ...r.plano.canaletas.faltam])); }
+    const {S, RES, C} = rodarTudo('sobrado-blc39', VENTO, S => { S.config.barraCinta = '1Ø6,3'; for (const f of S.floors) for (const w of f.walls) { const p = pedir.get(f.id + '|' + w.id); if (p) w.cf = [...p].join(', '); } });
+    const aco = acoDasParedes({S, pag: RES, alv: C}), r = linhas(C)[0];
+    const a: any = aco.get(r.f.id + '|' + r.p.l.key), j = r.plano.canaletas.fiadas[0];
+    expect(a.horizontais.filter((b: any) => b.tipo === 'cinta' && b.k === j - 1).every((b: any) => b.phi === r.plano.hor.phi)).toBe(true);
   });
 });

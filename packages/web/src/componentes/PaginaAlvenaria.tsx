@@ -6,7 +6,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {useState} from 'react';
 import {fmt, quantitativoAlvenaria, sincronizarAtivo} from '@hxf/core';
-import {FBK_LIST, matSpec, type ContravergaAlvenaria, type Coxim, type LinhaVerif, type NivelMeta, type NivelResultado, type ResultadoAlvenaria, type VergaAlvenaria} from '@hxf/core/motor';
+import {FBK_LIST, matSpec, parseFiadas, type ContravergaAlvenaria, type Coxim, type LinhaVerif, type NivelMeta, type NivelResultado, type ResultadoAlvenaria, type VergaAlvenaria} from '@hxf/core/motor';
 import type {Analise} from '../estado/analise';
 import {Cartoes, Conclusao, PremissasUsadas, Situacao, Tabela, f2, f3, milhar, type Coluna} from './ResultadoComum';
 
@@ -18,6 +18,7 @@ export function PaginaAlvenaria({A, S, trocar, irPara, aoParede}: PropsPagina) {
   const levels = (R?.levels ?? []).filter(Boolean);
   const [nivel, setNivel] = useState<number>(() => levels[0]?.i ?? 0);
   const [confirmar, setConfirmar] = useState(false);
+  const [confirmarCis, setConfirmarCis] = useState(false);
   if (!R) return (
     <div className="resultado">
       <Conclusao tom="info" titulo="Dimensionamento da alvenaria indisponível" texto={A.calculoBloqueado ?? 'Lance paredes estruturais e lajes para dimensionar.'} />
@@ -27,14 +28,16 @@ export function PaginaAlvenaria({A, S, trocar, irPara, aoParede}: PropsPagina) {
   const rows = levels.flatMap(L => L.rows.map((r) => ({...r, nivel: L})));
   const falha = rows.filter(r => !r.ok), armar = rows.filter(r => r.ok && r.checks.some((c) => c.arm));
   const vergasAj = R.vergas.filter((v) => !v.canaleta && !v.viaViga && ((v.sugereConcreto && v.o.verga !== 'concreto') || (!v.sugereConcreto && v.nSug > (v.o.vergaN || 1))));
-  const tom = falha.length ? 'nok' : armar.length || vergasAj.length ? 'arm' : 'ok';
+  // paredes de contraventamento com canaleta armada ao cisalhamento ainda não lançada (motor: plano.canaletas.faltam)
+  const canaletasAj = rows.filter(r => r.plano?.canaletas?.faltam.length);
+  const tom = falha.length ? 'nok' : armar.length || vergasAj.length || canaletasAj.length ? 'arm' : 'ok';
   const fbks = levels.map(L => eco ? `f_pk ≥ ${f3(L.fbkReq)}` : `${R.levels[L.i - 1]!.fbkReq}`);
   // um valor só quando todos os níveis usam o mesmo bloco; senão, de baixo para cima
   const fbkTxt = new Set(fbks).size === 1 ? `${fbks[0]} MPa${levels.length > 1 ? ' em todos os níveis' : ''}` : `${fbks.join(' / ')} MPa (de baixo para cima)`;
   const titulo = falha.length ? `${falha.length} trecho(s) de parede não atendem` : !rows.length ? 'Nenhum trecho de parede estrutural para verificar'
     : eco ? 'As paredes atendem com o prisma informado' : `As paredes atendem com bloco de ${fbkTxt}`;
   const texto = falha.length ? 'Veja abaixo quais verificações falham; aumente o f_bk, graute os trechos ou mude a geometria.'
-    : [armar.length ? `${armar.length} trecho(s) pedem armadura vertical (já no detalhamento).` : '', vergasAj.length ? `${vergasAj.length} verga(s) precisam de mais fiadas ou de concreto.` : ''].filter(Boolean).join(' ') || 'Compressão, cisalhamento, flexão e vergas verificados.';
+    : [armar.length ? `${armar.length} trecho(s) pedem armadura vertical (já no detalhamento).` : '', vergasAj.length ? `${vergasAj.length} verga(s) precisam de mais fiadas ou de concreto.` : '', canaletasAj.length ? `${canaletasAj.length} trecho(s) pedem canaletas armadas ao cisalhamento ainda não lançadas.` : ''].filter(Boolean).join(' ') || 'Compressão, cisalhamento, flexão e vergas verificados.';
   const L = levels.find(x => x.i === nivel) ?? levels[0];
 
   const nConcDe = (v: VergaAlvenaria) => A.conc?.vergas.find(x => x.v.o.id === v.o.id && x.floor?.id === v.floor?.id)?.nFiadas;
@@ -45,6 +48,18 @@ export function PaginaAlvenaria({A, S, trocar, irPara, aoParede}: PropsPagina) {
       // concreto: a altura vem da busca de uma em uma fiada da etapa Concreto (nFiadas)
       const nConc = nConcDe(v);
       if (v.sugereConcreto) { o.verga = 'concreto'; if (nConc) o.vergaN = nConc; } else o.vergaN = v.nSug;
+    }
+    sincronizarAtivo(N, N.active); trocar(N);
+  };
+  const aplicarCanaletas = () => {
+    const N = JSON.parse(JSON.stringify(S));
+    for (const r of canaletasAj) {
+      const f = N.floors.find((x: any) => x.id === r.nivel.f?.id); if (!f) continue;
+      // todas as paredes da linha recebem as mesmas fiadas (a paginação só junta paredes com as mesmas canaletas lançadas)
+      for (const id of r.p.l?.ids ?? []) {
+        const w = f.walls.find((x: any) => x.id === id); if (!w) continue;
+        w.cf = parseFiadas([...parseFiadas(w.cf), ...r.plano!.canaletas!.faltam].join(',')).join(', ');
+      }
     }
     sincronizarAtivo(N, N.active); trocar(N);
   };
@@ -64,7 +79,7 @@ export function PaginaAlvenaria({A, S, trocar, irPara, aoParede}: PropsPagina) {
     {t: 'λ / R', v: r => `${f2(r.lam)} / ${f3(r.R)}`, ess: false},
     {t: eco ? 'f_pk nec.' : 'f_bk mín.', v: r => eco ? f3(r.fpkReq) : r.graute ? <Situacao tom="arm">{r.graute === 1 ? 'graute em todos os furos' : 'graute a cada 2 furos'}</Situacao> : !r.okC ? <Situacao tom="nok">f_pk {f3(r.fpkReq)}</Situacao> : (r.fbk ?? '> 24')},
     {t: 'Vento fora do plano', v: r => r.fora ? (r.fora.tens > r.fora.ftd ? <Situacao tom="arm">{r.foraBar}</Situacao> : `${f3(r.fora.tens)} ≤ ${f3(r.fora.ftd)}`) : '—', ess: false},
-    {t: 'Cisalhamento', v: r => r.plano ? `${f3(r.plano.tau)} ≤ ${f3(r.plano.fvd)}` : '—', ess: false},
+    {t: 'Cisalhamento', v: r => !r.plano ? '—' : r.plano.hor ? <Situacao tom="arm">{r.plano.hor.txt}</Situacao> : `${f3(r.plano.tau)} ≤ ${f3(r.plano.fvd)}`, ess: false},
     {t: 'Flexão no plano', v: r => r.plano ? (r.plano.As ? <Situacao tom="arm">A_s {f2(r.plano.As)} cm²/borda</Situacao> : 'sem tração') : '—', ess: false},
     {t: 'Situação', v: r => !r.ok ? <Situacao tom="nok">não atende</Situacao> : r.checks.some((c) => c.arm) ? <Situacao tom="arm">armar</Situacao> : <Situacao tom="ok">OK</Situacao>},
     {t: '', v: r => <button type="button" className="bt-link" onClick={e => { e.stopPropagation(); aoParede(r.p.l?.label ?? r.p.name); }}>na planta</button>}
@@ -84,7 +99,28 @@ export function PaginaAlvenaria({A, S, trocar, irPara, aoParede}: PropsPagina) {
 
   return (
     <div className="resultado">
-      <Conclusao tom={tom} titulo={titulo} texto={texto} acao={vergasAj.length ? <button type="button" className="bt-principal" onClick={() => setConfirmar(true)}>Aplicar sugestões de vergas</button> : undefined} />
+      <Conclusao tom={tom} titulo={titulo} texto={texto} acao={vergasAj.length || canaletasAj.length ? <>
+        {vergasAj.length ? <button type="button" className="bt-principal" onClick={() => setConfirmar(true)}>Aplicar sugestões de vergas</button> : null}
+        {canaletasAj.length ? <button type="button" className="bt-principal" onClick={() => setConfirmarCis(true)}>Aplicar canaletas</button> : null}
+      </> : undefined} />
+      {confirmarCis && (
+        <div className="fundo-modal centro" role="dialog" aria-modal="true" aria-label="Confirmar canaletas armadas ao cisalhamento" onKeyDown={e => { if (e.key === 'Escape') setConfirmarCis(false); }}>
+          <div className="dialogo" style={{width: 'min(640px, 100%)'}}>
+            <h2>Lançar canaletas armadas em {canaletasAj.length} trecho(s)?</h2>
+            <p className="vazio" style={{margin: 0}}>As fiadas abaixo passam a ser de canaleta grauteada com a barra indicada (cisalhamento no plano, NBR 16868-1, 11.4.3). Dá para desfazer com Ctrl+Z.</p>
+            <table className="ct"><thead><tr><th>Trecho</th><th>Fiadas</th><th>Armadura</th></tr></thead>
+              <tbody>{canaletasAj.map(r => <tr key={r.p.key + r.nivel.i}>
+                <td>{levels.length > 1 ? `${r.nivel.name} · ` : ''}{r.p.name}</td>
+                <td><b>{r.plano!.canaletas!.faltam.join(', ')}</b></td>
+                <td>{r.plano!.hor?.txt}</td>
+              </tr>)}</tbody></table>
+            <div className="acoes" style={{justifyContent: 'flex-end'}}>
+              <button type="button" className="bt-secundario" onClick={() => setConfirmarCis(false)} autoFocus>Cancelar</button>
+              <button type="button" className="bt-principal" onClick={() => { aplicarCanaletas(); setConfirmarCis(false); }}>Aplicar</button>
+            </div>
+          </div>
+        </div>
+      )}
       {confirmar && (
         <div className="fundo-modal centro" role="dialog" aria-modal="true" aria-label="Confirmar sugestões de vergas" onKeyDown={e => { if (e.key === 'Escape') setConfirmar(false); }}>
           <div className="dialogo" style={{width: 'min(640px, 100%)'}}>

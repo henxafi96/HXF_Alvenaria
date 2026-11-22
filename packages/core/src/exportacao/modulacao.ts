@@ -75,7 +75,9 @@ export function trechosDeCanaleta(l: Linha, k: number): [number, number][] {
  * Armadura horizontal da parede (ver o cabeçalho): cintas, vergas e contravergas, numeradas a partir de "inicio".
  * vergas/contras: itens de calcStructure (alv.vergas, alv.contra) desta parede e pavimento.
  */
-export function barrasHorizontais(l: Linha, el: string, opc: {inicio: number; esperaPhi?: number; barraCinta?: string; cob?: number; apoio: number; rep?: number; vergas: VergaAlvenaria[]; contras: ContravergaAlvenaria[]}): {linhas: LinhaFerro[]; barras: BarraHorizontal[]; notas: string[]} {
+export function barrasHorizontais(l: Linha, el: string, opc: {inicio: number; esperaPhi?: number; barraCinta?: string; cob?: number; apoio: number; rep?: number; vergas: VergaAlvenaria[]; contras: ContravergaAlvenaria[];
+  /** canaletas armadas ao cisalhamento no plano (fiada a partir de 0 → barra pedida pelo motor); a cinta dessa fiada usa a maior das duas áreas */
+  cisalhamento?: Map<number, {phi: number; A: number}>}): {linhas: LinhaFerro[]; barras: BarraHorizontal[]; notas: string[]} {
   const rep = opc.rep ?? 1, cob = opc.cob ?? 5, bc = lerBarra(opc.barraCinta ?? BARRA_CINTA_PADRAO) ?? {n: 1, phi: 10};
   const ancora = (phi: number) => Math.ceil((opc.esperaPhi ?? ESPERA_PADRAO_PHI) * phi / 10);
   const brutas: Omit<BarraHorizontal, 'pos'>[] = [], notas: string[] = [];
@@ -107,9 +109,12 @@ export function barrasHorizontais(l: Linha, el: string, opc: {inicio: number; es
     if (ov || oc) { if (!ov || k === ov.kVerga) abertura((ov ?? oc)!, ov ? 'verga' : 'contraverga', k); continue; }
     // cinta: ancora nas paredes que chegam às pontas (encontro ou quina); ponta livre com cobrimento
     const chegaEm = (u: number) => (u <= -l.t / 2 + 1.5 && l.startO.length > 0) || (u >= l.L + l.t / 2 - 1.5 && l.endO.length > 0) || l.nodes.some(nd => Math.abs(nd.d - u) <= l.t / 2 + 1.5);
-    const extA = chegaEm(a) ? ancora(bc.phi) : 0, extB = chegaEm(b) ? ancora(bc.phi) : 0;
+    // fiada armada ao cisalhamento no plano (NBR 16868-1, 11.4.3): a barra da cinta não pode ter área menor que a pedida
+    const cis = opc.cisalhamento?.get(k), areaBc = bc.n * Math.PI * bc.phi * bc.phi / 400;
+    const bk = cis && cis.A > areaBc + 1e-9 ? {n: 1, phi: cis.phi} : bc;
+    const extA = chegaEm(a) ? ancora(bk.phi) : 0, extB = chegaEm(b) ? ancora(bk.phi) : 0;
     const reto = b - a - (extA ? 0 : cob) - (extB ? 0 : cob);
-    brutas.push({tipo: 'cinta', k, a: a + (extA ? 0 : cob), b: b - (extB ? 0 : cob), extA, extB, n: bc.n, phi: bc.phi, comp: reto + extA + extB});
+    brutas.push({tipo: 'cinta', k, a: a + (extA ? 0 : cob), b: b - (extB ? 0 : cob), extA, extB, n: bk.n, phi: bk.phi, comp: reto + extA + extB});
     // verga ou contraverga dentro de uma cinta corrida: a barra dimensionada vai junto da barra da cinta
     for (const o of l.ops) {
       if (o.kVerga === k && o.pos >= a - 1 && o.pos + o.w <= b + 1) abertura(o, 'verga', k);

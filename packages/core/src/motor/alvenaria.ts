@@ -10,7 +10,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {fmt} from '../unidades';
 import {FBK_COMERCIAIS, TABELA_3_2, especificacao, faixaArgamassa} from '../alvenaria/materiais';
-import {armaduraCisalhamento, escolherArmaduraHorizontal, escolherEstribo, type EstriboAlvenaria, type ResultadoCisalhamento} from '../alvenaria/cisalhamento';
+import {armaduraCisalhamento, escolherArmaduraHorizontal, escolherEstribo, fiadasCisalhamento, fiadasSemCanaleta, type EstriboAlvenaria, type ResultadoCisalhamento} from '../alvenaria/cisalhamento';
 import {floorHeight, inRect, lineAt, onLine, stairInfo, type AberturaLinha, type InfoEscada, type Linha} from './paginacao';
 import type {Escada, Pavimento, Viga} from '../tipos';
 
@@ -276,7 +276,8 @@ export interface LinhaVerif {
   /** platibanda acima da laje que trava a parede: altura (cm), nível da laje (cm), esbeltez e vento em balanço */
   plat?: {hp: number; laje: number; lam: number; w: number; Mk: number; tens: number; ftd: number; AsM: number; sp: number | null} | null; platBar?: string;
   plano?: {V: number; M: number; tau: number; fvd: number; fvk: number; sc: number; st: number; ftd: number; As: number;
-    /** τ_vd > f_vd: armadura horizontal de cisalhamento (NBR 16868-1, 11.4.3) */ cis?: ResultadoCisalhamento; hor?: EstriboAlvenaria & {fiadas: number} | null} | null;
+    /** τ_vd > f_vd: armadura horizontal de cisalhamento (NBR 16868-1, 11.4.3) */ cis?: ResultadoCisalhamento; hor?: EstriboAlvenaria & {fiadas: number} | null;
+    /** fiadas da parede (a partir de 1) com a canaleta armada ao cisalhamento, e as que ainda não foram lançadas */ canaletas?: {fiadas: number[]; faltam: number[]}} | null;
   fbk?: number | null; okC?: boolean; graute?: number; fpkEf?: number; ok?: boolean;
 }
 type EspecNivel = Partial<EspecMat> & {fpk: number; fpks: number; [k: string]: unknown};
@@ -648,7 +649,13 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
             r.checks.push({k: 'cisalhamento', ok: okH, arm: okH, txt: okH
               ? `τ_vd = ${fmt3(tau)} > f_vd = ${fmt3(fvd)} MPa → V_s = ${fmt(cis.Vs)} kN, A_sw/s = ${fmt(hor!.aswNec, 4)} cm²/cm: ${hor!.txt}`
               : `τ_vd = ${fmt3(tau)} > f_vd = ${fmt3(fvd)} MPa; ${cis.why ?? `armadura horizontal não atende A_sw/s = ${fmt(cis.asw, 4)} cm²/cm`}`});
-            if (okH) W(`${p.name}: cisalhamento no plano pede armadura horizontal (${hor!.txt}), com as canaletas grauteadas nessas fiadas. O detalhamento automático ainda não desenha essa armadura.`);
+            if (okH) {
+              // canaletas armadas na parede: lançadas pelo usuário (fiadas de canaleta da parede) ou pelo botão da página
+              // Alvenaria; a barra delas sai no detalhamento com a área pedida (acoDasParedes, barrasHorizontais)
+              const fiadas = fiadasCisalhamento(p.l.nC, hor!.fiadas, !!C.respaldo), faltam = fiadasSemCanaleta(fiadas, p.l.bands, p.a, p.b);
+              r.plano.canaletas = {fiadas, faltam};
+              r.checks[r.checks.length - 1]!.txt += ` nas fiadas ${fiadas.join(', ')}${faltam.length ? ` (falta lançar: ${faltam.join(', ')})` : ''}`;
+            }
           }
           r.checks.push({k: 'tração no plano', ok: true, arm: As > 0, txt: As > 0 ? `σ_t = ${fmt3(st)} > ${fmt3(ftd)} MPa → A_s = ${fmt(As)} cm² por borda` : `σ_t = ${fmt3(st)} ≤ ${fmt3(ftd)} MPa`});
         }
@@ -844,6 +851,13 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
     }
   }
   out.vergas = [...vmap.values()]; out.contra = [...cmap.values()]; out.coxins = [...xmap.values()];
+  // canaletas armadas ao cisalhamento ainda não lançadas: aviso só da última passada das verificações de cada nível
+  // (verify pode rodar duas vezes quando a faixa da argamassa muda com o f_a especificado)
+  for (const Lv of out.levels) for (const r of Lv.rows) {
+    const c = r.plano?.canaletas, hor = r.plano?.hor; if (!c?.faltam.length || !hor) continue;
+    const pl = c.faltam.length > 1 ? 's' : '';
+    W(`${out.levels.length > 1 ? Lv.name + ' · ' : ''}${r.p.name}: o cisalhamento no plano pede canaleta armada (${hor.txt}) na${pl} fiada${pl} ${c.faltam.join(', ')}. Use "Aplicar canaletas" na página Alvenaria ou lance essas fiadas de canaleta na parede.`);
+  }
   out.levelsMeta = levels.map(L => ({i: L.i, name: L.name, f: L.f, z0: L.z0, z1: L.z1, Fx: L.Fx, Fy: L.Fy, B: {x: L.F.lat.x.B, y: L.F.lat.y.B}, sumI: {x: L.F.lat.x.sumI, y: L.F.lat.y.sumI}, n: {x: L.F.lat.x.ps.length, y: L.F.lat.y.ps.length}}));
   return out;
 }
