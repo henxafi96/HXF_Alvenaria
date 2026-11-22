@@ -35,7 +35,8 @@ describe('laje por ambiente', () => {
     const p = (a: [number, number], b: [number, number]) => f.walls.push(novaParede(f, {x: a[0], y: a[1]}, {x: b[0], y: b[1]}, 'estrutural', 'w' + f.walls.length)!);
     // L: 600 × 450 sem o canto (400–600, 250–450)
     p([0, 0], [600, 0]); p([600, 0], [600, 250]); p([400, 250], [600, 250]); p([400, 250], [400, 450]); p([0, 450], [400, 450]); p([0, 0], [0, 450]);
-    expect(ambienteEm(f, {x: 100, y: 100})).toEqual({erro: 'nao-retangular'});
+    // em L: faixas verticais (corte x = 400 de 250 cm) vencem as horizontais (corte y = 250 de 400 cm), mesmo nº de lajes
+    expect(ambienteEm(f, {x: 100, y: 100})).toEqual({erro: 'nao-retangular', partes: [{x1: 0, x2: 400, y1: 0, y2: 450}, {x1: 400, x2: 600, y1: 0, y2: 250}]});
     f.barras = [novaBarra(f, {x: 400, y: 0}, {x: 400, y: 250}, 'b')!];
     expect(ambienteEm(f, {x: 100, y: 100})).toEqual({ret: {x1: 0, y1: 0, x2: 400, y2: 450}});
     expect(ambienteEm(f, {x: 500, y: 100})).toEqual({ret: {x1: 400, y1: 0, x2: 600, y2: 250}});
@@ -51,5 +52,17 @@ describe('laje por ambiente', () => {
     expect(excluirElemento(f, 'barra', 'b')).toBe(true);
     expect(f.barras).toEqual([]);
     expect(excluirElemento(pavimentoVazio('F2', 'X'), 'barra', 'b')).toBe(false); // pavimento sem barras
+  });
+  it('ambiente em T e em U: o menor número de retângulos', () => {
+    const f = pavimentoVazio('F1', 'T');
+    const p = (a: [number, number], b: [number, number]) => f.walls.push(novaParede(f, {x: a[0], y: a[1]}, {x: b[0], y: b[1]}, 'estrutural', 'w' + f.walls.length)!);
+    // U aberto para cima: 0–600 × 0–400, sem o miolo 200–400 × 0–200
+    p([0, 0], [200, 0]); p([200, 0], [200, 200]); p([200, 200], [400, 200]); p([400, 0], [400, 200]); p([400, 0], [600, 0]);
+    p([600, 0], [600, 400]); p([0, 400], [600, 400]); p([0, 0], [0, 400]);
+    const a: any = ambienteEm(f, {x: 100, y: 300});
+    expect(a.erro).toBe('nao-retangular');
+    expect(a.partes).toHaveLength(3);
+    const area = a.partes.reduce((t: number, r: any) => t + (r.x2 - r.x1) * (r.y2 - r.y1), 0);
+    expect(area).toBe(600 * 400 - 200 * 200);
   });
 });
