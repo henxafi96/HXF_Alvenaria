@@ -19,8 +19,8 @@ const FAMILIES = {
     {name:'14×54', L:54, kind:'especial', uso:'T'},
     {name:'14×4 (pastilha)', L:4, kind:'compensador'},
     {name:'14×9 (compensador)', L:9, kind:'compensador'} ]},
-  // Catálogo BLB (2023): can = existe como canaleta U; soCan = só existe como canaleta; j = existe como bloco J
-  'blb29': { sys:'bloco', label:'BLB · Linha 14, família 29', grid:15, cat:'BLB', blocks:[
+  // Catálogo comercial (2023): can = existe como canaleta U; soCan = só existe como canaleta; j = existe como bloco J
+  'blc29': { sys:'bloco', label:'Comercial · Linha 14, família 29', grid:15, cat:'comercial', blocks:[
     {name:'14×29', L:29, kind:'inteiro', can:true},
     {name:'14×14', L:14, kind:'meio'},
     {name:'14×44', L:44, kind:'especial', uso:'T'},
@@ -29,7 +29,7 @@ const FAMILIES = {
     lines:{'9':[{name:'9×29', L:29, kind:'inteiro'}, {name:'9×39', L:39, kind:'especial', can:true}, {name:'9×19', L:19, kind:'especial'}, {name:'9×9 (compensador)', L:9, kind:'compensador'}],
            '11.5':[{name:'11,5×31,5', L:31.5, kind:'inteiro'}, {name:'11,5×19', L:19, kind:'meio'}, {name:'11,5×39', L:39, kind:'especial'}],
            '19':[{name:'19×39', L:39, kind:'inteiro', can:true}, {name:'19×19', L:19, kind:'meio', can:true}]} },
-  'blb39': { sys:'bloco', label:'BLB · Linha 14, família 39', grid:20, cat:'BLB', blocks:[
+  'blc39': { sys:'bloco', label:'Comercial · Linha 14, família 39', grid:20, cat:'comercial', blocks:[
     {name:'14×39', L:39, kind:'inteiro', can:true},
     {name:'14×19', L:19, kind:'meio', can:true, j:true},
     {name:'14×54', L:54, kind:'especial', uso:'T'},
@@ -39,7 +39,7 @@ const FAMILIES = {
     lines:{'9':[{name:'9×39', L:39, kind:'inteiro', can:true}, {name:'9×19', L:19, kind:'meio'}, {name:'9×29', L:29, kind:'especial'}, {name:'9×9 (compensador)', L:9, kind:'compensador'}],
            '11.5':[{name:'11,5×39', L:39, kind:'inteiro'}, {name:'11,5×19', L:19, kind:'meio', j:true}, {name:'11,5×31,5', L:31.5, kind:'especial'}],
            '19':[{name:'19×39', L:39, kind:'inteiro', can:true}, {name:'19×19', L:19, kind:'meio', can:true}]} },
-  'blb19': { sys:'bloco', label:'BLB · Linha 19 (família 39)', grid:20, t:19, cat:'BLB', blocks:[
+  'blc19': { sys:'bloco', label:'Comercial · Linha 19 (família 39)', grid:20, t:19, cat:'comercial', blocks:[
     {name:'19×39', L:39, kind:'inteiro', can:true},
     {name:'19×19', L:19, kind:'meio', can:true} ],
     lines:{'14':[{name:'14×39', L:39, kind:'inteiro', can:true}, {name:'14×19', L:19, kind:'meio', can:true, j:true}, {name:'14×54', L:54, kind:'especial', uso:'T'}, {name:'14×9 (compensador)', L:9, kind:'compensador'}],

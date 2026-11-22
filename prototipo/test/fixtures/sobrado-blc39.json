@@ -1,7 +1,7 @@
 {
  "config": {
   "system": "bloco",
-  "family": "blb39",
+  "family": "blc39",
   "joint": 1,
   "t": 14,
   "bh": 19,
@@ -570,6 +570,6 @@
   "blim": 500
  },
  "meta": {
-  "descricao": "Térreo + tipo ×2 (3 pavimentos), BLB linha 14 família 39, laje maciça 12 cm"
+  "descricao": "Térreo + tipo ×2 (3 pavimentos), comercial linha 14 família 39, laje maciça 12 cm"
  }
 }

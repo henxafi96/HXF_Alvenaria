@@ -13,7 +13,7 @@ import * as N from '../src/motor/index';
  *  · J da borda pela laje: aba alta ≥ 19 + e − 1 → laje 8: 27/19; laje 10: 29/19; laje 12: 31/19.
  */
 const w = (id: string, x1: number, y1: number, x2: number, y2: number) => ({id, name: id.toUpperCase(), x1, y1, x2, y2, kind: 'estrutural'});
-const projeto = (A: number, B: number, level = 280, esp = 10, config: any = {family: 'blb19'}) => N.migrate({config, floors: [{id: 'F1', name: 'T', repeat: 1,
+const projeto = (A: number, B: number, level = 280, esp = 10, config: any = {family: 'blc19'}) => N.migrate({config, floors: [{id: 'F1', name: 'T', repeat: 1,
   walls: [w('p1', 0, 0, A, 0), w('p2', A, 0, A, B), w('p3', 0, B, A, B), w('p4', 0, 0, 0, B), w('p5', 300, 0, 300, B)],
   openings: [], slabs: [{id: 's1', name: 'L1', x1: 0, y1: 0, x2: A, y2: B, esp, level}], beams: [], stairs: [], grout: [], pillars: [], niveis: []}]});
 const paginar = (...a: Parameters<typeof projeto>) => { const S: any = projeto(...a); return N.paginate(N.floorView(S, S.floors[0])) as any; };
@@ -24,7 +24,7 @@ const tiposJ = (l: any) => [...new Set(l.courses.flatMap((c: any) => c.pieces).f
 
 describe('linha 19 pelo catálogo comercial', () => {
   it('peças da família 19×39×19', () => {
-    const c = N.defaultConfig('blb19');
+    const c = N.defaultConfig('blc19');
     expect(c.blocks.map(b => [b.name, b.L, b.uso ?? null])).toEqual([['19×39', 39, null], ['19×19', 19, null], ['19×39 (contrafiamento L)', 39, 'L'], ['19×59 (contrafiamento T)', 59, 'T'],
       ['19×24 (contrafiamento compensador)', 24, null], ['19×9 (pastilha)', 9, null], ['19×6,5 (pastilha)', 6.5, null], ['19×4 (pastilha)', 4, null]]);
     expect(c.blocks.filter(b => b.can).map(b => b.L)).toEqual([39, 19, 39, 59]); // canaleta, meia canaleta e canaleta T
@@ -69,8 +69,8 @@ describe('linha 19 pelo catálogo comercial', () => {
     expect([linha(R, 'P1').nC, tiposJ(linha(R, 'P1'))]).toEqual([15, ['19/7']]);
   });
   it('arquivo gravado com a linha 19 antiga (só 19×39 e 19×19, sem J) ganha as peças novas ao abrir', () => {
-    const S: any = projeto(600, 440, 280, 10, {family: 'blb19', jotas: null, alt9: null, lines: {}, blocks: [{name: '19×39', L: 39, kind: 'inteiro', can: true, active: true}, {name: '19×19', L: 19, kind: 'meio', can: true, active: true}]});
-    expect(S.config.blocks.map((b: any) => b.name).sort()).toEqual(N.defaultConfig('blb19').blocks.map(b => b.name).sort());
+    const S: any = projeto(600, 440, 280, 10, {family: 'blc19', jotas: null, alt9: null, lines: {}, blocks: [{name: '19×39', L: 39, kind: 'inteiro', can: true, active: true}, {name: '19×19', L: 19, kind: 'meio', can: true, active: true}]});
+    expect(S.config.blocks.map((b: any) => b.name).sort()).toEqual(N.defaultConfig('blc19').blocks.map(b => b.name).sort());
     expect(S.config.blocks.filter((b: any) => b.j).length).toBe(2);
     expect(S.config.jotas.length).toBe(6);
     expect(S.config.alt9.length).toBe(6);

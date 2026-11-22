@@ -18,7 +18,7 @@ function iguais(a: unknown, b: unknown, vistos = new Map<object, object>()): boo
 const ler = (n: string) => prepararProjeto(JSON.parse(readFileSync(new URL(`../../../prototipo/test/fixtures/${n}.json`, import.meta.url), 'utf8')));
 
 describe('análise enviada pelo worker do cálculo', () => {
-  for (const n of ['casa-29', 'sobrado-blb39', 'escada-patamar', 'eco-125']) {
+  for (const n of ['casa-29', 'sobrado-blc39', 'escada-patamar', 'eco-125']) {
     it(`${n}: sem funções, a análise passa pelo structured clone e chega igual (exceto o projeto, que a tela já tem)`, () => {
       const S = ler(n), A = analisar(S), env = semFuncoes(A);
       if (A.alv) expect(() => structuredClone(A)).toThrow(); // as funções de ResultadoAlvenaria não atravessam
@@ -30,13 +30,13 @@ describe('análise enviada pelo worker do cálculo', () => {
     });
   }
   it('o valor que a tela lê nos dados é o mesmo das funções: fbkAt(i) = levels[i − 1].fbkReq', () => {
-    for (const n of ['casa-29', 'sobrado-blb39']) {
+    for (const n of ['casa-29', 'sobrado-blc39']) {
       const {alv} = analisar(ler(n));
       for (const L of alv!.levels) expect(alv!.levels[L.i - 1]!.fbkReq).toBe(alv!.fbkAt!(L.i));
     }
   });
   it('a análise não altera o projeto (o worker recebe uma cópia, então efeitos colaterais se perderiam)', () => {
-    for (const n of ['casa-29', 'sobrado-blb39', 'escada-patamar', 'eco-125']) {
+    for (const n of ['casa-29', 'sobrado-blc39', 'escada-patamar', 'eco-125']) {
       const S = ler(n), antes = JSON.stringify(S); analisar(S);
       expect(JSON.stringify(S)).toBe(antes);
     }

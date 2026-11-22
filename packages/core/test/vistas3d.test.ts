@@ -75,7 +75,7 @@ describe('corpos da cena (casa-29 com radier)', () => {
 
 describe('folha de vistas 3D e DXF', () => {
   it('última folha "Vistas 3D" com as 4 vistas em grade 2 × 2, "SEM ESCALA" e fora das escalas do carimbo', () => {
-    const {S, pag, alv, fund} = projeto('sobrado-blb39');
+    const {S, pag, alv, fund} = projeto('sobrado-blc39');
     const P = gerarPranchas({S, pag, alv, fund}, modeloPadrao(), {obra: 'S', cliente: '', endereco: '', revisao: '0', data: '', preliminar: false});
     const f = P[P.length - 1]!;
     expect(f.titulo).toBe('Vistas 3D'); expect(f.vistas.length).toBe(4); expect(f.escalas).toEqual([]); expect(f.avisos).toEqual([]);

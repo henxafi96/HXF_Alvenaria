@@ -25,7 +25,7 @@ const fiadas = (R: any) => R.lines.flatMap((l: any) => l.courses.filter((c: any)
 
 describe('modulação a partir dos cantos', () => {
   it('família 39 comercial fora do módulo (eixos 600 × 400): 14×34 em todo canto em que a parede passa; ajuste longe das quinas', () => {
-    const R = paginar('blb39', 600, 400);
+    const R = paginar('blc39', 600, 400);
     let cantos = 0;
     for (const {c} of fiadas(R)) for (const p of c.pieces) {
       if (p.endA === 'canto' || p.endB === 'canto') { cantos++; expect(p.name).toBe('14×34'); }
@@ -40,7 +40,7 @@ describe('modulação a partir dos cantos', () => {
     expect(R.lines.reduce((a: number, l: any) => a + l.prumo.filter((p: any) => p.tipo !== 'semT').length, 0)).toBe(0);
   });
   it('parede que passa nos dois cantos fora do módulo: 34 nas duas pontas, ajuste no meio (P1, fiada 1, 600 × 400)', () => {
-    const f1 = paginar('blb39', 600, 400).lines.find((l: any) => l.label === 'P1').courses[0].pieces;
+    const f1 = paginar('blc39', 600, 400).lines.find((l: any) => l.label === 'P1').courses[0].pieces;
     // faces externas: 600 + 14 = 614 = soma das peças + juntas de 1 cm
     expect(f1.map((p: any) => p.L).reduce((a: number, b: number) => a + b, 0) + (f1.length - 1)).toBe(614);
     expect([f1[0].name, f1[f1.length - 1].name]).toEqual(['14×34', '14×34']);
@@ -49,7 +49,7 @@ describe('modulação a partir dos cantos', () => {
     for (const i of idx) { expect(i).toBeGreaterThan(2); expect(i).toBeLessThan(f1.length - 3); }
   });
   it('linha 19 só com 19×39 e 19×19 (sem compensador), fora do módulo (610 × 550): o vão de 9 cm vira graute no meio da parede, não na quina', () => {
-    const R = paginar('blb19', 610, 550, S => { S.config.blocks = S.config.blocks.filter((b: any) => b.name === '19×39' || b.name === '19×19'); });
+    const R = paginar('blc19', 610, 550, S => { S.config.blocks = S.config.blocks.filter((b: any) => b.name === '19×39' || b.name === '19×19'); });
     const p1 = R.lines.find((l: any) => l.label === 'P1');
     // faces externas 610 + 19 = 629 = 15 × 39 + 19 + 9 (graute) + 16 juntas de 1 cm; módulo 20 deixa sobra de 9 cm
     for (const {l, c} of fiadas(R)) for (const p of c.pieces) if (p.kind === 'comp') {

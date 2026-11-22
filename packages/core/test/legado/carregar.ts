@@ -1,7 +1,8 @@
 /**
  * Cópia congelada do motor do protótipo na versão de cálculo 0.11.0 (antes da migração), carregada como os
  * scripts concatenados originais. Serve de referência para os testes de equivalência de cada módulo migrado.
- * Não editar estes arquivos.
+ * Não editar estes arquivos. Única exceção (22/11/2026, decisão do dono para abrir o código): os identificadores e
+ * rótulos das famílias comerciais em engine.js passaram de "blb"/"BLB" para "blc"/"Comercial", sem nenhuma conta mudar.
  */
 import {readFileSync} from 'node:fs';
 const ARQS = ['engine', 'calc', 'conc', 'norma', 'fund'];

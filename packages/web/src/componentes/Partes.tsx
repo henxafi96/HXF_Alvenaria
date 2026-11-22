@@ -17,7 +17,7 @@ export function Cabecalho({nome, detalhe, aoAbrir, aoExemplo, aoSalvar, aoPremis
       <div className="cab-projeto"><strong>{nome}</strong><span>{detalhe}</span></div>
       <div className="cab-acoes">
         <select className="bt-cab" aria-label="Abrir um exemplo" onChange={e => { if (e.target.value) aoExemplo(e.target.value); e.target.value = ''; }} defaultValue="">
-          <option value="" disabled>Novo ou exemplo…</option><option value="assistente">Novo projeto (assistente)…</option><option value="vazio">Projeto vazio (mesma família)</option><option value="casa-29">Casa térrea (família 29)</option><option value="sobrado-blb39">Sobrado com 3 pavimentos (família 39 comercial)</option>
+          <option value="" disabled>Novo ou exemplo…</option><option value="assistente">Novo projeto (assistente)…</option><option value="vazio">Projeto vazio (mesma família)</option><option value="casa-29">Casa térrea (família 29)</option><option value="sobrado-blc39">Sobrado com 3 pavimentos (família 39 comercial)</option>
         </select>
         <button type="button" className="bt-cab" aria-pressed={premissas} onClick={aoPremissas}>Premissas</button>
         <button type="button" className="bt-cab" onClick={() => arq.current?.click()}>Abrir projeto</button>

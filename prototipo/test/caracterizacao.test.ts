@@ -5,7 +5,7 @@ import {describe, it, expect} from 'vitest';
 import {readFileSync} from 'node:fs';
 import {resumo} from './resumo';
 const fx = (n: string) => JSON.parse(readFileSync(new URL(`./fixtures/${n}.json`, import.meta.url), 'utf8'));
-const CASOS: [string, ('estaca' | 'sapata' | 'radier')?][] = [['casa-29', 'estaca'], ['sobrado-blb39', 'sapata'], ['escada-patamar', 'radier'], ['eco-125']];
+const CASOS: [string, ('estaca' | 'sapata' | 'radier')?][] = [['casa-29', 'estaca'], ['sobrado-blc39', 'sapata'], ['escada-patamar', 'radier'], ['eco-125']];
 describe('caracterização do protótipo', () => {
   for (const [nome, fund] of CASOS) it(nome, async () => {
     await expect(JSON.stringify(resumo(fx(nome), fund), null, 2)).toMatchFileSnapshot(`./__snapshots__/${nome}.json`);

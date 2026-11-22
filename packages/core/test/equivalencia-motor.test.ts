@@ -70,7 +70,7 @@ describe('motor/concreto.ts ≡ conc.js 0.11.0', () => {
     ['C40, CAA III, comercial, sem continuidade', (S: any) => { S.conc = {fck: 40, caa: 'III', grupo: 'com', contMacica: false, cLaje: 3.5, cViga: 4}; }],
     ['C20, cobrimento abaixo do mínimo', (S: any) => { S.conc = {fck: 20, caa: 'IV', cLaje: 2, cViga: 2.5}; }]
   ];
-  for (const nome of ['casa-29', 'sobrado-blb39', 'escada-patamar']) for (const [v, mod] of variantes) {
+  for (const nome of ['casa-29', 'sobrado-blc39', 'escada-patamar']) for (const [v, mod] of variantes) {
     it(`${nome} · ${v}`, () => {
       const S0 = fx(nome); mod(S0);
       const a = pipeline(O, S0), b = pipeline(O, S0);
@@ -108,7 +108,7 @@ describe('motor/alvenaria.ts ≡ calc.js 0.11.0', () => {
     ['f_bk e prisma fixados no térreo', (S: any) => { const f = S.floors[0]; S.calc = {...(S.calc || {}), matLv: {[f.id + '#0']: {fbk: 6, fpk: 5, fgk: 25}}}; }],
     ['três pavimentos tipo', (S: any) => { S.floors[S.floors.length - 1].repeat = 3; }]
   ];
-  for (const nome of ['casa-29', 'sobrado-blb39', 'escada-patamar', 'eco-125']) for (const [v, mod] of variantes) {
+  for (const nome of ['casa-29', 'sobrado-blc39', 'escada-patamar', 'eco-125']) for (const [v, mod] of variantes) {
     it(`${nome} · ${v}`, () => {
       const S0 = fx(nome); mod(S0);
       const a = rodar(O, S0), b = rodar(N, S0);
@@ -130,10 +130,10 @@ describe('motor/fundacoes.ts ≡ fund.js 0.11.0', () => {
     ['casa-29', 'estaca', undefined, () => {}],
     ['casa-29', 'estaca', undefined, (F, els) => { els.blocos.forEach((b: any, i: number) => { b.n = 1 + (i % 4); }); F.estacas[0].Padm = null; }],
     ['casa-29', 'estaca', undefined, (F, els) => { els.blocos.forEach((b: any, i: number) => { b.n = 3 + (i % 2); b.dir = i % 2 ? 'y' : 'x'; }); F.estacas.push({id: 'e2', nome: 'E2', tipo: 'helice', D: 40, L: 10, Padm: 600}); els.blocos.forEach((b: any, i: number) => { if (i % 3 === 0) b.est = 'e2'; }); }],
-    ['sobrado-blb39', 'sapata', 'isolada', () => {}],
-    ['sobrado-blb39', 'sapata', 'isolada', (F, els) => { F.Es = 12; F.nu = 0.35; F.wlim = 15; F.blim = 600; els.sapatas.forEach((s: any, i: number) => { if (i % 2) { s.B = 120; s.h = 40; } }); }],
-    ['sobrado-blb39', 'sapata', 'corrida', () => {}],
-    ['sobrado-blb39', 'sapata', 'corrida', (F, els) => { F.Es = 8; els.baldrames.forEach((b: any, i: number) => { if (i % 2) b.Bc = 70; }); }],
+    ['sobrado-blc39', 'sapata', 'isolada', () => {}],
+    ['sobrado-blc39', 'sapata', 'isolada', (F, els) => { F.Es = 12; F.nu = 0.35; F.wlim = 15; F.blim = 600; els.sapatas.forEach((s: any, i: number) => { if (i % 2) { s.B = 120; s.h = 40; } }); }],
+    ['sobrado-blc39', 'sapata', 'corrida', () => {}],
+    ['sobrado-blc39', 'sapata', 'corrida', (F, els) => { F.Es = 8; els.baldrames.forEach((b: any, i: number) => { if (i % 2) b.Bc = 70; }); }],
     ['escada-patamar', 'radier', undefined, () => {}],
     ['escada-patamar', 'radier', undefined, F => { F.Es = 15; }],
     ['escada-patamar', 'radier', undefined, F => { F.kv = 20000; F.radBb = 20; F.radHb = 40; }],
@@ -190,8 +190,8 @@ describe('motor/paginacao.ts ≡ engine.js 0.11.0', () => {
       slabs: [{id: 's1', name: 'L1', x1: 0, y1: 0, x2: W, y2: H, esp: 10, level: 280}], beams: [], stairs: [], grout: [{id: 'g1', wallId: 'p4', type: 'ponto', pos: 150}], pillars: [], niveis: []}]};
     extra(S); return S;
   };
-  for (const f of ['casa-29', 'sobrado-blb39', 'escada-patamar', 'eco-125']) it(`projeto ${f}`, () => { igual(fx(f)); });
-  const famílias = ['29', '39', 'blb29', 'blb39', 'blb19', 'e125', 'e15'];
+  for (const f of ['casa-29', 'sobrado-blc39', 'escada-patamar', 'eco-125']) it(`projeto ${f}`, () => { igual(fx(f)); });
+  const famílias = ['29', '39', 'blc29', 'blc39', 'blc19', 'e125', 'e15'];
   const medidas: [number, number, number, number][] = [[600, 450, 300, 240], [735, 510, 285, 195], [900, 600, 450, 300], [420, 360, 210, 165]];
   famílias.forEach(fam => medidas.forEach(([W, H, xi, yi]) => it(`planta ${fam} ${W}×${H}`, () => { igual(planta(fam, W, H, xi, yi)); })));
   const variantes: [string, (S: any) => void][] = [
@@ -203,16 +203,16 @@ describe('motor/paginacao.ts ≡ engine.js 0.11.0', () => {
     ['nível intermediário com laje de patamar', S => { const f = S.floors[0]; f.niveis = [{id: 'n1', name: 'N1', z: 140}]; f.slabs.push({id: 's2', name: 'LP', x1: 300, y1: 0, x2: 600, y2: 120, esp: 10, level: 140, nv: 'n1'}); }],
     ['bloco T desativado', S => { S.config = {family: '29', blocks: [{name: '14×29', L: 29, kind: 'inteiro', active: true}, {name: '14×14', L: 14, kind: 'meio', active: true}, {name: '14×44', L: 44, kind: 'especial', uso: 'T', active: false}]}; }]
   ];
-  variantes.forEach(([nome, mod]) => it(`variante: ${nome}`, () => { igual(planta('39', 600, 450, 300, 240, mod)); igual(planta('blb29', 735, 510, 285, 195, mod)); }));
+  variantes.forEach(([nome, mod]) => it(`variante: ${nome}`, () => { igual(planta('39', 600, 450, 300, 240, mod)); igual(planta('blc29', 735, 510, 285, 195, mod)); }));
   it('fill isolado: trechos de 1 a 300 cm, com vizinhas, graute, encontros e canaletas', () => {
-    const fam = O.defaultConfig('blb39').blocks;
+    const fam = O.defaultConfig('blc39').blocks;
     for (let R = 1; R <= 300; R += 7) for (const ends of [['canto', 'ab'], ['enc', 'fim'], ['no', 'canto']]) {
       const args = [R, fam, 1, [[R / 3, 1], [R / 2, 0.6]], [R / 4], ends, {nodes: [R / 2], t: 14, canal: [[0, R / 2]], canalFull: R > 150, jreq: R % 2 === 1}];
       expect((N as any).fill(...JSON.parse(JSON.stringify(args)))).toEqual(O.fill(...args));
     }
   });
   it('migrate e configurações padrão', () => {
-    for (const fam of [undefined, '29', '39', 'blb29', 'blb39', 'blb19', 'e125', 'e15', 'xx']) expect((N as any).defaultConfig(fam)).toEqual(O.defaultConfig(fam));
+    for (const fam of [undefined, '29', '39', 'blc29', 'blc39', 'blc19', 'e125', 'e15', 'xx']) expect((N as any).defaultConfig(fam)).toEqual(O.defaultConfig(fam));
     const antigo = {config: {family: '39', blocks: [{name: '14×39', L: 39, kind: 'inteiro', active: true}, {name: '14×54', L: 54, kind: 'especial', active: true}]}, walls: [{id: 'w', x1: 0, y1: 0, x2: 100, y2: 0}], slabs: [{tipo: 'premoldada'}]};
     // única diferença intencional: cobrimento + Ø/2 da alvenaria armada (calc.cob) 4 → 5 cm, decisão do revisor de 11/11/2026
     const velho = O.migrate(JSON.parse(JSON.stringify(antigo))); velho.calc.cob = 5;

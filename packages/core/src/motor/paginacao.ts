@@ -124,7 +124,7 @@ export const FAMILIES: Record<string, Familia> = {
   // Famílias comerciais genéricas (peças usuais de fábrica, sem fabricante): canaletas U, blocos J e altura 9.
   // Conferidas com dois catálogos de mercado (12/11/2026): o 14×34 existe com altura cheia (canto L em todas as
   // fiadas, amarração da família 39) e há o compensador 14×5.
-  'blb29': {sys: 'bloco', label: 'Comercial · Linha 14, família 29', grid: 15, cat: 'comercial', blocks: [
+  'blc29': {sys: 'bloco', label: 'Comercial · Linha 14, família 29', grid: 15, cat: 'comercial', blocks: [
     {name: '14×29', L: 29, kind: 'inteiro', can: true},
     {name: '14×14', L: 14, kind: 'meio'},
     {name: '14×44', L: 44, kind: 'especial', uso: 'T'},
@@ -134,7 +134,7 @@ export const FAMILIES: Record<string, Familia> = {
   lines: {'9': [{name: '9×29', L: 29, kind: 'inteiro'}, {name: '9×39', L: 39, kind: 'especial', can: true}, {name: '9×19', L: 19, kind: 'especial'}, {name: '9×9 (compensador)', L: 9, kind: 'compensador'}],
     '11.5': [{name: '11,5×31,5', L: 31.5, kind: 'inteiro'}, {name: '11,5×19', L: 19, kind: 'meio'}, {name: '11,5×39', L: 39, kind: 'especial'}],
     '19': [{name: '19×39', L: 39, kind: 'inteiro', can: true}, {name: '19×19', L: 19, kind: 'meio', can: true}]}},
-  'blb39': {sys: 'bloco', label: 'Comercial · Linha 14, família 39', grid: 20, cat: 'comercial', jotas: JOTAS, blocks: [
+  'blc39': {sys: 'bloco', label: 'Comercial · Linha 14, família 39', grid: 20, cat: 'comercial', jotas: JOTAS, blocks: [
     {name: '14×39', L: 39, kind: 'inteiro', can: true},
     {name: '14×19', L: 19, kind: 'meio', can: true, j: true},
     {name: '14×54', L: 54, kind: 'especial', uso: 'T'},
@@ -148,7 +148,7 @@ export const FAMILIES: Record<string, Familia> = {
   // Linha 19: catálogo comercial, família 19×39×19 (dono, 12/11/2026). Com parede de 19 o canto amarra com o
   // próprio 19×39 (19 + 1 + 19), lançado como "contrafiamento L" para a modulação partir dele; T com 19×59
   // (20 + 19 + 20); ajuste com o contrafiamento compensador 19×24 e as pastilhas 4, 6,5 e 9.
-  'blb19': {sys: 'bloco', label: 'Comercial · Linha 19 (família 39)', grid: 20, t: 19, cat: 'comercial', jotas: JOTAS_19, blocks: [
+  'blc19': {sys: 'bloco', label: 'Comercial · Linha 19 (família 39)', grid: 20, t: 19, cat: 'comercial', jotas: JOTAS_19, blocks: [
     {name: '19×39', L: 39, kind: 'inteiro', can: true, j: true},
     {name: '19×19', L: 19, kind: 'meio', can: true, j: true},
     {name: '19×39 (contrafiamento L)', L: 39, kind: 'especial', uso: 'L', can: true},
@@ -236,9 +236,15 @@ export function normFloorData(f: any): any {
   for (const k of ['openings', 'stairs', 'grout', 'pillars', 'niveis']) f[k] = f[k] || [];
   return f;
 }
+/**
+ * Identificadores antigos das famílias comerciais (decisão do dono de 22/11/2026: "blc", de bloco, sem nome de
+ * fabricante). Arquivos gravados com o identificador antigo abrem com o novo; as peças e as contas são as mesmas.
+ */
+export const FAMILIAS_RENOMEADAS: Readonly<Record<string, string>> = {blb29: 'blc29', blb39: 'blc39', blb19: 'blc19'};
 /** completa e atualiza um projeto lido (arquivos antigos, padrões novos) */
 export function migrate(S: any): any {
   const c0 = S.config || {};
+  if (typeof c0.family === 'string' && FAMILIAS_RENOMEADAS[c0.family]) c0.family = FAMILIAS_RENOMEADAS[c0.family];
   const base = defaultConfig(FAMILIES[c0.family] ? c0.family : (c0.system === 'ecologico' ? 'e125' : '29'));
   S.config = {...base, ...c0};
   // projetos antigos: acrescenta função de encontro (T/L) e compensadores das famílias comerciais
