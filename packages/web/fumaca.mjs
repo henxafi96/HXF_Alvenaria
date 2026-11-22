@@ -6,7 +6,7 @@ import {extname, join, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright-core';
 const dist = join(dirname(fileURLToPath(import.meta.url)), 'dist');
-const TIPOS = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json'};
+const TIPOS = {'.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2'};
 const srv = createServer(async (req, res) => {
   const p = join(dist, decodeURIComponent((req.url || '/').split('?')[0]).replace(/\/$/, '/index.html'));
   try { res.writeHead(200, {'content-type': TIPOS[extname(p)] || 'application/octet-stream'}); res.end(await readFile(p)); } catch { res.writeHead(404); res.end(); }
@@ -19,6 +19,8 @@ pg.on('console', m => { if (m.type() === 'error') erros.push('console: ' + m.tex
 await pg.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
 const passo = async (nome, fn) => { try { await fn(); } catch (e) { erros.push(`${nome}: ${e.message.split('\n').slice(0, process.env.FUMACA_FOTOS ? 4 : 1).join(' ')}`); if (process.env.FUMACA_FOTOS) await pg.screenshot({path: `${process.env.FUMACA_FOTOS}/${nome}.png`}).catch(() => {}); } };
 await pg.goto(url); await pg.waitForTimeout(800);
+// fonte embutida: carrega todas as partes (latim, acentos, símbolos) antes dos cliques, para o texto não mudar de largura no meio de um passo
+await pg.evaluate(async () => { await document.fonts.load('16px "Saira Variable"', 'AaÁáÇçÕõ×÷·—…▣Ø'); await document.fonts.load('bold 16px "Saira Variable"', 'AaÁáÇç×Ø'); await document.fonts.ready; });
 await passo('planta', async () => { await pg.locator('[aria-label="Parede P5"] rect').first().click(); await pg.getByRole('heading', {name: 'Parede P5'}).waitFor({timeout: 3000}); });
 // clique em coordenadas da planta (cm)
 const tela = (x, y) => pg.evaluate(([x, y]) => { const s = document.querySelector('.desenho svg'), p = s.createSVGPoint(); p.x = x; p.y = y; const q = p.matrixTransform(s.getScreenCTM()); return [q.x, q.y]; }, [x, y]);
@@ -166,6 +168,19 @@ await passo('organizar pranchas', async () => {
 });
 await passo('pendências', async () => { await pg.locator('.bt-pend').click(); await pg.getByRole('dialog').waitFor({timeout: 15000}); await pg.getByRole('button', {name: 'Fechar'}).click(); });
 await passo('exemplo', async () => { await pg.selectOption('select[aria-label="Abrir um exemplo"]', 'sobrado-blc39'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 15000}).catch(async () => { await pg.keyboard.press('1'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 15000}); }); });
+await passo('salvar e abrir', async () => {
+  // Salvar baixa o projeto (navegador); Abrir projeto lê o arquivo de volta e o título passa a ter o nome do arquivo
+  await pg.waitForFunction(() => document.title.endsWith('— HXF Alvenaria') && !document.title.includes('*'), null, {timeout: 5000});
+  const [d] = await Promise.all([pg.waitForEvent('download'), pg.getByRole('button', {name: 'Salvar', exact: true}).click()]);
+  if (!d.suggestedFilename().endsWith('.hxf.json')) throw new Error('nome do arquivo: ' + d.suggestedFilename());
+  const texto = await readFile(await d.path(), 'utf8'), P = JSON.parse(texto);
+  if (P.config.family !== 'blc39' || !P.meta.schema || !P.meta.calc) throw new Error('arquivo salvo incompleto');
+  P.meta.descricao = 'Sobrado reaberto';
+  const [fc] = await Promise.all([pg.waitForEvent('filechooser'), pg.getByRole('button', {name: 'Abrir projeto'}).click()]);
+  await fc.setFiles({name: 'sobrado.hxf.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(P))});
+  await pg.getByText('Sobrado reaberto').first().waitFor({timeout: 5000});
+  await pg.waitForFunction(() => document.title === 'sobrado.hxf.json — HXF Alvenaria', null, {timeout: 5000});
+});
 await passo('quadrante', async () => {
   // planta base com paredes de 15 cm (faces 615 × 465): referência no canto da face + quadrante → eixo a 7,5 × 7,5
   const R = (x1, y1, x2, y2) => [x1, -y1, x2, -y2];
@@ -183,6 +198,6 @@ await passo('quadrante', async () => {
   if (ws.join(' ') !== '7.5,7.5,607.5,7.5 607.5,7.5,607.5,457.5') throw new Error('paredes por quadrante fora do eixo: ' + ws.join(' '));
 });
 await b.close(); srv.close();
-const reais = erros.filter(e => !/fonts\.googleapis|ERR_FAILED/.test(e));
+const reais = erros.filter(e => !/ERR_FAILED/.test(e));
 if (reais.length) { console.error('falhou:\n' + reais.join('\n')); process.exit(1); }
-console.log('fumaça do frontend: ok (planta, lançamento, laje por ambiente, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, elevação, entregáveis, folha própria, organizar pranchas, pendências, exemplo, quadrante)');
+console.log('fumaça do frontend: ok (planta, lançamento, laje por ambiente, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, elevação, entregáveis, folha própria, organizar pranchas, pendências, exemplo, salvar e abrir, quadrante)');

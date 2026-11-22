@@ -14,6 +14,7 @@ import {FolhaPropria} from './FolhaPropria';
 import type {Analise} from '../estado/analise';
 import {Campo, Dois} from './Campos';
 import {Conclusao} from './ResultadoComum';
+import {plataforma, type FiltroArquivo} from '../plataforma';
 
 const CHAVE_MODELO = 'hxf-modelo-exportacao';
 /** cores ACI mais usadas (para a amostra ao lado do número) */
@@ -27,10 +28,15 @@ export function modeloInicial(S: any): ModeloExportacao {
   return {...m, camadas: {...base.camadas, ...(salvo.camadas || {}), ...(S.exportacao?.camadas || {})}, pranchas: {...base.pranchas, ...(salvo.pranchas || {}), ...(S.exportacao?.pranchas || {})}};
 }
 
-function baixar(nome: string, bytes: Uint8Array, tipo: string) {
-  const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], {type: tipo}));
-  const a = document.createElement('a'); a.href = url; a.download = nome; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+/** entregáveis: no navegador, download; no desktop, caixa "Salvar como" */
+const FILTROS = {
+  pdf: {nome: 'PDF', extensoes: ['pdf'], tipo: 'application/pdf'},
+  dxf: {nome: 'DXF (AutoCAD 2018)', extensoes: ['dxf'], tipo: 'application/dxf'},
+  xlsx: {nome: 'Planilha do Excel', extensoes: ['xlsx'], tipo: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'},
+  docx: {nome: 'Documento do Word', extensoes: ['docx'], tipo: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}
+} satisfies Record<string, FiltroArquivo>;
+function baixar(nome: string, bytes: Uint8Array, filtro: FiltroArquivo) {
+  plataforma.salvarArquivo(bytes, nome, filtro).catch(e => { window.alert('Não foi possível gravar o arquivo: ' + (e as Error).message); });
 }
 const nomeArquivo = (s: string) => (s || 'projeto').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '');
 
@@ -62,12 +68,12 @@ export function Entregaveis({A, S, calculando = false, trocar, aoPendencias}: {A
   const setM = (o: Partial<ModeloExportacao>) => { const N = JSON.parse(JSON.stringify(S)); N.exportacao = {...M, ...o}; trocar(N); };
   const setMeta = (k: string, v: string) => { const N = JSON.parse(JSON.stringify(S)); N.meta = {...(N.meta || {}), [k]: v}; trocar(N); };
   const setCamada = (c: CamadaId, o: Partial<{nome: string; cor: number}>) => setM({camadas: {...M.camadas, [c]: {...M.camadas[c], ...o}}});
-  const pdf = () => baixar(`${nomeArquivo(D.obra)}-pranchas.pdf`, bytesCp1252(escreverPdf(pranchas, D.obra || 'HXF Alvenaria')), 'application/pdf');
+  const pdf = () => baixar(`${nomeArquivo(D.obra)}-pranchas.pdf`, bytesCp1252(escreverPdf(pranchas, D.obra || 'HXF Alvenaria')), FILTROS.pdf);
   // DXF AutoCAD 2018: desenhos em escala real no modelo e uma aba de layout por prancha, com as janelas nas escalas;
   // o PDF sai do mesmo documento
-  const dxf = () => baixar(`${nomeArquivo(D.obra)}-pranchas.dxf`, new TextEncoder().encode(escreverDxf2018(documentoCad(pranchas, M))), 'application/dxf');
-  const lm = () => baixar(`${nomeArquivo(D.obra)}-lista-de-materiais.xlsx`, xlsxListaMateriais(E, D, M), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-  const mem = () => baixar(`${nomeArquivo(D.obra)}-memorial-de-calculo.docx`, docxMemorial(E, D, M), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  const dxf = () => baixar(`${nomeArquivo(D.obra)}-pranchas.dxf`, new TextEncoder().encode(escreverDxf2018(documentoCad(pranchas, M))), FILTROS.dxf);
+  const lm = () => baixar(`${nomeArquivo(D.obra)}-lista-de-materiais.xlsx`, xlsxListaMateriais(E, D, M), FILTROS.xlsx);
+  const mem = () => baixar(`${nomeArquivo(D.obra)}-memorial-de-calculo.docx`, docxMemorial(E, D, M), FILTROS.docx);
   const avisos = pranchas.flatMap(p => p.avisos);
 
   return (

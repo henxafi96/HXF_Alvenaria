@@ -1,0 +1,56 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "HXF Alvenaria",
+  "version": "0.1.0",
+  "identifier": "com.hxf.alvenaria",
+  "build": {
+    "frontendDist": "../../web/dist",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "npm run dev -w @hxf/web",
+    "beforeBuildCommand": "npm run build -w @hxf/web"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "HXF Alvenaria",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1024,
+        "minHeight": 640,
+        "center": true,
+        "maximized": true,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "category": "Productivity",
+    "copyright": "Copyright (C) 2026 HXF",
+    "license": "GPL-3.0-or-later",
+    "licenseFile": "../../../LICENSE",
+    "shortDescription": "Alvenaria estrutural: paginação, dimensionamento e detalhamento",
+    "longDescription": "Paginação, dimensionamento e detalhamento de alvenaria estrutural (NBR 16868), com concreto armado complementar (NBR 6118) e fundações (NBR 6122). Software livre (GNU GPL v3 ou posterior), sem garantia: a responsabilidade técnica pelo projeto é do usuário.",
+    "windows": {
+      "nsis": {
+        "languages": ["PortugueseBR"],
+        "installMode": "currentUser"
+      },
+      "wix": {
+        "language": "pt-BR"
+      }
+    }
+  }
+}

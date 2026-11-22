@@ -1,6 +1,6 @@
 /* Componentes da área de trabalho: cabeçalho, etapas, ferramentas, seletor de vista, painéis laterais e pendências. */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import {useRef, type ReactNode} from 'react';
+import type {ReactNode} from 'react';
 import {fmt} from '@hxf/core';
 import type {Linha, ResultadoPaginacao} from '@hxf/core/motor';
 import type {Analise, Etapa, EtapaId, Gravidade, Pendencia} from '../estado/analise';
@@ -9,20 +9,32 @@ import {FERRAMENTAS, type FerramentaId} from '../estado/lancamento';
 
 const Icone = ({d, tam = 16}: {d: ReactNode; tam?: number}) => <svg aria-hidden="true" width={tam} height={tam} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.6}>{d}</svg>;
 
-export function Cabecalho({nome, detalhe, aoAbrir, aoExemplo, aoSalvar, aoPremissas, premissas}: {nome: string; detalhe: string; aoAbrir: (txt: string) => void; aoExemplo: (k: string) => void; aoSalvar: () => void; aoPremissas: () => void; premissas: boolean}) {
-  const arq = useRef<HTMLInputElement>(null);
+/**
+ * Cabeçalho: projeto, exemplos, premissas e arquivo. `aoSalvarComo` e `recentes` só vêm no app desktop; no navegador,
+ * Salvar baixa o arquivo.
+ */
+export function Cabecalho({nome, detalhe, alterado, aoAbrir, aoExemplo, aoSalvar, aoSalvarComo, recentes, aoRecente, aoPremissas, premissas}: {
+  nome: string; detalhe: string; alterado?: boolean; aoAbrir: () => void; aoExemplo: (k: string) => void; aoSalvar: () => void;
+  aoSalvarComo?: () => void; recentes?: string[]; aoRecente?: (caminho: string) => void; aoPremissas: () => void; premissas: boolean;
+}) {
   return (
     <header className="cab">
       <div className="logo"><b>HXF</b> Alvenaria</div>
-      <div className="cab-projeto"><strong>{nome}</strong><span>{detalhe}</span></div>
+      <div className="cab-projeto"><strong>{nome}{alterado ? <span className="alterado" title="Alterações não salvas"> *</span> : null}</strong><span>{detalhe}</span></div>
       <div className="cab-acoes">
         <select className="bt-cab" aria-label="Abrir um exemplo" onChange={e => { if (e.target.value) aoExemplo(e.target.value); e.target.value = ''; }} defaultValue="">
           <option value="" disabled>Novo ou exemplo…</option><option value="assistente">Novo projeto (assistente)…</option><option value="vazio">Projeto vazio (mesma família)</option><option value="casa-29">Casa térrea (família 29)</option><option value="sobrado-blc39">Sobrado com 3 pavimentos (família 39 comercial)</option>
         </select>
         <button type="button" className="bt-cab" aria-pressed={premissas} onClick={aoPremissas}>Premissas</button>
-        <button type="button" className="bt-cab" onClick={() => arq.current?.click()}>Abrir projeto</button>
-        <input ref={arq} type="file" accept=".json,application/json" hidden onChange={async e => { const f = e.target.files?.[0]; if (f) aoAbrir(await f.text()); e.target.value = ''; }} />
-        <button type="button" className="bt-principal" onClick={aoSalvar}>Salvar</button>
+        {recentes && recentes.length > 0 && aoRecente && (
+          <select className="bt-cab" aria-label="Abrir um projeto recente" defaultValue="" onChange={e => { if (e.target.value) aoRecente(e.target.value); e.target.value = ''; }}>
+            <option value="" disabled>Recentes…</option>
+            {recentes.map(c => <option key={c} value={c} title={c}>{c.split(/[\\/]/).pop()}</option>)}
+          </select>
+        )}
+        <button type="button" className="bt-cab" onClick={aoAbrir} title="Ctrl+O">Abrir projeto</button>
+        {aoSalvarComo && <button type="button" className="bt-cab" onClick={aoSalvarComo} title="Ctrl+Shift+S">Salvar como…</button>}
+        <button type="button" className="bt-principal" onClick={aoSalvar} title="Ctrl+S">Salvar</button>
       </div>
     </header>
   );

@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import {useCallback, useEffect, useMemo, useState} from 'react';
-import {fmt, SCHEMA_VERSION, CALC_VERSION, excluirElemento, excluirFundacao, type PavimentoL, type ConfigLancamento, type TipoElemento, type TipoFundacao} from '@hxf/core';
+import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {fmt, CALC_VERSION, excluirElemento, excluirFundacao, type PavimentoL, type ConfigLancamento, type TipoElemento, type TipoFundacao} from '@hxf/core';
 import {prepararProjeto, type EtapaId} from './estado/analise';
 import {useAnalise} from './estado/useAnalise';
 import {floorView, paginate} from '@hxf/core/motor';
@@ -20,6 +20,7 @@ import {Entregaveis} from './componentes/Entregaveis';
 import {Planta} from './vistas/Planta';
 import {chaveElemento3D, Vista3D, type Fund3D, type Opcoes3D} from './vistas/Vista3D';
 import {CHAVE, guardarReserva} from './estado/armazenamento';
+import {plataforma, nomeSugerido, serializarProjeto, atualizarRecentes, tituloJanela, type ArquivoSalvo} from './plataforma';
 import casa from './exemplos/casa-29.json';
 import sobrado from './exemplos/sobrado-blc39.json';
 
@@ -43,6 +44,11 @@ function inicial(): any {
 export function App() {
   const ed = useEditor(inicial);
   const S = ed.S;
+  /** arquivo do projeto em edição (desktop: caminho no disco) e o projeto como estava na última gravação ou abertura */
+  const [doc, setDoc] = useState<ArquivoSalvo>({nome: '', caminho: null});
+  const [salvo, setSalvo] = useState<any>(() => S);
+  const [recentes, setRecentes] = useState<string[]>(() => plataforma.lerRecentes());
+  const alterado = S !== salvo;
   const [pav, setPav] = useState<string>(() => S.active ?? S.floors[0].id);
   const [vista, setVista] = useState<Vista>('planta');
   const [fiada, setFiada] = useState(1);
@@ -149,15 +155,67 @@ export function App() {
     return () => window.removeEventListener('keydown', tecla);
   }, [vista, R.maxC, ed, planta, ferramenta, setFerramenta, sel, excluirSel, pend.aberta, emFundacao, pagina, assistente, alternarQuadrante]);
 
-  const carregar = (bruto: unknown) => {
-    try { const N = prepararProjeto(bruto); ed.trocar(N); setPav(N.floors[0].id); setSel(null); setErro(null); setAberturas(n => n + 1); }
+  /** `arquivo`: de onde o projeto veio (nada para exemplos e assistente, que começam sem arquivo) */
+  const carregar = (bruto: unknown, arquivo: ArquivoSalvo = {nome: '', caminho: null}) => {
+    try {
+      const N = prepararProjeto(bruto); ed.trocar(N); setPav(N.floors[0].id); setSel(null); setErro(null); setAberturas(n => n + 1);
+      setDoc(arquivo); setSalvo(N); if (arquivo.caminho) registrarRecente(arquivo.caminho);
+    } catch (e) { setErro('Não foi possível abrir o arquivo: ' + (e as Error).message); }
+  };
+  const registrarRecente = (caminho: string, tirar = false) => setRecentes(l => {
+    const n = tirar ? l.filter(c => c !== caminho) : atualizarRecentes(l, caminho); plataforma.gravarRecentes(n); return n;
+  });
+  /** no desktop, trocar de projeto com alteração não salva pede confirmação (no navegador o projeto fica no armazenamento) */
+  const podeDescartar = async () => !plataforma.desktop || !alterado
+    || plataforma.confirmar('Há alterações não salvas neste projeto. Descartar e continuar?', 'HXF Alvenaria', 'Descartar', 'Cancelar');
+  const abrirTexto = (texto: string, arquivo: ArquivoSalvo) => {
+    let bruto: unknown;
+    try { bruto = JSON.parse(texto); } catch { setErro('O arquivo não é um projeto válido (JSON).'); return; }
+    carregar(bruto, arquivo);
+  };
+  const abrir = async () => {
+    if (!(await podeDescartar())) return;
+    try { const r = await plataforma.abrirProjeto(); if (r) abrirTexto(r.texto, r); }
     catch (e) { setErro('Não foi possível abrir o arquivo: ' + (e as Error).message); }
   };
-  const salvar = () => {
-    const dado = {...S, meta: {...(S.meta || {}), schema: SCHEMA_VERSION, calc: CALC_VERSION, salvo: new Date().toISOString()}};
-    const url = URL.createObjectURL(new Blob([JSON.stringify(dado, null, 1)], {type: 'application/json'}));
-    const a = document.createElement('a'); a.href = url; a.download = `${(S.meta?.descricao || 'projeto').replace(/[^\w-]+/g, '-')}.hxf.json`; a.click(); URL.revokeObjectURL(url);
+  const abrirRecente = async (caminho: string) => {
+    if (!(await podeDescartar())) return;
+    try { const r = await plataforma.lerProjeto(caminho); abrirTexto(r.texto, r); }
+    catch { setErro(`Não foi possível abrir ${caminho}. O arquivo foi movido ou apagado; ele saiu da lista de recentes.`); registrarRecente(caminho, true); }
   };
+  const abrirModelo = async (N: unknown) => { if (await podeDescartar()) carregar(N); };
+  const salvar = async (comoNovo = false) => {
+    try {
+      const r = await plataforma.salvarProjeto(serializarProjeto(S), doc.nome || nomeSugerido(S), comoNovo ? null : doc.caminho);
+      if (!r) return;
+      setDoc(r); setSalvo(S); if (r.caminho) registrarRecente(r.caminho);
+    } catch (e) { setErro('Não foi possível salvar o arquivo: ' + (e as Error).message); }
+  };
+  // atalhos de arquivo (valem também dentro dos campos): Ctrl+S, Ctrl+Shift+S (desktop) e Ctrl+O
+  const atalhos = useRef({abrir, salvar}); atalhos.current = {abrir, salvar};
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === 's') { e.preventDefault(); void atalhos.current.salvar(e.shiftKey && plataforma.desktop); }
+      else if (k === 'o') { e.preventDefault(); void atalhos.current.abrir(); }
+    };
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  }, []);
+  // título da janela com o nome do arquivo e "*" quando há alteração não salva
+  const nomeDoc = doc.nome || S.meta?.descricao || 'Projeto sem nome';
+  useEffect(() => { plataforma.definirTitulo(tituloJanela(nomeDoc, alterado)); }, [nomeDoc, alterado]);
+  // desktop: confirmar antes de fechar com alteração não salva
+  const alteradoRef = useRef(alterado); alteradoRef.current = alterado;
+  useEffect(() => plataforma.aoPedirFechar(async () => !alteradoRef.current
+    || plataforma.confirmar('Há alterações não salvas neste projeto. Fechar sem salvar?', 'HXF Alvenaria', 'Fechar sem salvar', 'Cancelar')), []);
+  // desktop: cópia de segurança do projeto em edição, 5 s depois da última mudança
+  useEffect(() => {
+    if (!plataforma.desktop) return;
+    const t = setTimeout(() => { void plataforma.copiaDeSeguranca(JSON.stringify(S)).catch(() => { /* segue sem cópia */ }); }, 5000);
+    return () => clearTimeout(t);
+  }, [S]);
 
   /** ir para uma parede (rótulo do alinhamento) em qualquer pavimento */
   const irParede = (rotulo: string) => {
@@ -175,9 +233,11 @@ export function App() {
   return (
     <div className="app">
       <Cabecalho nome={S.meta?.descricao || 'Projeto sem nome'} detalhe={`família ${S.config.family} · ${nPav} pavimento(s) · cálculo ${CALC_VERSION}${calculando ? ' · calculando…' : ''}`}
-        aoAbrir={txt => { try { carregar(JSON.parse(txt)); } catch { setErro('O arquivo não é um projeto válido (JSON).'); } }}
+        alterado={alterado} aoAbrir={() => { void abrir(); }}
+        aoSalvarComo={plataforma.desktop ? () => { void salvar(true); } : undefined}
+        recentes={plataforma.desktop ? recentes : undefined} aoRecente={c => { void abrirRecente(c); }}
         aoPremissas={() => setPagina(x => x === 'premissas' ? 'trabalho' : 'premissas')} premissas={pagina === 'premissas'}
-        aoExemplo={k => k === 'assistente' ? setAssistente(true) : carregar(k === 'vazio' ? {config: S.config, floors: [{id: 'F1', name: 'Térreo', repeat: 1}], meta: {descricao: 'Projeto novo'}} : EXEMPLOS[k])} aoSalvar={salvar} />
+        aoExemplo={k => k === 'assistente' ? void podeDescartar().then(ok => { if (ok) setAssistente(true); }) : void abrirModelo(k === 'vazio' ? {config: S.config, floors: [{id: 'F1', name: 'Térreo', repeat: 1}], meta: {descricao: 'Projeto novo'}} : EXEMPLOS[k])} aoSalvar={() => { void salvar(); }} />
       <BarraEtapas etapas={A.etapas} atual={etapa} aoEscolher={e => {
         setEtapa(e);
         if (e === 'alvenaria' || e === 'concreto' || e === 'fundacoes' || e === 'entregaveis') { setPagina(e); return; }

@@ -1,0 +1,49 @@
+/** Operações que dependem de onde o programa roda: navegador (site de demonstração) ou app desktop (Tauri). */
+
+export interface ArquivoAberto {
+  texto: string;
+  /** nome do arquivo, para o título */
+  nome: string;
+  /** caminho no disco (desktop); null no navegador */
+  caminho: string | null;
+}
+
+export interface ArquivoSalvo {
+  nome: string;
+  caminho: string | null;
+}
+
+export interface FiltroArquivo {
+  nome: string;
+  extensoes: string[];
+  /** tipo MIME, para o download no navegador */
+  tipo: string;
+}
+
+export interface Plataforma {
+  readonly desktop: boolean;
+  /** escolher e ler um projeto; null se o usuário cancelar */
+  abrirProjeto(): Promise<ArquivoAberto | null>;
+  /** ler um projeto pelo caminho (lista de recentes, desktop) */
+  lerProjeto(caminho: string): Promise<ArquivoAberto>;
+  /**
+   * Gravar o projeto. Com `caminho`, grava por cima sem perguntar (desktop); sem ele, pede o lugar ("Salvar como")
+   * ou, no navegador, baixa o arquivo. null se o usuário cancelar.
+   */
+  salvarProjeto(texto: string, nomeSugerido: string, caminho: string | null): Promise<ArquivoSalvo | null>;
+  /** gravar um entregável (PDF, DXF, .xlsx, .docx); false se o usuário cancelar */
+  salvarArquivo(bytes: Uint8Array, nomeSugerido: string, filtro: FiltroArquivo): Promise<boolean>;
+  /** pergunta sim/não; true na resposta afirmativa */
+  confirmar(mensagem: string, titulo: string, sim: string, nao: string): Promise<boolean>;
+  definirTitulo(titulo: string): void;
+  /**
+   * Registrar o que fazer quando o usuário pede para fechar a janela (desktop). `podeFechar` devolve false para
+   * manter a janela aberta. Devolve a função que cancela o registro.
+   */
+  aoPedirFechar(podeFechar: () => Promise<boolean>): () => void;
+  /** cópia de segurança do projeto em edição na pasta de dados do programa (desktop; no navegador não faz nada) */
+  copiaDeSeguranca(texto: string): Promise<void>;
+  /** lista de recentes guardada entre as sessões */
+  lerRecentes(): string[];
+  gravarRecentes(lista: string[]): void;
+}
