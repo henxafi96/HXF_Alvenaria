@@ -13,7 +13,7 @@ import {nomePeca} from '../src/resultados/quantitativo';
  */
 const casa = (level: number, esp: number) => {
   const w = (id: string, x1: number, y1: number, x2: number, y2: number) => ({id, name: id.toUpperCase(), x1, y1, x2, y2, kind: 'estrutural'});
-  const S: any = N.migrate({config: {family: 'blb39'}, floors: [{id: 'F1', name: 'Térreo', repeat: 1,
+  const S: any = N.migrate({config: {family: 'blc39'}, floors: [{id: 'F1', name: 'Térreo', repeat: 1,
     walls: [w('p1', 0, 0, 600, 0), w('p2', 600, 0, 600, 450), w('p3', 0, 450, 600, 450), w('p4', 0, 0, 0, 450), w('p5', 300, 0, 300, 450)],
     openings: [], slabs: [{id: 's1', name: 'L1', x1: 0, y1: 0, x2: 600, y2: 450, esp, level}], beams: [], stairs: [], grout: [], pillars: [], niveis: []}]});
   return N.paginate(N.floorView(S, S.floors[0])) as any;
@@ -43,7 +43,7 @@ describe('bloco J por espessura da laje e J 19/9 no lugar da fiada de compensaç
   });
   it('sem jotas na configuração (família sem J comercial) o respaldo a 290 volta à compensação', () => {
     const w = (id: string, x1: number, y1: number, x2: number, y2: number) => ({id, name: id.toUpperCase(), x1, y1, x2, y2, kind: 'estrutural'});
-    const S: any = N.migrate({config: {family: 'blb39'}, floors: [{id: 'F1', name: 'T', repeat: 1, walls: [w('p1', 0, 0, 600, 0), w('p2', 600, 0, 600, 450), w('p3', 0, 450, 600, 450), w('p4', 0, 0, 0, 450)],
+    const S: any = N.migrate({config: {family: 'blc39'}, floors: [{id: 'F1', name: 'T', repeat: 1, walls: [w('p1', 0, 0, 600, 0), w('p2', 600, 0, 600, 450), w('p3', 0, 450, 600, 450), w('p4', 0, 0, 0, 450)],
       openings: [], slabs: [{id: 's1', name: 'L1', x1: 0, y1: 0, x2: 600, y2: 450, esp: 10, level: 290}], beams: [], stairs: [], grout: [], pillars: [], niveis: []}]});
     S.config.jotas = null;
     const R: any = N.paginate(N.floorView(S, S.floors[0]));

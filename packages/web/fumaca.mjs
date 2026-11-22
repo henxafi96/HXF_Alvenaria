@@ -165,7 +165,7 @@ await passo('organizar pranchas', async () => {
   await pg.locator('.etapa', {hasText: 'Lançamento'}).click();
 });
 await passo('pendências', async () => { await pg.locator('.bt-pend').click(); await pg.getByRole('dialog').waitFor({timeout: 15000}); await pg.getByRole('button', {name: 'Fechar'}).click(); });
-await passo('exemplo', async () => { await pg.selectOption('select[aria-label="Abrir um exemplo"]', 'sobrado-blb39'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 15000}).catch(async () => { await pg.keyboard.press('1'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 15000}); }); });
+await passo('exemplo', async () => { await pg.selectOption('select[aria-label="Abrir um exemplo"]', 'sobrado-blc39'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 15000}).catch(async () => { await pg.keyboard.press('1'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 15000}); }); });
 await passo('quadrante', async () => {
   // planta base com paredes de 15 cm (faces 615 × 465): referência no canto da face + quadrante → eixo a 7,5 × 7,5
   const R = (x1, y1, x2, y2) => [x1, -y1, x2, -y2];

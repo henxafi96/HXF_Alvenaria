@@ -50,7 +50,7 @@ describe('junta vertical da parede', () => {
 
 describe('peças em uso no projeto', () => {
   it('peça desligada não entra na paginação', () => {
-    let S: any = projeto('blb39');
+    let S: any = projeto('blc39');
     expect(pag(S).lines.flatMap((l: any) => l.courses.flatMap((c: any) => c.pieces)).some((p: any) => p.name === '14×34')).toBe(true);
     S = ativarPeca(S, null, '14×34', false);
     expect(S.config.blocks.find((b: any) => b.name === '14×34').active).toBe(false);
@@ -59,7 +59,7 @@ describe('peças em uso no projeto', () => {
     expect(R.lines[0].blockSet).not.toContain('14×34');
   });
   it('linha por espessura também liga e desliga; avisos sem bloco inteiro e sem peça', () => {
-    let S: any = projeto('blb39');
+    let S: any = projeto('blc39');
     S = ativarPeca(S, '9', '9×39', false);
     expect(S.config.lines['9'].find((b: any) => b.name === '9×39').active).toBe(false);
     expect(avisosPecas(S.config)).toEqual(['Linha 9: nenhum bloco inteiro ativo — a modulação cai em meios blocos, especiais ou graute']);

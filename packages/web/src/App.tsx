@@ -21,9 +21,9 @@ import {Planta} from './vistas/Planta';
 import {chaveElemento3D, Vista3D, type Fund3D, type Opcoes3D} from './vistas/Vista3D';
 import {CHAVE, guardarReserva} from './estado/armazenamento';
 import casa from './exemplos/casa-29.json';
-import sobrado from './exemplos/sobrado-blb39.json';
+import sobrado from './exemplos/sobrado-blc39.json';
 
-const EXEMPLOS: Record<string, unknown> = {'casa-29': casa, 'sobrado-blb39': sobrado};
+const EXEMPLOS: Record<string, unknown> = {'casa-29': casa, 'sobrado-blc39': sobrado};
 const teclas = (l: typeof FERRAMENTAS): Record<string, FerramentaId> => Object.fromEntries(l.map(f => [f.tecla.toLowerCase(), f.id]));
 const TECLAS = teclas(FERRAMENTAS), TECLAS_FUND = teclas(FERRAMENTAS_FUND);
 

@@ -12,7 +12,7 @@ import {alturaPlatibanda, pressaoDinamica} from '../src/motor/alvenaria';
  */
 const w = (id: string, x1: number, y1: number, x2: number, y2: number, h: number | null) => ({id, name: id.toUpperCase(), x1, y1, x2, y2, kind: 'estrutural', h});
 const calcular = (hBorda: number | null) => {
-  const S: any = N.migrate({config: {family: 'blb39'}, floors: [{id: 'F1', name: 'T', repeat: 1,
+  const S: any = N.migrate({config: {family: 'blc39'}, floors: [{id: 'F1', name: 'T', repeat: 1,
     walls: [w('p1', 0, 0, 600, 0, hBorda), w('p2', 600, 0, 600, 440, hBorda), w('p3', 0, 440, 600, 440, hBorda), w('p4', 0, 0, 0, 440, hBorda), w('p5', 300, 0, 300, 440, null)],
     openings: [], slabs: [{id: 's1', name: 'L1', x1: 0, y1: 0, x2: 600, y2: 440, esp: 10, level: 280}], beams: [], stairs: [], grout: [], pillars: [], niveis: []}]});
   const RES: any = {F1: N.paginate(N.floorView(S, S.floors[0]))};
