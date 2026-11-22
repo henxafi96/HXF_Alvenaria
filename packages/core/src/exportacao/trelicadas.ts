@@ -15,10 +15,12 @@ import {fmt} from '../unidades';
 import type {ResultadoPaginacao} from '../motor/paginacao';
 import type {LinhaFerro} from '../motor/norma';
 import type {ResultadoLaje} from '../motor/concreto';
-import {limitesDe, type CamadaId, type Desenho, type Primitiva} from './desenho';
+import {limitesDe, type CamadaId, type Desenho, type Primitiva, type TipoArmadura} from './desenho';
 import {tabelaDesenho} from './modulacao';
 
 const T = (x: number, y: number, h: number, s: string, al: 'esq' | 'centro' | 'dir' = 'esq', negrito = false, c: CamadaId = 'texto', rot?: number): Primitiva => ({t: 'texto', c, x, y, h, s, al, negrito, rot});
+/** tipo de armadura nas primitivas da camada de armadura (arquivo .hxfd) */
+const K = (arm: TipoArmadura, ps: Primitiva[]): Primitiva[] => ps.map(p => (p.c === 'armadura' ? {...p, arm} : p));
 const ret = (c: CamadaId, x0: number, y0: number, x1: number, y1: number, fundo?: [number, number, number]): Primitiva => ({t: 'poli', c, pts: [x0, y0, x1, y0, x1, y1, x0, y1], fechada: true, fundo});
 
 /** um tipo de vigota: painel, direção, quantidade, comprimento, treliça e barra adicional */
@@ -55,11 +57,11 @@ export function vigotasDosPaineis(lajes: readonly ResultadoLaje[], prefixo: stri
 export function desenhoPlantaVigotas(R: Pick<ResultadoPaginacao, 'lines'>, tipos: readonly TipoVigota[], titulo: string, telas: ReturnType<typeof telasNegativas> = []): Desenho {
   const prims: Primitiva[] = [];
   for (const t of telas) {
-    prims.push({t: 'poli', c: 'armadura', pts: [t.x1, -t.y1, t.x2, -t.y1, t.x2, -t.y2, t.x1, -t.y2], fechada: true, fundo: [0.93, 0.95, 1]});
-    prims.push({t: 'linha', c: 'armadura', x1: t.x1, y1: -t.y1, x2: t.x2, y2: -t.y2, tracejado: true});
+    prims.push(...K('neg', [{t: 'poli', c: 'armadura', pts: [t.x1, -t.y1, t.x2, -t.y1, t.x2, -t.y2, t.x1, -t.y2], fechada: true, fundo: [0.93, 0.95, 1]}]));
+    prims.push(...K('neg', [{t: 'linha', c: 'armadura', x1: t.x1, y1: -t.y1, x2: t.x2, y2: -t.y2, tracejado: true}]));
   }
   // chamada em cada faixa, ao longo do maior lado (faixa vertical → texto girado 90°)
-  for (const t of telas) { const v = t.y2 - t.y1 > t.x2 - t.x1; prims.push(T((t.x1 + t.x2) / 2 + (v ? -4 : 0), -(t.y1 + t.y2) / 2 + (v ? 0 : -4), 9, `Tela ${TELA_NEGATIVA.nome} (negativo)`, 'centro', true, 'armadura', v ? 90 : undefined)); }
+  for (const t of telas) { const v = t.y2 - t.y1 > t.x2 - t.x1; prims.push(...K('neg', [T((t.x1 + t.x2) / 2 + (v ? -4 : 0), -(t.y1 + t.y2) / 2 + (v ? 0 : -4), 9, `Tela ${TELA_NEGATIVA.nome} (negativo)`, 'centro', true, 'armadura', v ? 90 : undefined)])); }
   for (const l of R.lines) {
     const t = l.t;
     prims.push(l.o === 'H' ? ret('referencia', l.x1 - t / 2, -(l.y1 + t / 2), l.x1 + l.L + t / 2, -(l.y1 - t / 2)) : ret('referencia', l.x1 - t / 2, -(l.y1 + l.L + t / 2), l.x1 + t / 2, -(l.y1 - t / 2)));
@@ -69,8 +71,8 @@ export function desenhoPlantaVigotas(R: Pick<ResultadoPaginacao, 'lines'>, tipos
     const p = v.p;
     if (!feitos.has(v.laje)) { prims.push(ret('concreto', p.x1, -p.y2, p.x2, -p.y1)); feitos.add(v.laje); }
     for (const s of v.posicoes) {
-      if (v.dd === 'x') prims.push({t: 'linha', c: 'armadura', x1: p.x1, y1: -(p.y1 + s), x2: p.x2, y2: -(p.y1 + s)});
-      else prims.push({t: 'linha', c: 'armadura', x1: p.x1 + s, y1: -p.y1, x2: p.x1 + s, y2: -p.y2});
+      if (v.dd === 'x') prims.push(...K('trel', [{t: 'linha', c: 'armadura', x1: p.x1, y1: -(p.y1 + s), x2: p.x2, y2: -(p.y1 + s)}]));
+      else prims.push(...K('trel', [{t: 'linha', c: 'armadura', x1: p.x1 + s, y1: -p.y1, x2: p.x1 + s, y2: -p.y2}]));
     }
     const rot = `${v.nome} - ${v.n} x ${fmt(v.comp, 0)}`, cx = (p.x1 + p.x2) / 2, cy = -(p.y1 + p.y2) / 2;
     if (v.dd === 'x') prims.push(ret('texto', cx - rot.length * 5.5 / 2 - 4, cy - 4, cx + rot.length * 5.5 / 2 + 4, cy + 14, [1, 1, 1]), T(cx, cy, 10, rot, 'centro', true));
@@ -85,15 +87,15 @@ export function desenhoPlantaVigotas(R: Pick<ResultadoPaginacao, 'lines'>, tipos
  */
 export function desenhoVigota(v: TipoVigota): Desenho {
   const prims: Primitiva[] = [], L = v.comp, h = v.hTrelica, passo = 20;
-  prims.push({t: 'linha', c: 'armadura', x1: 0, y1: h, x2: L, y2: h}, {t: 'linha', c: 'armadura', x1: 0, y1: 0, x2: L, y2: 0});
+  prims.push(...K('trel', [{t: 'linha', c: 'armadura', x1: 0, y1: h, x2: L, y2: h}, {t: 'linha', c: 'armadura', x1: 0, y1: 0, x2: L, y2: 0}]));
   const pts: number[] = [];
   for (let x = 0, i = 0; x <= L + 0.1; x += passo / 2, i++) pts.push(Math.min(x, L), i % 2 ? h : 0);
-  prims.push({t: 'poli', c: 'armadura', pts, fechada: false});
-  prims.push(T(L / 2, h + 6, 9, `${v.n} ${v.trelica} C=${fmt(L, 0)}`, 'centro', true, 'armadura'));
+  prims.push(...K('trel', [{t: 'poli', c: 'armadura', pts, fechada: false}]));
+  prims.push(...K('trel', [T(L / 2, h + 6, 9, `${v.n} ${v.trelica} C=${fmt(L, 0)}`, 'centro', true, 'armadura')]));
   prims.push({t: 'linha', c: 'cota', x1: 0, y1: -10, x2: L, y2: -10}, {t: 'linha', c: 'cota', x1: 0, y1: -14, x2: 0, y2: -6}, {t: 'linha', c: 'cota', x1: L, y1: -14, x2: L, y2: -6}, T(L / 2, -8, 8, fmt(L, 0), 'centro', false, 'cota'));
   if (v.adicional) {
     const a = v.adicional, x0 = (L - a.comp) / 2;
-    prims.push({t: 'linha', c: 'armadura', x1: x0, y1: -30, x2: x0 + a.comp, y2: -30}, T(L / 2, -27, 8, `${v.n * a.n} ${a.pos} Ø${fmt(a.phi, 1)} C=${fmt(a.comp, 0)} (adicional, ${a.n} por nervura)`, 'centro', true, 'armadura'), T(L / 2, -41, 7, fmt(a.comp, 0), 'centro', false, 'cota'));
+    prims.push(...K('pos', [{t: 'linha', c: 'armadura', x1: x0, y1: -30, x2: x0 + a.comp, y2: -30}, T(L / 2, -27, 8, `${v.n * a.n} ${a.pos} Ø${fmt(a.phi, 1)} C=${fmt(a.comp, 0)} (adicional, ${a.n} por nervura)`, 'centro', true, 'armadura'), T(L / 2, -41, 7, fmt(a.comp, 0), 'centro', false, 'cota')]));
   }
   return {titulo: `${v.nome} (${v.laje}) - ${v.n} unidades`, prims, limites: limitesDe(prims)};
 }
@@ -106,10 +108,10 @@ export function desenhoSecaoTrelicada(v: Pick<TipoVigota, 'ie' | 'bw' | 'capa' |
     const x = i * ie;
     prims.push(ret('concreto', x, 0, x + bw, hn, [0.82, 0.83, 0.82]));
     const ht = Math.min(v.hTrelica, h - 1.5), xm = x + bw / 2;
-    prims.push({t: 'poli', c: 'armadura', pts: [xm - bw * 0.3, 1.5, xm, 1.5 + ht, xm + bw * 0.3, 1.5, xm - bw * 0.3, 1.5], fechada: false});
+    prims.push(...K('trel', [{t: 'poli', c: 'armadura', pts: [xm - bw * 0.3, 1.5, xm, 1.5 + ht, xm + bw * 0.3, 1.5, xm - bw * 0.3, 1.5], fechada: false}]));
     if (i < 2) prims.push(ret('bloco', x + bw, 0, x + ie, hn, v.ench === 'ceramica' ? [0.9, 0.62, 0.5] : [0.97, 0.97, 0.94]), T(x + bw + (ie - bw) / 2, hn / 2 - 1.5, 3, v.ench === 'ceramica' ? 'Cerâmica' : 'EPS', 'centro'));
   }
-  prims.push({t: 'linha', c: 'armadura', x1: 1, y1: hn + capa / 2, x2: W - 1, y2: hn + capa / 2, tracejado: true});
+  prims.push(...K('dist', [{t: 'linha', c: 'armadura', x1: 1, y1: hn + capa / 2, x2: W - 1, y2: hn + capa / 2, tracejado: true}]));
   const cv = (y0: number, y1: number, rot: string) => prims.push({t: 'linha', c: 'cota', x1: W + 4, y1: y0, x2: W + 4, y2: y1}, {t: 'linha', c: 'cota', x1: W + 2, y1: y0, x2: W + 6, y2: y0}, {t: 'linha', c: 'cota', x1: W + 2, y1: y1, x2: W + 6, y2: y1}, T(W + 7, (y0 + y1) / 2 - 1.2, 3, rot, 'esq', false, 'cota'));
   cv(0, hn, `${fmt(hn)} (enchimento)`); cv(hn, h, `${fmt(capa)} (capa)`);
   prims.push({t: 'linha', c: 'cota', x1: 0, y1: -4, x2: ie, y2: -4}, T(ie / 2, -8, 3, `intereixo ${fmt(ie)}`, 'centro', false, 'cota'));

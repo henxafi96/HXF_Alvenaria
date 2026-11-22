@@ -1,11 +1,12 @@
-/* Entregáveis: desenhos, pranchas (NBR 10068), DXF lido de volta pelo próprio leitor e estrutura do PDF. */
+/* Entregáveis: desenhos, lista de desenhos com os metadados do .hxfd, arquivo .hxfd (formato HXF Desenhos) e opções de exportação. */
 import {describe, expect, it} from 'vitest';
+import {readFileSync} from 'node:fs';
 import {
-  desenhoFiada, desenhoElevacao, escalaQueCabe, areaUtil, larguraColuna, modeloPadrao, gerarPranchas, escreverDxf, escreverPdf, textoPdf, larguraTexto,
-  lerDxf, bytesCp1252, limitesDe, limitesNaFolha, tituloDaVista, novaParede, novaLaje, novaAbertura, pavimentoVazio, type DadosProjeto,
-  CALC_VERSION
+  desenhoFiada, desenhoElevacao, modeloPadrao, normalizarModelo, desenhosDoProjeto, arquivoHxfd, entidadesHxfd, funcaoDoTraco, textoHxfd,
+  novaParede, novaLaje, novaAbertura, pavimentoVazio, type DadosProjeto, CALC_VERSION
 } from '../src';
-import {defaultConfig, migrate, paginate, floorView} from '../src/motor';
+import {lerHxfd, validarHxfd} from '@hxf/formato';
+import {defaultConfig, migrate, paginate, floorView, calcStructure, concAll, fundAll, fundAutoEls} from '../src/motor';
 
 const C = defaultConfig('29');
 function casa() {
@@ -34,124 +35,107 @@ describe('desenhos', () => {
   });
 });
 
-describe('pranchas', () => {
-  it('A3: área útil de 380 mm de largura (420 − 25 − 10 − 5 − 5)', () => { const A = areaUtil('A3'); expect(A.x1 - A.x0).toBe(375); });
-  it('escala: 6 m a 1:50 cabem (120 mm); 30 m vão para 1:100 (300 mm ≤ 375 mm)', () => {
-    expect(escalaQueCabe({x0: 0, y0: 0, x1: 600, y1: 450}, 50, 'A3', true)).toEqual({escala: 50, cabe: true});
-    expect(escalaQueCabe({x0: 0, y0: 0, x1: 3000, y1: 450}, 50, 'A3', true)).toEqual({escala: 100, cabe: true});
-    expect(escalaQueCabe({x0: 0, y0: 0, x1: 3000, y1: 450}, 50, 'A3', false)).toEqual({escala: 50, cabe: false});
+/** projeto-exemplo calculado (paginação, alvenaria, concreto e fundação), como a interface faz */
+function exemplo(nome: string) {
+  const S = migrate(JSON.parse(readFileSync(new URL(`../../../prototipo/test/fixtures/${nome}.json`, import.meta.url), 'utf8')));
+  const pag: Record<string, any> = Object.fromEntries(S.floors.map((f: any) => [f.id, paginate(floorView(S, f))]));
+  let alv = calcStructure(S, pag);
+  if (!S.fund.els?.radiers?.length && !S.fund.els?.blocos?.length) { S.fund.els = fundAutoEls(S, pag, alv, 'radier'); alv = calcStructure(S, pag); }
+  return {S, pag, alv, conc: concAll(S, pag, alv), fund: fundAll(S, pag, alv)} as any;
+}
+
+describe('lista de desenhos (metadados do .hxfd)', () => {
+  it('casa sem concreto calculado: plantas das fiadas e modulações (Paredes), formas e vistas 3D; chaves únicas e estáveis', () => {
+    const {S, pag} = casa(), L = desenhosDoProjeto({S, pag}, modeloPadrao());
+    expect(L.map(d => d.chave).slice(0, 3)).toEqual(['fiada1|F1', 'fiada2|F1', 'fiada-canaleta|F1']);
+    expect(new Set(L.map(d => d.chave)).size).toBe(L.length);
+    expect(L.filter(d => d.tipo === 'elevacao').map(d => d.chave)).toEqual(pag.F1.lines.map(l => `modulacao|F1|${l.label}`));
+    expect([...new Set(L.map(d => d.familia))]).toEqual(['Paredes', 'Formas', 'Vistas 3D']);
+    // seções da canaleta numa viewport de grupo, a 1:5
+    expect(L.filter(d => d.grupo === 'canaleta|F1').every(d => d.escala === 5 && d.tipo === 'secao')).toBe(true);
+    // mesma entrada, mesmas chaves (o OPD casa pelo id para manter as posições)
+    expect(desenhosDoProjeto(casa(), modeloPadrao()).map(d => d.chave)).toEqual(L.map(d => d.chave));
+    // perspectivas: escala só para dimensionar
+    expect(L.filter(d => d.familia === 'Vistas 3D').every(d => d.tipo === 'perspectiva' && d.pavimento === null && d.escala > 0)).toBe(true);
   });
-  it('leiaute NBR em A3: uma folha por grupo (fiadas, modulação das 4 paredes a 1:25 e seções da canaleta a 1:5, formas, quadro de ferros, quantitativo e vistas 3D), numeradas 01/N … N/N', () => {
-    // sem o resultado do concreto não há armação; a laje lançada dá a planta de formas e as barras verticais das paredes, o quadro de ferros
-    const {S, pag} = casa(), P = gerarPranchas({S, pag}, {...modeloPadrao(), formato: 'A3', leiaute: 'nbr'}, D);
-    const t = P.map(p => p.titulo), mod = P.filter(p => p.titulo.startsWith('Modulação das paredes'));
-    expect(t.slice(0, 2)).toEqual(['Planta da 1ª fiada (marcação)', 'Plantas das fiadas']);
-    expect(t.slice(-4)).toEqual(['Planta de formas', 'Quadro de ferros', 'Quantitativo de materiais', 'Vistas 3D']);
-    expect(mod.length).toBe(P.length - 6);
-    // 4 paredes + as seções da canaleta (1:5): bloco J no respaldo (laje de um lado só) e canaleta U
-    expect(mod.reduce((a, p) => a + p.vistas.length, 0)).toBe(6);
-    // a 1:25 a modulação com a armadura horizontal pode não caber na altura útil da A3: o ajuste automático sobe para 1:50
-    expect(mod.every(p => p.escalas.every(e => e === 25 || e === 50 || e === 5))).toBe(true);
-    const folha = (i: number) => P[i]!.papel.find(p => p.t === 'texto' && /^\d\d\/\d\d$/.test(p.s));
-    const N = String(P.length).padStart(2, '0'); // carimbo NBR: "nn/NN"
-    expect(folha(0)).toMatchObject({s: `01/${N}`}); expect(folha(P.length - 1)).toMatchObject({s: `${N}/${N}`});
-    expect(P[0]!.papel.some(p => p.t === 'texto' && p.s === 'ESCALA')).toBe(true);
-  });
-  it('com pendências, a prancha leva a marca de preliminar', () => {
-    const {S, pag} = casa(), P = gerarPranchas({S, pag}, {...modeloPadrao(), formato: 'A3', leiaute: 'nbr'}, {...D, preliminar: true});
-    expect(P[0]!.papel.some(p => p.t === 'texto' && p.s.startsWith('PRELIMINAR'))).toBe(true);
-    expect(P[0]!.papel.some(p => p.t === 'texto' && p.s.includes(`HXF Alvenaria ${CALC_VERSION}`))).toBe(true);
-    const Pc = gerarPranchas({S, pag}, modeloPadrao(), D);
-    expect(Pc[0]!.papel.some(p => p.t === 'texto' && p.s === `HXF Alvenaria ${CALC_VERSION}`)).toBe(true);
+  it('desenhos desligados nas opções não entram; escalas das plantas e elevações vêm das opções', () => {
+    const {S, pag} = casa(), M = modeloPadrao();
+    M.desenhos = {...M.desenhos, fiada2: false, vistas3d: false}; M.escalaPlanta = 75; M.escalaElevacao = 50;
+    const L = desenhosDoProjeto({S, pag}, M);
+    expect(L.some(d => d.chave.startsWith('fiada2') || d.familia === 'Vistas 3D')).toBe(false);
+    expect(L.find(d => d.chave === 'fiada1|F1')!.escala).toBe(75);
+    expect(L.find(d => d.tipo === 'elevacao')!.escala).toBe(50);
   });
 });
 
-describe('DXF', () => {
-  it('lido de volta pelo leitor: unidade mm, camadas do modelo, coordenadas ×10 e textos', () => {
-    const {pag} = casa(), d = desenhoFiada(pag.F1, 0, '1ª fiada'), M = {...modeloPadrao(), unidadeDxf: 'mm' as const};
-    const txt = escreverDxf([d], M), b = lerDxf(txt, 'saida.dxf');
-    expect(b.unidade).toBe(4); expect(b.escala).toBe(0.1);
-    expect(Object.keys(b.camadas)).toContain('HXF-BLOCO');
-    expect(b.textos.some(t => t.t === 'PAR001' && t.camada === 'HXF-TEXTO')).toBe(true);
-    // largura do desenho: em cm no modelo, ×10 no arquivo em mm
-    const G = limitesDe(d.prims.filter(p => p.t !== 'texto'));
-    expect((b.limites!.x1 - b.limites!.x0) / 10).toBeCloseTo(G.x1 - G.x0, 1);
+describe('arquivo .hxfd', () => {
+  const E = exemplo('escada-patamar'), M = {...modeloPadrao(), responsavel: 'Eng. Fulano', registro: 'CREA 000'};
+  const A = arquivoHxfd(E, M, D, {criado: new Date('2026-11-22T18:00:00Z'), pendencias: ['VP1: ancoragem no apoio']});
+  it('válido pelo validador do formato, com o gerador, o projeto e a situação', () => {
+    expect(validarHxfd(JSON.parse(JSON.stringify(A)))).toEqual({ok: true, erros: []});
+    expect(A.gerador).toMatchObject({programa: 'HXF Alvenaria', calculo: CALC_VERSION, disciplina: 'alvenaria-estrutural'});
+    expect(A.projeto).toEqual({nome: 'Casa A', cliente: 'João', revisao: '0', data: '10/11/2026', responsavel: 'Eng. Fulano', registro: 'CREA 000'});
+    expect(A.situacao).toEqual({preliminar: true, pendencias: ['VP1: ancoragem no apoio']});
+    expect(A.pavimentos).toEqual([{id: 'F1', nome: 'Térreo', ordem: 0, repeticoes: 1, cota: 0}]);
   });
-  it('nome de camada sem caracteres proibidos; Ø vira %%c; bytes em Windows-1252', () => {
-    const M = {...modeloPadrao()}; M.camadas.texto = {nome: 'TEXTO/COTA', cor: 7};
-    const t = escreverDxf([{titulo: 'Ø10 ação', prims: [{t: 'texto', c: 'texto', x: 0, y: 0, h: 5, s: 'Ø10'}], limites: {x0: 0, y0: 0, x1: 10, y1: 10}}], M);
-    expect(t).toContain('TEXTO_COTA'); expect(t).toContain('%%c10');
-    expect([...bytesCp1252('ação—')]).toEqual([0x61, 0xe7, 0xe3, 0x6f, 0x97]);
+  it('todo desenho tem os elementos que existem; as barras apontam para o elemento do quadro de ferros', () => {
+    const ids = new Set(A.elementos!.map(e => e.id));
+    expect(A.desenhos.flatMap(d => d.elementos ?? []).every(x => ids.has(x))).toBe(true);
+    expect(A.desenhos.find(d => d.id === 'viga|VP1')!.elementos).toEqual(['viga|VP1']);
+    expect(A.desenhos.find(d => d.id === 'modulacao|F1|P1')!.elementos).toEqual(['parede|P1']);
+    // só os arranques das paredes (fundação) ficam sem elemento
+    expect([...new Set(A.barras!.filter(b => !b.elemento).map(b => b.nomeElemento))]).toEqual(['Arranques das paredes (fundação)']);
+    for (const b of A.barras!) expect(b.total).toBeCloseTo(b.quantidade * b.comprimento / 100, 9);
+    expect(A.elementos!.find(e => e.id === 'viga|VP1')!.propriedades.map(p => p.chave)).toEqual(expect.arrayContaining(['b', 'h', 'inf', 'est']));
+  });
+  it('função dos traços: planta de fiada cortada, modulação em vista; barras com o tipo (viga: pos, neg, est; parede: long)', () => {
+    const fiada = A.desenhos.find(d => d.id === 'fiada1|F1')!, mod = A.desenhos.find(d => d.id === 'modulacao|F1|P1')!;
+    expect(fiada.entidades.some(e => e.camada === 'bloco' && e.funcao === 'corte')).toBe(true);
+    expect(mod.entidades.some(e => e.camada === 'bloco' && e.funcao === 'vista')).toBe(true);
+    expect(new Set(mod.entidades.filter(e => e.funcao === 'armadura').map(e => e.kind))).toEqual(new Set(['long', 'pos']));
+    const viga = A.desenhos.find(d => d.id === 'viga|VP1')!;
+    expect(new Set(viga.entidades.filter(e => e.funcao === 'armadura').map(e => e.kind))).toEqual(new Set(['pos', 'neg', 'est']));
+    const corte = A.desenhos.find(d => d.id === 'escada-corte|E1')!;
+    expect(new Set(corte.entidades.filter(e => e.funcao === 'armadura').map(e => e.kind))).toEqual(new Set(['pos', 'dist', 'neg', 'long']));
+  });
+  it('tabelas e notas: resumo do aço com o total, legenda dos blocos com cor, pinos e as notas de projeto', () => {
+    const t = (id: string) => A.tabelas!.find(x => x.id === id)!;
+    expect(t('resumo-aco').total![5]).toBeCloseTo(t('resumo-aco').linhas.reduce((a, l) => a + (l[5] as number), 0), 9);
+    expect(t('legenda-blocos').colunas[0]!.tipo).toBe('cor');
+    expect(t('pinos-dobramento').linhas.length).toBeGreaterThan(0);
+    expect(A.notas!.length).toBeGreaterThan(3);
+  });
+  it('texto gravado: lido de volta pelo leitor do formato', () => {
+    const B = lerHxfd(textoHxfd(E, M, D));
+    expect(B.desenhos.map(d => d.id)).toEqual(A.desenhos.map(d => d.id));
   });
 });
 
-describe('PDF', () => {
-  it('textos em WinAnsi: ç → \\347, parênteses escapados, λ e ≤ por extenso', () => {
-    expect(textoPdf('ação (1)')).toBe('a\\347\\343o \\(1\\)');
-    expect(textoPdf('λ ≤ 24')).toBe('lambda <= 24');
-    expect(textoPdf('—')).toBe('\\227');
+describe('entidades do .hxfd', () => {
+  it('linha tracejada vira "oculto" com tracejado; poli com fundo vira fill + contorno; círculo cheio; texto com alinhamento e negrito', () => {
+    const E = entidadesHxfd([
+      {t: 'linha', c: 'concreto', x1: 0, y1: 0, x2: 10, y2: 0, tracejado: true},
+      {t: 'poli', c: 'bloco', pts: [0, 0, 39, 0, 39, 14, 0, 14], fechada: true, fundo: [1, 0, 0]},
+      {t: 'circulo', c: 'armadura', arm: 'long', x: 5, y: 5, r: 0.5, fundo: [0, 0, 0]},
+      {t: 'texto', c: 'texto', x: 1, y: 2, h: 9, s: 'P1', al: 'centro', negrito: true, fonte: 'titulo'}
+    ], 'corte');
+    expect(E[0]).toMatchObject({k: 'pl', funcao: 'oculto', dash: [1.5, 0.75], camada: 'concreto'});
+    expect(E[1]).toMatchObject({k: 'fill', color: '#ff0000', funcao: 'hachura'}); expect(E[2]).toMatchObject({k: 'pl', closed: true, funcao: 'corte'});
+    expect(E[3]).toMatchObject({k: 'circle', fill: true, funcao: 'armadura', kind: 'long'});
+    expect(E[4]).toEqual({k: 'text', p: [1, 2], s: 'P1', h: 9, align: 'center', bold: true, font: 'title', funcao: 'texto', camada: 'texto'});
   });
-  it('largura da Helvetica: "HXF" a 10 pt = (722 + 667 + 611)/1000·10 = 20 pt', () => { expect(larguraTexto('HXF', 10)).toBeCloseTo(20, 9); });
-  it('uma página por prancha, A3 na horizontal (1190,551 × 841,89 pt) e xref apontando para cada objeto', () => {
-    const {S, pag} = casa(), P = gerarPranchas({S, pag}, {...modeloPadrao(), formato: 'A3', leiaute: 'nbr'}, D), pdf = escreverPdf(P);
-    expect(pdf.startsWith('%PDF-1.4')).toBe(true); expect(pdf.trimEnd().endsWith('%%EOF')).toBe(true);
-    expect(pdf.match(/\/Type \/Page /g)).toHaveLength(P.length);
-    expect(pdf).toContain('/MediaBox [0 0 1190.551 841.89]');
-    expect(/^[\x00-\x7f]*$/.test(pdf)).toBe(true);
-    const xref = +pdf.slice(pdf.lastIndexOf('startxref') + 10).trim().split('\n')[0]!;
-    const linhas = pdf.slice(xref).split('\n'), n = +linhas[1]!.split(' ')[1]!;
-    for (let i = 1; i < n; i++) { const ofs = +linhas[2 + i]!.slice(0, 10); expect(pdf.slice(ofs, ofs + 12).startsWith(`${i} 0 obj`)).toBe(true); }
+  it('função pela camada: cota, eixo, referência auxiliar, vão em vista; armadura sem tipo cai em long', () => {
+    expect(['cota', 'eixo', 'referencia', 'vao'].map(c => funcaoDoTraco(c as never, false, 'corte'))).toEqual(['cota', 'eixo', 'auxiliar', 'vista']);
+    expect(entidadesHxfd([{t: 'linha', c: 'armadura', x1: 0, y1: 0, x2: 1, y2: 0}], 'vista')[0]).toMatchObject({funcao: 'armadura', kind: 'long'});
   });
 });
 
-describe('leiaute com coluna lateral (padrão do escritório)', () => {
-  it('modelo padrão: A1, coluna de 190 mm; a área de desenho termina antes dela', () => {
-    const M = modeloPadrao(), A = areaUtil('A1', 'coluna');
-    expect(M.formato).toBe('A1'); expect(M.leiaute).toBe('coluna');
-    expect(larguraColuna('A1')).toBe(190);
-    expect(A.x1).toBe(841 - 10 - 190 - 6);
-  });
-  it('prancha no padrão do dono (PRANCHA TESTE.dxf): notas, pinos, carimbo com revisão vertical em laranja, folha "n / N" e formato fora da moldura', () => {
-    const {S, pag} = casa(), M = {...modeloPadrao(), responsavel: 'Eng. Fulano', registro: 'CREA 1', contato: 'Telefone: 1\nemail@x'};
-    const P = gerarPranchas({S, pag}, M, D), t = P[0]!.papel.filter(p => p.t === 'texto') as Extract<(typeof P)[0]['papel'][0], {t: 'texto'}>[];
-    const s = t.map(x => x.s);
-    expect(s).toContain('NOTAS DE PROJETO'); expect(s).toContain('DIÂMETRO DOS PINOS DE DOBRAMENTO');
-    const rev = t.find(x => x.s === 'REVISÃO 0')!;
-    expect(rev.rot).toBe(90); expect(rev.cor).toEqual([0xf1 / 255, 0x66 / 255, 0x2e / 255]);
-    expect(s).toContain('PROJETO ESTRUTURAL - CASA A'); expect(s).toContain('JOÃO');
-    for (const r of ['PROJETO:', 'ENDEREÇO:', 'PROPRIETÁRIOS:', 'DATA:', 'CONTEÚDO:', 'FOLHA', 'Eng. Fulano', 'CREA 1', 'Telefone: 1', 'email@x']) expect(s).toContain(r);
-    expect(s).toContain(`1 / ${P.length}`);
-    // "A1" na margem de baixo, à direita da moldura (x > 831, y < 10)
-    const a1 = t.find(x => x.s === 'A1')!; expect(a1.x).toBeGreaterThan(831); expect(a1.y).toBeLessThan(10);
-    expect(s.some(x => x.startsWith('1. O concreto deve ter'))).toBe(true);
-  });
-  it('título da vista no padrão do dono (TÍTULO DESENHO.dxf ×10): anel vinho com o número, faixa dupla de pelo menos 72 mm (laranja 71,75), nome a 3 mm e escala a 2 mm', () => {
-    const {S, pag} = casa(), P = gerarPranchas({S, pag}, modeloPadrao(), D), v = P[0]!.vistas[0]!, L0 = limitesNaFolha(v);
-    const t = tituloDaVista(v, 1, modeloPadrao());
-    const cheios = t.filter((p): p is Extract<typeof p, {t: 'poli'}> => p.t === 'poli' && !!p.semContorno);
-    expect(cheios.length).toBe(12); // 10 trapézios do anel + 2 faixas
-    const vinho = [0x7c / 255, 0x16 / 255, 0x14 / 255], laranja = [0xf1 / 255, 0x66 / 255, 0x2e / 255];
-    expect(cheios.filter(p => p.fundo!.every((c, i) => c === vinho[i])).length).toBe(11);
-    const faixa = cheios.find(p => p.fundo!.every((c, i) => c === laranja[i]))!, xs = faixa.pts.filter((_, i) => i % 2 === 0);
-    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThanOrEqual(71.75 - 1e-9); // 1,268 a 8,443 no arquivo
-    // laranja de 0,76 mm de altura; o anel começa na borda esquerda da vista
-    const ys = faixa.pts.filter((_, i) => i % 2); expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(0.76, 9);
-    const anelXs = cheios.filter(p => p !== faixa).flatMap(p => p.pts.filter((_, i) => i % 2 === 0));
-    expect(Math.min(...anelXs)).toBeCloseTo(L0.x0 - 3.7 + 8.335 - 4.63, 6);
-    const tx = t.filter((p): p is Extract<typeof p, {t: 'texto'}> => p.t === 'texto');
-    expect(tx.map(x => [x.s, x.h])).toEqual([['1', 3], [v.desenho.titulo.toUpperCase(), 3], ['ESCALA: 1/50', 2]]);
-  });
-  it('os grupos dividem a folha: as plantas e as primeiras modulações dividem a A1, com as vistas numeradas e o conteúdo listando os grupos', () => {
-    const {S, pag} = casa(), P = gerarPranchas({S, pag}, modeloPadrao(), D);
-    expect(P[0]!.vistas.length).toBeGreaterThanOrEqual(4);
-    expect(P[0]!.titulo.startsWith('Planta da 1ª fiada (marcação), plantas das fiadas e modulação das paredes')).toBe(true);
-    const n = P[0]!.papel.filter(p => p.t === 'texto' && p.al === 'centro' && p.negrito && /^\d+$/.test(p.s)).map(p => (p as {s: string}).s);
-    expect(n.slice(0, 3)).toEqual(['1', '2', '3']);
-  });
-  it('PDF: texto girado com matriz Tm e cor própria; faixas cheias sem contorno', () => {
-    const {S, pag} = casa(), pdf = escreverPdf(gerarPranchas({S, pag}, modeloPadrao(), D));
-    expect(pdf).toMatch(/0\.945 0\.4 0\.18 rg BT \/F2 [\d.]+ Tf 0 1 -1 0 [\d.]+ [\d.]+ Tm \(REVIS\\303O 0\) Tj ET 0 g/);
-    // faixas e anel cheios sem contorno (operador f)
-    expect(pdf).toMatch(/0\.486 0\.086 0\.078 rg [\d. ml]+h f/);
+describe('opções de exportação', () => {
+  it('modelo antigo (das pranchas): fica o que serve, sai o que era da folha, "pranchas" vira "desenhos"', () => {
+    const M = normalizarModelo({empresa: 'HXF', formato: 'A3', leiaute: 'nbr', folhaPropria: {}, escalaPlanta: 75, escalaAuto: false, pranchas: {fiada1: false, ferros: true}, camadas: {texto: {nome: 'TXT', cor: 2}}});
+    expect(M.empresa).toBe('HXF'); expect(M.escalaPlanta).toBe(75); expect(M.desenhos.fiada1).toBe(false); expect(M.desenhos.fiada2).toBe(true);
+    expect(M.camadas.texto).toEqual({nome: 'TXT', cor: 2});
+    expect(Object.keys(M)).not.toEqual(expect.arrayContaining(['formato', 'leiaute', 'folhaPropria', 'escalaAuto']));
+    expect(normalizarModelo(null)).toEqual(modeloPadrao());
   });
 });

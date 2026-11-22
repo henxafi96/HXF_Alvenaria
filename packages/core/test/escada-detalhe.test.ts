@@ -2,7 +2,7 @@
 import {readFileSync} from 'node:fs';
 import {describe, expect, it} from 'vitest';
 import {
-  arranqueDaEscada, desenhoCorteEscada, desenhoPlantaEscada, escadasParaDetalhe, geometriaLance, barrasDoProjeto, gerarPranchas, modeloPadrao,
+  arranqueDaEscada, desenhoCorteEscada, desenhoPlantaEscada, escadasParaDetalhe, geometriaLance, barrasDoProjeto, desenhosDoProjeto, modeloPadrao,
   desenhoPatamar, patamaresParaDetalhe,
   type Primitiva
 } from '../src';
@@ -64,11 +64,11 @@ describe('arranque da escada', () => {
     expect(escadasParaDetalhe({S, conc}).every(x => x.arr === null)).toBe(true);
     expect(arranqueDaEscada(escadasParaDetalhe({S, conc})[0]!.g, [], 10)).toBeNull();
   });
-  it('pranchas: grupo "Escadas" com planta e corte a 1:25 por lance', () => {
+  it('desenhos: família "Escadas" com a planta na escala das plantas e o corte a 1:25 por lance', () => {
     const {S, pag, alv, conc, fund} = projeto(true);
-    const P = gerarPranchas({S, pag, alv, conc, fund}, modeloPadrao(), {obra: '', cliente: '', endereco: '', revisao: '0', data: '', preliminar: false});
-    const vs = P.flatMap(p => p.vistas.map(v => v.desenho.titulo)).filter(t => /escada/.test(t));
-    expect(vs).toEqual(['Planta da escada E1', 'Corte longitudinal da escada E1', 'Planta da escada E2', 'Corte longitudinal da escada E2']);
+    const L = desenhosDoProjeto({S, pag, alv, conc, fund}, modeloPadrao()).filter(d => d.familia === 'Escadas' && /escada/.test(d.desenho.titulo));
+    expect(L.map(d => d.desenho.titulo)).toEqual(['Planta da escada E1', 'Corte longitudinal da escada E1', 'Planta da escada E2', 'Corte longitudinal da escada E2']);
+    expect(L.map(d => [d.tipo, d.escala])).toEqual([['planta', 50], ['corte', 25], ['planta', 50], ['corte', 25]]);
   });
 });
 describe('arranque, valor de referência', () => {
@@ -106,11 +106,10 @@ describe('patamar da escada com as armaduras em planta (1:25)', () => {
     expect(txts(d.prims)).toContain('7 N3 Ø6,3 c/20 C=80');
     expect(txts(d.prims)).not.toContain('Sem armadura superior: bordas apoiadas');
   });
-  it('nas pranchas: o patamar entra no grupo das escadas, depois dos lances, a 1:25', () => {
+  it('nos desenhos: o patamar entra na família das escadas, depois dos lances, a 1:25', () => {
     const {S, pag, conc} = projeto(false);
-    const P = gerarPranchas({S, pag, conc}, modeloPadrao(), {obra: 'x', cliente: '', endereco: '', revisao: '0', data: '', preliminar: false});
-    const vistas = P.flatMap(p => p.vistas.map((v, i) => ({t: v.desenho.titulo, e: p.escalas[i]})));
-    const i = vistas.findIndex(v => v.t === 'Patamar LP1');
-    expect(i).toBeGreaterThan(vistas.findIndex(v => v.t === 'Corte longitudinal da escada E2'));
+    const L = desenhosDoProjeto({S, pag, conc}, modeloPadrao()), i = L.findIndex(d => d.desenho.titulo === 'Patamar LP1');
+    expect(i).toBeGreaterThan(L.findIndex(d => d.desenho.titulo === 'Corte longitudinal da escada E2'));
+    expect(L[i]).toMatchObject({familia: 'Escadas', tipo: 'planta', escala: 25, elementos: ['patamar|LP1']});
   });
 });

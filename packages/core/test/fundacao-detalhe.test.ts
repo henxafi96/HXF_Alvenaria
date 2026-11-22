@@ -1,7 +1,7 @@
 /* Detalhamento da fundação: planta de armaduras do radier, seção típica e arranques das paredes do térreo. */
 import {describe, expect, it} from 'vitest';
 import {
-  arranquesDasParedes, avisosPlacasRadier, embutimentoArranque, malhasDoRadier, desenhoArmaduraRadier, desenhoSecaoRadier, gerarPranchas, modeloPadrao, barrasDoProjeto,
+  arranquesDasParedes, avisosPlacasRadier, embutimentoArranque, malhasDoRadier, desenhoArmaduraRadier, desenhoSecaoRadier, desenhosDoProjeto, modeloPadrao, barrasDoProjeto,
   novaParede, novaLaje, pavimentoVazio, type Primitiva
 } from '../src';
 import {defaultConfig, migrate, paginate, floorView, calcStructure, fundAll, fundAutoEls, hook90} from '../src/motor';
@@ -53,12 +53,12 @@ describe('radier', () => {
     const s = textos(desenhoSecaoRadier({h: 12, bb: 25, hb: 30, cob: 4.5, t: 14, arranque: {phi: 10, espera: 55, embut: 7.5, gancho: 10, pos: 'N1', n: 9}}, 'Seção').prims);
     for (const x of ['55', '7,5', '10', '9 N1 Ø10 C=73 (arranque)', 'malha superior', 'malha inferior', 'alvenaria']) expect(s).toContain(x);
   });
-  it('pranchas: grupo "Detalhamento do radier" com a seção a 1:20', () => {
+  it('desenhos: família "Fundação" com a planta de armaduras do radier e a seção típica a 1:20', () => {
     const {S, pag, alv, fund} = projeto('radier');
-    const P = gerarPranchas({S, pag, alv, fund}, {...modeloPadrao(), leiaute: 'nbr', formato: 'A1'}, {obra: '', cliente: '', endereco: '', revisao: '0', data: '', preliminar: false});
-    const g = P.find(p => p.titulo.startsWith('Detalhamento do radier'))!;
-    expect(g.escalas).toContain(20);
-    expect(g.vistas.map(v => v.desenho.titulo)).toContain('Seção típica do radier com o arranque da alvenaria');
+    const L = desenhosDoProjeto({S, pag, alv, fund}, modeloPadrao()).filter(d => d.familia === 'Fundação');
+    expect(L.find(d => d.chave === 'radier-secao')).toMatchObject({tipo: 'secao', escala: 20, pavimento: null});
+    expect(L.find(d => d.chave === 'radier-secao')!.desenho.titulo).toBe('Seção típica do radier com o arranque da alvenaria');
+    expect(L.some(d => d.chave.startsWith('radier|') && d.tipo === 'planta')).toBe(true);
   });
 });
 

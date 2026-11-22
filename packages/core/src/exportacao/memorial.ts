@@ -14,7 +14,7 @@ import type {EntradaEntregaveis, ProjetoEntregaveis} from './entregaveis';
 import type {NivelResultado, ParamCalc, TentativaVerga} from '../motor/alvenaria';
 import type {ParamConc} from '../motor/concreto';
 import {avisosPlacasRadier} from './fundacao';
-import type {DadosProjeto, ModeloExportacao} from './prancha';
+import type {DadosProjeto, ModeloExportacao} from './modelo';
 
 type Check = {k: string; ok: boolean; arm?: boolean; txt: string};
 const situacao = (cs: readonly Check[] | undefined, ok?: boolean): string =>

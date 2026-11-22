@@ -28,7 +28,7 @@ import {nomePeca} from '../resultados/quantitativo';
 import {acoDasParedes, arranquesDoTerreo, escadasParaDetalhe, type EntradaEntregaveis} from './entregaveis';
 import {linhaArranqueEscada} from './escada';
 import {materiaisDaParede} from './modulacao';
-import type {DadosProjeto, ModeloExportacao} from './prancha';
+import type {DadosProjeto, ModeloExportacao} from './modelo';
 import {quantidadesTrelicadas, vigotasDosPaineis, TELA_NEGATIVA} from './trelicadas';
 import {colunaXlsx, escreverXlsx, type CelulaXlsx, type PlanilhaXlsx} from './xlsx';
 

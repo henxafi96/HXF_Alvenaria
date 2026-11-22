@@ -1,16 +1,10 @@
 /**
- * Documento CAD das pranchas: a fonte única do DXF e do PDF (pedido do dono, 11/11/2026: o projeto sai primeiro em
- * DXF e o PDF é gerado do mesmo desenho).
- *
- * Organização, como se faz no CAD:
- *  - espaço do modelo com os desenhos em escala real (cm de obra × fator da unidade do arquivo), cada vista num
- *    lugar próprio, uma fileira por prancha;
- *  - uma aba de layout por prancha, em mm de papel, com moldura, carimbo, coluna, títulos e tabelas, e uma
- *    janela de visualização (viewport) por vista, na escala dela e travada.
- * O PDF desenha cada layout: o papel direto e o modelo através de cada janela, recortado nela.
+ * Documento CAD: entidades do espaço do modelo e abas de layout, a fonte do gravador DXF 2018 (dxf2018.ts). As
+ * pranchas saíram do programa (decisão do dono de 22/11/2026); o documento leva só os desenhos no modelo.
  */
-import {FORMATOS, limitesNaFolha, type ModeloExportacao, type Prancha} from './prancha';
-import type {CamadaId, Cor, Desenho, Primitiva} from './desenho';
+import type {ModeloExportacao} from './modelo';
+import type {CamadaId, Cor, Primitiva} from './desenho';
+import type {DesenhoDoProjeto} from './entregaveis';
 
 /** espessuras de linha válidas no DXF (mm) */
 export const ESPESSURAS_DXF = [0, 0.05, 0.09, 0.13, 0.15, 0.18, 0.2, 0.25, 0.3, 0.35, 0.4, 0.5, 0.53, 0.6, 0.7, 0.8, 0.9, 1, 1.06, 1.2, 1.4, 1.58, 2, 2.11];
@@ -28,7 +22,7 @@ export type EntidadeCad = Base & (
 );
 /** janela de visualização: retângulo no papel (mm) e o ponto do modelo no centro dela, com a escala (mm de papel por unidade do modelo) */
 export interface JanelaCad { cx: number; cy: number; w: number; h: number; alvo: [number, number]; s: number; /** escala da vista (1:n) */ escala: number; /** índice das entidades do modelo que ela mostra (só para o PDF) */ grupo: number; }
-export interface LayoutCad { nome: string; formato: Prancha['formato']; W: number; H: number; papel: EntidadeCad[]; janelas: JanelaCad[]; }
+export interface LayoutCad { nome: string; W: number; H: number; papel: EntidadeCad[]; janelas: JanelaCad[]; }
 export interface DocumentoCad {
   unidade: ModeloExportacao['unidadeDxf'];
   camadas: ModeloExportacao['camadas'];
@@ -38,8 +32,6 @@ export interface DocumentoCad {
 }
 
 const FATOR = {mm: 10, cm: 1, m: 0.01} as const;
-/** folga da janela em volta da vista (mm), a mesma do recorte do PDF antigo */
-const FOLGA = 2;
 
 /** primitivas de desenho em entidades CAD: X e Y levam as coordenadas, e multiplica raios e alturas */
 export function entidadesDe(prims: readonly Primitiva[], X: (x: number) => number, Y: (y: number) => number, e: number, papel: boolean): EntidadeCad[] {
@@ -60,37 +52,27 @@ export function entidadesDe(prims: readonly Primitiva[], X: (x: number) => numbe
   return out;
 }
 
-/** nome da aba do layout: número da folha e o conteúdo, sem os caracteres que o CAD não aceita */
-export const nomeLayout = (p: Prancha): string => `${String(p.folha).padStart(2, '0')} ${p.titulo}`.replace(/[<>/\\":;?*|=,`]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
-
 /**
- * Documento das pranchas: cada vista vai para o modelo em escala real, uma prancha por fileira (as vistas lado a
- * lado, 100 cm entre elas e 300 cm entre fileiras), e ganha a sua janela no layout da prancha.
+ * Documento CAD dos desenhos (sem pranchas, decisão do dono de 22/11/2026): os desenhos no espaço do modelo em escala
+ * real, uma fileira por família (100 cm entre desenhos e 300 cm entre fileiras, na unidade do arquivo), cada um com o
+ * título acima dele em letras de 3,5 mm na escala recomendada. As pranchas são montadas no HXF_OPD, a partir do
+ * arquivo .hxfd. O DXF leva uma aba de layout vazia, que o CAD espera.
  */
-export function documentoCad(pranchas: readonly Prancha[], M: Pick<ModeloExportacao, 'camadas' | 'unidadeDxf'>): DocumentoCad {
-  const k = FATOR[M.unidadeDxf ?? 'cm'], doc: DocumentoCad = {unidade: M.unidadeDxf ?? 'cm', camadas: M.camadas, modelo: [], layouts: []};
+export function documentoCadDosDesenhos(itens: readonly DesenhoDoProjeto[], M: Pick<ModeloExportacao, 'camadas' | 'unidadeDxf'>): DocumentoCad {
+  const k = FATOR[M.unidadeDxf ?? 'cm'], doc: DocumentoCad = {unidade: M.unidadeDxf ?? 'cm', camadas: M.camadas, modelo: [], layouts: [{nome: 'Layout1', W: 841, H: 594, papel: [], janelas: []}]};
+  const familias = [...new Set(itens.map(d => d.familia))];
   let base = 0, grupo = 0;
-  for (const p of pranchas) {
-    const [W, H] = FORMATOS[p.formato], lay: LayoutCad = {nome: nomeLayout(p), formato: p.formato, W, H, papel: entidadesDe(p.papel, x => x, y => y, 1, true), janelas: []};
+  for (const fam of familias) {
     let x = 0, alt = 0;
-    // uma janela por viewport da prancha; os desenhos dela vão para o modelo na mesma disposição relativa da folha
-    const vps = p.viewports ?? p.vistas.map((_, i) => ({vistas: [i], escala: p.vistas[i]!.escala}));
-    for (const vp of vps) {
-      const F = vp.vistas.map(i => limitesNaFolha(p.vistas[i]!)).reduce((a, b) => ({x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1)}));
-      const s = 10 / vp.escala / k, g = grupo++; // mm de papel por unidade do modelo
-      // origem da viewport no modelo: o canto de cima à esquerda dos desenhos dela em (x, base)
-      const M0 = (px: number, py: number): [number, number] => [x + (px - F.x0) / s, base + (py - F.y1) / s];
-      for (const i of vp.vistas) {
-        const v = p.vistas[i]!, d: Desenho = v.desenho, L = d.limites, e10 = 10 / v.escala;
-        const X = (xx: number) => M0(v.x + (xx - L.x0) * e10, 0)[0], Y = (yy: number) => M0(0, v.y + (yy - L.y0) * e10)[1];
-        for (const e of entidadesDe(d.prims, X, Y, k, false)) doc.modelo.push({e, grupo: g});
-      }
-      const cx = (F.x0 + F.x1) / 2, cy = (F.y0 + F.y1) / 2;
-      lay.janelas.push({cx, cy, w: F.x1 - F.x0 + 2 * FOLGA, h: F.y1 - F.y0 + 2 * FOLGA, alvo: M0(cx, cy), s, escala: vp.escala, grupo: g});
-      x += (F.x1 - F.x0) / s + 100 * k; alt = Math.max(alt, (F.y1 - F.y0) / s);
+    for (const it of itens.filter(d => d.familia === fam)) {
+      const L = it.desenho.limites, ht = 0.35 * it.escala, g = grupo++;
+      // canto de cima à esquerda do desenho em (x, base − espaço do título)
+      const X = (xx: number) => (x + (xx - L.x0)) * k, Y = (yy: number) => (base - 2.2 * ht - (L.y1 - yy)) * k;
+      const titulo: Primitiva = {t: 'texto', c: 'texto', x: L.x0, y: L.y1 + 0.8 * ht, h: ht, s: it.tipo === 'perspectiva' ? `${it.desenho.titulo.toUpperCase()} - SEM ESCALA` : `${it.desenho.titulo.toUpperCase()} - ESC 1:${it.escala}`, al: 'esq', negrito: true, fonte: 'titulo'};
+      for (const e of entidadesDe([...it.desenho.prims, titulo], X, Y, k, false)) doc.modelo.push({e, grupo: g});
+      x += L.x1 - L.x0 + 100; alt = Math.max(alt, L.y1 - L.y0 + 2.2 * ht);
     }
-    base -= alt + 300 * k;
-    doc.layouts.push(lay);
+    base -= alt + 300;
   }
   return doc;
 }

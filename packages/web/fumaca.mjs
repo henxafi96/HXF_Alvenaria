@@ -117,53 +117,29 @@ await passo('resultados e elevação', async () => {
 });
 await passo('entregáveis', async () => {
   await pg.locator('.etapa', {hasText: 'Entregáveis'}).click();
-  await pg.getByRole('heading', {name: /impedem a emissão final|Pronto para emitir/}).waitFor({timeout: 5000});
-  await pg.locator('[aria-label^="Prévia da prancha 1"]').waitFor({timeout: 5000});
-  const [d] = await Promise.all([pg.waitForEvent('download'), pg.getByRole('button', {name: /^Baixar PDF/}).click()]);
-  const {readFile} = await import('node:fs/promises'), pdf = await readFile(await d.path());
-  if (!pdf.subarray(0, 8).toString('latin1').startsWith('%PDF-1.4')) throw new Error('PDF inválido');
-  const [x] = await Promise.all([pg.waitForEvent('download'), pg.getByRole('button', {name: 'Baixar DXF'}).click()]);
+  await pg.getByRole('heading', {name: /impedem a emissão final|prontos para o HXF_OPD/}).waitFor({timeout: 5000});
+  await pg.waitForFunction(() => !document.querySelector('.cab-projeto span')?.textContent?.includes('calculando'), null, {timeout: 30000});
+  // lista dos desenhos por família e a prévia do escolhido
+  const itens = pg.locator('.lista-desenhos .no-desenho'), n = await itens.count();
+  if (n < 5) throw new Error(`só ${n} desenhos na lista`);
+  await pg.locator('[aria-label^="Prévia: Planta da 1ª fiada"]').waitFor({timeout: 5000});
+  await pg.locator('.lista-desenhos .no-desenho', {hasText: 'Modulação da parede'}).first().click();
+  await pg.locator('[aria-label^="Prévia: Modulação da parede"]').waitFor({timeout: 5000});
+  const {readFile} = await import('node:fs/promises');
+  // arquivo .hxfd para o HXF_OPD: JSON do formato HXF Desenhos, um desenho por item da lista
+  const [h] = await Promise.all([pg.waitForEvent('download'), pg.getByRole('button', {name: 'Exportar para o HXF_OPD (.hxfd)'}).click()]);
+  const A = JSON.parse(await readFile(await h.path(), 'utf8'));
+  if (A.formato !== 'HXF-DESENHOS' || A.versao !== 1 || A.desenhos.length !== n || !h.suggestedFilename().endsWith('.hxfd')) throw new Error('.hxfd inválido');
+  if (!A.desenhos.some(d => d.entidades.some(e => e.funcao === 'armadura' && e.kind))) throw new Error('.hxfd sem barras classificadas');
+  const [x] = await Promise.all([pg.waitForEvent('download'), pg.getByRole('button', {name: 'DXF dos desenhos'}).click()]);
   const dxf = (await readFile(await x.path())).toString('latin1');
-  if (!dxf.includes('HXF-BLOCO') || !dxf.trimEnd().endsWith('EOF')) throw new Error('DXF inválido');
+  if (!dxf.includes('HXF-BLOCO') || !dxf.trimEnd().endsWith('EOF') || !dxf.includes('Layout1')) throw new Error('DXF inválido');
   const [l] = await Promise.all([pg.waitForEvent('download'), pg.getByRole('button', {name: 'Lista de materiais (.xlsx)'}).click()]);
   const lm = await readFile(await l.path());
   if (lm.readUInt32LE(0) !== 0x04034b50 || !lm.toString('latin1').includes('xl/worksheets/sheet1.xml') || !l.suggestedFilename().endsWith('.xlsx')) throw new Error('lista de materiais inválida');
   const [m] = await Promise.all([pg.waitForEvent('download'), pg.getByRole('button', {name: 'Memorial de cálculo (.docx)'}).click()]);
   const mem = (await readFile(await m.path())).toString('utf8');
   if (!mem.includes('word/document.xml') || !mem.includes('1 IDENTIFICAÇÃO E OBJETO') || !m.suggestedFilename().endsWith('.docx')) throw new Error('memorial inválido');
-});
-await passo('folha própria', async () => {
-  // folha A3 mínima: papel, moldura, coluna lateral e um carimbo com rótulos
-  const L = [], g = (c, v) => L.push(String(c), String(v));
-  const ret = (a, b, c, d) => { g(0, 'LWPOLYLINE'); g(8, 'M'); g(90, 4); g(70, 1); for (const [x, y] of [[a, b], [c, b], [c, d], [a, d]]) { g(10, x); g(20, y); } };
-  const txt = (x, y, h, t) => { g(0, 'TEXT'); g(8, 'T'); g(10, x); g(20, y); g(40, h); g(1, t); };
-  g(0, 'SECTION'); g(2, 'ENTITIES'); ret(0, 0, 420, 297); ret(25, 10, 410, 287); g(0, 'LINE'); g(8, 'M'); g(10, 330); g(20, 10); g(11, 330); g(21, 287);
-  txt(335, 60, 1.5, 'PROJETO:'); txt(337, 55, 3, 'NOME'); txt(382, 30, 1.5, 'FOLHA'); txt(385, 20, 4, '01/05'); g(0, 'ENDSEC'); g(0, 'EOF');
-  await pg.getByLabel('Enviar folha em DXF').setInputFiles({name: 'escritorio.dxf', mimeType: 'application/dxf', buffer: Buffer.from(L.join('\n'))});
-  await pg.getByText(/campo\(s\) reconhecido\(s\)/).waitFor({timeout: 5000});
-  if (await pg.getByLabel('Leiaute da folha').inputValue() !== 'propria') throw new Error('a folha própria não virou o leiaute');
-  await pg.locator('[aria-label^="Prévia da prancha 1"]').waitFor({timeout: 5000});
-  await pg.getByRole('button', {name: 'Remover a folha própria'}).click();
-  await pg.getByText(/campo\(s\) reconhecido\(s\)/).waitFor({state: 'detached', timeout: 5000});
-});
-await passo('organizar pranchas', async () => {
-  // espera o cálculo do worker terminar: o resultado novo reconcilia o arranjo e refaz a árvore no meio dos cliques
-  await pg.waitForFunction(() => !document.querySelector('.cab-projeto span')?.textContent?.includes('calculando'), null, {timeout: 30000});
-  // viewport na árvore → escala 1:100 → a prancha mostra 1:100; arrastar a viewport na prévia; tirar e incluir de volta
-  const vp = pg.locator('.no-vp').first(), nome = (await vp.innerText()).replace(/^▣\s*/, '').split('\n')[0].replace(/\s*1:\d+.*$/, '').trim();
-  await vp.click();
-  await pg.getByRole('region', {name: 'Viewport selecionada'}).waitFor({timeout: 15000});
-  await pg.getByLabel('Escala (de todos os desenhos dela)').selectOption('100');
-  await pg.locator('.no-vp', {hasText: '1:100'}).first().waitFor({timeout: 15000});
-  const r = pg.locator(`rect[aria-label="Viewport ${nome}"]`); await r.scrollIntoViewIfNeeded(); const b = await r.boundingBox();
-  if (!b) throw new Error('viewport sem retângulo na prévia');
-  await pg.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await pg.mouse.down(); await pg.mouse.move(b.x + b.width / 2 + 40, b.y + b.height / 2 + 30, {steps: 4}); await pg.mouse.up();
-  await pg.waitForFunction(([n, x]) => { const e = document.querySelector(`rect[aria-label="Viewport ${n}"]`); return e && Math.abs(e.getBoundingClientRect().x - x) > 5; }, [nome, b.x], {timeout: 15000});
-  await pg.getByRole('button', {name: 'Tirar da prancha'}).click();
-  await pg.getByRole('region', {name: 'Fora das pranchas'}).waitFor({timeout: 15000});
-  await pg.getByRole('button', {name: 'Incluir na prancha aberta'}).first().click();
-  await pg.getByRole('region', {name: 'Fora das pranchas'}).waitFor({state: 'detached', timeout: 15000});
-  await pg.getByRole('button', {name: 'Distribuir automaticamente'}).click();
   await pg.locator('.etapa', {hasText: 'Lançamento'}).click();
 });
 await passo('pendências', async () => { await pg.locator('.bt-pend').click(); await pg.getByRole('dialog').waitFor({timeout: 15000}); await pg.getByRole('button', {name: 'Fechar'}).click(); });
@@ -200,4 +176,4 @@ await passo('quadrante', async () => {
 await b.close(); srv.close();
 const reais = erros.filter(e => !/ERR_FAILED/.test(e));
 if (reais.length) { console.error('falhou:\n' + reais.join('\n')); process.exit(1); }
-console.log('fumaça do frontend: ok (planta, lançamento, laje por ambiente, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, elevação, entregáveis, folha própria, organizar pranchas, pendências, exemplo, salvar e abrir, quadrante)');
+console.log('fumaça do frontend: ok (planta, lançamento, laje por ambiente, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, elevação, entregáveis (.hxfd, DXF, lista, memorial), pendências, exemplo, salvar e abrir, quadrante)');

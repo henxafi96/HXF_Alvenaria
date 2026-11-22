@@ -1,6 +1,7 @@
 /**
- * Gravador DXF AutoCAD 2018 (AC1032, texto UTF-8) do documento CAD das pranchas: espaço do modelo em escala real e
- * uma aba de layout por prancha, com as janelas de visualização (VIEWPORT) travadas na escala de cada vista.
+ * Gravador DXF AutoCAD 2018 (AC1032, texto UTF-8) do documento CAD: espaço do modelo em escala real e as abas de
+ * layout, com as janelas de visualização (VIEWPORT) travadas na escala de cada vista. Os desenhos do programa saem
+ * só no modelo, com uma aba vazia (documentoCadDosDesenhos).
  *
  * Estrutura mínima que o AutoCAD exige a partir da versão 2000 (Autodesk, "DXF Reference", 2018):
  *  - HEADER com $ACADVER, $HANDSEED (próximo identificador livre) e $INSUNITS;
@@ -15,7 +16,7 @@
  * Cores: cor verdadeira (420) nas entidades com cor própria; o resto segue a camada. Textos com estilos de fonte
  * TrueType: Arial, Arial Negrito e Chakra Petch SemiBold (títulos, padrão do dono).
  */
-import {aciMaisProximo} from './escrita';
+import {aciMaisProximo} from './cores';
 import type {CamadaId, Cor} from './desenho';
 import type {DocumentoCad, EntidadeCad, LayoutCad} from './cad';
 
@@ -184,7 +185,7 @@ export function escreverDxf2018(doc: DocumentoCad): string {
       g(330, br); if (geral) g(331, geral);
     };
     layout(H.layModelo, 'Model', H.brModelo, 0, 1189, 841, papelPc3(1189, 841, 'A0'));
-    for (const a of abas) layout(a.obj, a.lay.nome, a.br, a.i + 1, a.lay.W, a.lay.H, papelPc3(a.lay.W, a.lay.H, a.lay.formato), a.geral);
+    for (const a of abas) layout(a.obj, a.lay.nome, a.br, a.i + 1, a.lay.W, a.lay.H, papelPc3(a.lay.W, a.lay.H, a.lay.W === 1189 ? 'A0' : a.lay.W === 841 ? 'A1' : a.lay.W === 594 ? 'A2' : a.lay.W === 420 ? 'A3' : 'A4'), a.geral);
   });
 
   g(0, 'SECTION'); g(2, 'HEADER');
@@ -197,7 +198,7 @@ export function escreverDxf2018(doc: DocumentoCad): string {
   g(9, '$LUNITS'); g(70, 2);
   g(9, '$PSLTSCALE'); g(70, 1);
   g(9, '$LWDISPLAY'); g(290, 1);
-  g(9, '$TILEMODE'); g(70, abas.length ? 0 : 1);
+  g(9, '$TILEMODE'); g(70, abas.some(a => a.lay.janelas.length || a.lay.papel.length) ? 0 : 1);
   g(0, 'ENDSEC');
   g(0, 'SECTION'); g(2, 'CLASSES');
   for (const [nome, cpp] of [['ACDBDICTIONARYWDFLT', 'AcDbDictionaryWithDefault'], ['ACDBPLACEHOLDER', 'AcDbPlaceHolder'], ['LAYOUT', 'AcDbLayout']] as const) {

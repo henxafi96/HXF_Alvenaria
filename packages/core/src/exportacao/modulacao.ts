@@ -224,22 +224,22 @@ export function desenhoModulacao(l: Linha, R: Pick<ResultadoPaginacao, 'ch'>, op
   // armadura vertical: linha por ponto e chamada embaixo ("1 (N1)")
   l.pts.forEach((p, i) => {
     const pos = opc.aco.posDoPonto.get(i), b = lerBarra(p.bar), dono = opc.aco.donoDoPonto?.get(i);
-    prims.push({t: 'linha', c: 'armadura', x1: p.d, y1: 0, x2: p.d, y2: topo + esp, tracejado: !!p.dup, cor: VERMELHO, espessura: 0.7});
-    if (pos && b) prims.push(T(p.d + 2, -4, 5.5, `${b.n} (${pos})`, 'dir', false, 90, 'armadura'));
-    else if (p.dup && dono) prims.push(T(p.d + 2, -4, 5, `ver ${dono}`, 'dir', false, 90, 'armadura'));
+    prims.push({t: 'linha', c: 'armadura', arm: 'long', x1: p.d, y1: 0, x2: p.d, y2: topo + esp, tracejado: !!p.dup, cor: VERMELHO, espessura: 0.7});
+    if (pos && b) prims.push({...T(p.d + 2, -4, 5.5, `${b.n} (${pos})`, 'dir', false, 90, 'armadura'), arm: 'long'});
+    else if (p.dup && dono) prims.push({...T(p.d + 2, -4, 5, `ver ${dono}`, 'dir', false, 90, 'armadura'), arm: 'long'});
   });
   // armadura horizontal: no meio da canaleta, e a barra desenhada acima da parede com as ancoragens e a chamada
   const yH0 = topo + esp + 34;
   const hs = opc.aco.horizontais ?? [], posH = [...new Set(hs.map(h => h.pos))];
   hs.forEach(h => {
     const zc = h.k * ch + bh / 2;
-    prims.push({t: 'linha', c: 'armadura', x1: h.a - (h.extA ? 0 : 0), y1: zc, x2: h.b, y2: zc, cor: VERMELHO, espessura: 0.7});
+    prims.push({t: 'linha', c: 'armadura', arm: 'pos', x1: h.a - (h.extA ? 0 : 0), y1: zc, x2: h.b, y2: zc, cor: VERMELHO, espessura: 0.7});
   });
   posH.forEach((pos, j) => {
     const h = hs.find(x => x.pos === pos)!, y = yH0 + j * 30, r = opc.aco.linhas.find(x => x.pos === pos)!, s2 = Math.SQRT1_2;
     const pts = [h.a - h.extA * s2, y + h.extA * s2, h.a, y, h.b, y, h.b + h.extB * s2, y + h.extB * s2];
-    prims.push({t: 'poli', c: 'armadura', pts: h.extA ? (h.extB ? pts : pts.slice(0, 6)) : (h.extB ? pts.slice(2) : pts.slice(2, 6)), fechada: false});
-    prims.push(T((h.a + h.b) / 2, y + 3, 6, `${r.n} Ø${fmt(r.phi, 1)} C=${fmt(r.comp, 0)} (${pos}) · ${h.tipo}${h.tipo === 'cinta' ? ` fiada ${h.k + 1}` : ''}`, 'centro', false, undefined, 'armadura'));
+    prims.push({t: 'poli', c: 'armadura', arm: 'pos', pts: h.extA ? (h.extB ? pts : pts.slice(0, 6)) : (h.extB ? pts.slice(2) : pts.slice(2, 6)), fechada: false});
+    prims.push({...T((h.a + h.b) / 2, y + 3, 6, `${r.n} Ø${fmt(r.phi, 1)} C=${fmt(r.comp, 0)} (${pos}) · ${h.tipo}${h.tipo === 'cinta' ? ` fiada ${h.k + 1}` : ''}`, 'centro', false, undefined, 'armadura'), arm: 'pos'});
     prims.push(T((h.a + h.b) / 2, y - 8, 5.5, fmt(h.b - h.a, 0), 'centro', false, undefined, 'cota'));
     if (h.extA) prims.push(T(h.a - h.extA * s2 / 2 - 3, y + h.extA * s2 / 2, 5, fmt(h.extA, 0), 'dir', false, undefined, 'cota'));
     if (h.extB) prims.push(T(h.b + h.extB * s2 / 2 + 3, y + h.extB * s2 / 2, 5, fmt(h.extB, 0), 'esq', false, undefined, 'cota'));
@@ -252,8 +252,8 @@ export function desenhoModulacao(l: Linha, R: Pick<ResultadoPaginacao, 'ch'>, op
   // chamadas das posições verticais ao lado da elevação
   opc.aco.linhas.filter(r => [...opc.aco.posDoPonto.values()].includes(String(r.pos))).forEach((r, i) => {
     const x = u1 + 34 + i * 14;
-    prims.push({t: 'linha', c: 'armadura', x1: x, y1: 0, x2: x, y2: topo + esp, cor: VERMELHO, espessura: 0.7});
-    prims.push(T(x - 2, (topo + esp) / 2, 6, `${r.n} Ø${fmt(r.phi, 1)} C=${fmt(r.comp, 0)} (${r.pos})`, 'centro', false, 90, 'armadura'));
+    prims.push({t: 'linha', c: 'armadura', arm: 'long', x1: x, y1: 0, x2: x, y2: topo + esp, cor: VERMELHO, espessura: 0.7});
+    prims.push({...T(x - 2, (topo + esp) / 2, 6, `${r.n} Ø${fmt(r.phi, 1)} C=${fmt(r.comp, 0)} (${r.pos})`, 'centro', false, 90, 'armadura'), arm: 'long'});
   });
   // cotas: altura e comprimento
   const xc = u1 + 10;
@@ -386,7 +386,7 @@ export function desenhoSecaoCanaleta(o: {t: number; bh: number; cob: number; bar
   }
   // barras espaçadas igualmente na largura interna, centro a `cob` da face inferior
   const xs = Array.from({length: barra.n}, (_, i) => e + (t - 2 * e) * (i + 1) / (barra.n + 1));
-  for (const x of xs) prims.push({t: 'circulo', c: 'armadura', x, y: cob, r, fundo: CORES.grf});
+  for (const x of xs) prims.push({t: 'circulo', c: 'armadura', arm: 'pos', x, y: cob, r, fundo: CORES.grf});
   // cotas: largura (embaixo), altura (à esquerda), cobrimento até o centro da barra (à direita)
   prims.push({t: 'linha', c: 'cota', x1: 0, y1: -3, x2: t, y2: -3}, T(t / 2, -5.2, h, fmt(t), 'centro', false, undefined, 'cota'));
   const xc = tipo === 'U-forma' ? -9 : -3;
@@ -396,7 +396,7 @@ export function desenhoSecaoCanaleta(o: {t: number; bh: number; cob: number; bar
   // chamadas
   const xT = t + (comLaje ? 30 : 10);
   prims.push({t: 'linha', c: 'texto', x1: xs[xs.length - 1]! + r, y1: cob, x2: xT - 1, y2: cob + 3});
-  prims.push(T(xT, cob + 2.5, h, `${barra.n} Ø${fmt(barra.phi, 1)} (cinta)`, 'esq', true, undefined, 'armadura'));
+  prims.push({...T(xT, cob + 2.5, h, `${barra.n} Ø${fmt(barra.phi, 1)} (cinta)`, 'esq', true, undefined, 'armadura'), arm: 'pos'});
   const peca = tipo === 'J' ? (jt ? `Bloco J ${fmt(t)}×19 (${jt.nome}): aba de ${fmt(jt.alto)} cm, laje apoiada a ${fmt(jt.baixo)} cm` : `Bloco J: aba até o topo da laje (h = ${fmt(aba)} cm)`) : tipo === 'U-forma' ? `Canaleta U ${fmt(t)}×${fmt(bh)} com fôrma lateral` : `Canaleta U ${fmt(t)}×${fmt(bh)}`;
   if (comLaje) {
     prims.push({t: 'linha', c: 'texto', x1: t + 12, y1: yL + esp / 2, x2: xT - 1, y2: topoLaje + 2});
