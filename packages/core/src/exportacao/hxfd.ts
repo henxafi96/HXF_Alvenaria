@@ -12,7 +12,7 @@ import {FORMATO_HXFD, VERSAO_HXFD, gravarHxfd, type ArquivoHxfd, type Barra, typ
 import {fmt} from '../unidades';
 import {CALC_VERSION} from '../versao';
 import {quantitativoAlvenaria} from '../resultados/quantitativo';
-import {basesDosPavimentos, barrasDoProjeto, desenhosDoProjeto, elementoId, escadasParaDetalhe, patamaresParaDetalhe, type DesenhoDoProjeto, type EntradaEntregaveis} from './entregaveis';
+import {ARRANQUES, arranquesDoTerreo, basesDosPavimentos, barrasDoProjeto, desenhosDoProjeto, elementoId, escadasParaDetalhe, patamaresParaDetalhe, type DesenhoDoProjeto, type EntradaEntregaveis} from './entregaveis';
 import {concretoEForma, resumoComPerdas, vigasParaDetalhe} from './estrutura';
 import {quantidadeTelas, telasNegativas, TELA_NEGATIVA} from './trelicadas';
 import {legendaBlocos, notasDeProjeto, tabelaPinos} from './notas';
@@ -114,6 +114,9 @@ export function elementosDoProjeto(E: EntradaEntregaveis): Elemento[] {
     const R = (E.fund?.radiers ?? []).find(q => q.el?.id === r.id);
     add('radier', r.name, r.name, null, [...dim(r), ...P('h', 'Espessura', R?.h ?? r.h, 'cm'), ...P('atende', 'Atende às verificações', R ? R.ok !== false && (R.checks ?? []).every(c => c.ok) : null)]);
   }
+  // esperas das paredes do térreo, ancoradas na fundação: um elemento para as linhas delas no quadro de ferros
+  const arr = arranquesDoTerreo(E);
+  if (arr.length) add('arranque', ARRANQUES, ARRANQUES, null, [...P('barras', 'Barras', arr.reduce((a, r) => a + r.n, 0)), ...P('bitolas', 'Bitolas', [...new Set(arr.map(r => `Ø${fmt(r.phi, 1)}`))].join(', '))]);
   for (const [k, tipo] of [['blocos', 'bloco'], ['sapatas', 'sapata'], ['baldrames', 'baldrame']] as const)
     for (const x of (els?.[k] ?? []) as {name: string; x1?: number; y1?: number; x2?: number; y2?: number}[]) add(tipo, x.name, x.name, null, dim(x));
   return out;

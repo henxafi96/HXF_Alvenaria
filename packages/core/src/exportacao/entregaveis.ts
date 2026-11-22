@@ -66,6 +66,8 @@ export interface DesenhoDoProjeto {
  * pavimento quando há mais de um: "Térreo · P1").
  */
 export const elementoId = (tipo: string, nomeNoQuadro: string): string => `${tipo}|${nomeNoQuadro}`;
+/** elemento das esperas das paredes do térreo na fundação (linhas "Arranques das paredes (fundação)" do quadro) */
+export const ARRANQUES = 'Arranques das paredes';
 
 /** escalas das vistas 3D: a maior em que a vista cabe em 380 × 270 mm (meia folha A1) */
 const ESCALAS_3D = [20, 25, 30, 40, 50, 60, 75, 100, 125, 150, 200, 250, 300, 400, 500];
@@ -117,7 +119,7 @@ export function desenhosDoProjeto(E: EntradaEntregaveis, M: Pick<ModeloExportaca
   // Fundação: locação, radier (planta de armaduras) e seção típica com o arranque da alvenaria (1:20)
   const els = E.S.fund?.els, f0 = E.S.floors[0], R0 = f0 ? E.pag[f0.id] : undefined;
   const nomes = (k: 'radiers' | 'blocos' | 'sapatas' | 'baldrames', tipo: string) => ((els?.[k] ?? []) as {name: string}[]).map(x => elementoId(tipo, x.name));
-  const fundIds = [...nomes('radiers', 'radier'), ...nomes('blocos', 'bloco'), ...nomes('sapatas', 'sapata'), ...nomes('baldrames', 'baldrame')];
+  const fundIds = [...nomes('radiers', 'radier'), ...nomes('blocos', 'bloco'), ...nomes('sapatas', 'sapata'), ...nomes('baldrames', 'baldrame'), ...(arranquesDoTerreo(E).length ? [elementoId('arranque', ARRANQUES)] : [])];
   if (inc.fundacao && R0 && els && [els.blocos, els.sapatas, els.baldrames, els.radiers].some((a: unknown[] | undefined) => a?.length))
     add({chave: 'locacao', familia: 'Fundação', tipo: 'planta', pavimento: null, escala: M.escalaPlanta, elementos: fundIds,
       desenho: desenhoFundacao(R0, {blocos: [], sapatas: [], baldrames: [], radiers: [], ...(els as Partial<ElementosFundacao>)}, E.fund ?? null, E.S.fund as ParamFund)});
@@ -128,7 +130,7 @@ export function desenhosDoProjeto(E: EntradaEntregaveis, M: Pick<ModeloExportaca
       add({chave: `radier|${el.name}`, familia: 'Fundação', tipo: 'planta', pavimento: null, escala: M.escalaPlanta, elementos: [elementoId('radier', el.name)], desenho: desenhoArmaduraRadier(el, R, R0, Fp, `Planta de armaduras do radier ${el.name}`)});
     }
     const r0 = els.radiers[0]!, R = (E.fund?.radiers ?? []).find(r => r.el?.id === r0.id);
-    add({chave: 'radier-secao', familia: 'Fundação', tipo: 'secao', pavimento: null, escala: 20,
+    add({chave: 'radier-secao', familia: 'Fundação', tipo: 'secao', pavimento: null, escala: 20, elementos: fundIds.filter(x => x.startsWith('arranque|')),
       desenho: desenhoSecaoRadier({h: R?.h ?? r0.h ?? Fp.radH ?? 12, bb: Fp.radBb ?? 25, hb: Fp.radHb ?? 30, cob: Fp.cob ?? 4.5, t: E.S.config.t, arranque: arr}, 'Seção típica do radier com o arranque da alvenaria')});
   }
   // Formas por pavimento
@@ -165,8 +167,10 @@ export function desenhosDoProjeto(E: EntradaEntregaveis, M: Pick<ModeloExportaca
     // Vigas: elevação na escala das plantas e a seção A-A a 1:25 (padrão do escritório), em duas viewports de grupo
     const baldrames = new Set(((els?.baldrames ?? []) as {name: string}[]).map(b => b.name));
     const daViga = (V: VigaDetalhe) => (baldrames.has(V.el) ? {pavimento: null, elementos: [elementoId('baldrame', V.el)]} : {pavimento: pavDe(V.el), elementos: [elementoId('viga', V.el)]});
-    for (const V of vigas) add({chave: `viga|${V.el}`, familia: 'Vigas', tipo: 'elevacao', escala: M.escalaPlanta, grupo: 'vigas', ...daViga(V), desenho: desenhoViga(V, rows)});
-    for (const V of vigas) add({chave: `viga-secao|${V.el}`, familia: 'Vigas', tipo: 'secao', escala: ESCALA_SECAO, grupo: 'secoes-vigas', ...daViga(V), desenho: desenhoSecaoViga(V, rows)});
+    // uma viewport de vigas e uma de seções por pavimento (os baldrames, na da fundação)
+    const grupoViga = (V: VigaDetalhe, g: string) => `${g}|${daViga(V).pavimento ?? 'fundacao'}`;
+    for (const V of vigas) add({chave: `viga|${V.el}`, familia: 'Vigas', tipo: 'elevacao', escala: M.escalaPlanta, grupo: grupoViga(V, 'vigas'), ...daViga(V), desenho: desenhoViga(V, rows)});
+    for (const V of vigas) add({chave: `viga-secao|${V.el}`, familia: 'Vigas', tipo: 'secao', escala: ESCALA_SECAO, grupo: grupoViga(V, 'secoes-vigas'), ...daViga(V), desenho: desenhoSecaoViga(V, rows)});
   }
   // Vistas 3D (opacas e transparentes, de sudeste e de noroeste), sem escala
   if (inc.vistas3d) vistas3D(cenaDoProjeto(E)).forEach((d, i) => add({chave: `vista3d|${i}`, familia: 'Vistas 3D', tipo: 'perspectiva', pavimento: null, escala: escalaQueCabe(d), desenho: d}));
