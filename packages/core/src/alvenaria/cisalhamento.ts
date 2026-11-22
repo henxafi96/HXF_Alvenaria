@@ -14,8 +14,9 @@
  */
 import type {Cm, Cm2, KN, MPa, Mm} from '../unidades';
 
-/** f_yd do aço CA-50 (MPa), usado também para estribos de CA-60 (hipótese conservadora) */
+/** f_yd dos aços CA-50 e CA-60 (MPa) */
 export const FYD_CA50: MPa = 500 / 1.15;
+export const FYD_CA60: MPa = 600 / 1.15;
 
 /** f_vk da alvenaria armada (MPa): 0,35 + 17,5·ρ ≤ 0,7, com ρ limitado a 2 % (NBR 16868-1, Tabela 4). */
 export const fvkArmada = (rho: number): MPa => Math.min(0.35 + 17.5 * Math.min(Math.max(rho, 0), 0.02), 0.7);
@@ -43,7 +44,8 @@ export interface EntradaCisalhamento {
 }
 export interface ResultadoCisalhamento {
   tau: MPa; Va: KN; Vs: KN; VsMax: KN;
-  /** A_sw/s calculada, mínima e adotada para o dimensionamento (cm²/cm); 0 quando a alvenaria resiste sozinha */
+  /** A_sw/s calculada (com o f_yd informado, CA-50 por padrão), mínima e a maior das duas (cm²/cm); 0 quando a alvenaria
+   * resiste sozinha. A escolha da barra (escolherEstribo) recalcula com o aço de cada barra. */
   aswCalc: number; aswMin: number; asw: number;
   sMax: Cm; ok: boolean; why?: string;
 }
@@ -65,21 +67,27 @@ export function armaduraCisalhamento(e: EntradaCisalhamento): ResultadoCisalhame
   return r;
 }
 
-export interface BarraCisalhamento { d: Mm; A: Cm2; }
-/** barras para estribos de um ramo e armadura horizontal: Ø5,0 (CA-60), Ø6,3, Ø8 e Ø10 */
-export const BARRAS_ESTRIBO: BarraCisalhamento[] = [{d: 5, A: 0.196}, {d: 6.3, A: 0.312}, {d: 8, A: 0.503}, {d: 10, A: 0.785}];
+export interface BarraCisalhamento { d: Mm; A: Cm2; /** f_yd do aço da barra */ fyd: MPa; }
+/** barras para estribos de um ramo e armadura horizontal: Ø5,0 em CA-60 (decisão do revisor, 22/11/2026), Ø6,3, Ø8 e Ø10 em CA-50 */
+export const BARRAS_ESTRIBO: BarraCisalhamento[] = [{d: 5, A: 0.196, fyd: FYD_CA60}, {d: 6.3, A: 0.312, fyd: FYD_CA50}, {d: 8, A: 0.503, fyd: FYD_CA50}, {d: 10, A: 0.785, fyd: FYD_CA50}];
 
-export interface EstriboAlvenaria { phi: Mm; A: Cm2; s: Cm; asw: number; txt: string; }
+/** o que a armadura precisa resistir: V_s (kN) com a altura útil d (cm), e a taxa mínima A_sw/s (cm²/cm) */
+export interface NecessidadeCisalhamento { Vs: KN; d: Cm; aswMin: number; }
+/** A_sw/s necessária para uma barra: max(V_s/(0,75·f_yd·d), mínima), com o f_yd do aço da barra */
+export const aswNecessaria = (n: NecessidadeCisalhamento, b: BarraCisalhamento): number => Math.max(n.Vs / (0.75 * b.fyd / 10 * n.d), n.aswMin);
+
+export interface EstriboAlvenaria { phi: Mm; A: Cm2; s: Cm; /** A_sw/s disposta */ asw: number; /** A_sw/s necessária com o aço da barra */ aswNec: number; aco: 'CA-50' | 'CA-60'; txt: string; }
+const acoDe = (b: BarraCisalhamento): 'CA-50' | 'CA-60' => (b.fyd > FYD_CA50 + 1e-9 ? 'CA-60' : 'CA-50');
 /**
  * Escolhe a armadura de cisalhamento de um ramo: espaçamento em submúltiplos do passo dos furos (passo, passo/2,
  * passo/4), o maior que respeita s_máx (Bastos 10.5.3: estribos dentro dos furos, c/20 em blocos de 39 e c/15 em
- * blocos de 29); para cada espaçamento, a menor barra com A/s ≥ A_sw/s. Null se nada atende.
+ * blocos de 29); para cada espaçamento, a menor barra com A/s ≥ A_sw/s necessária com o aço dela. Null se nada atende.
  */
-export function escolherEstribo(asw: number, sMax: Cm, passo: Cm, barras: BarraCisalhamento[] = BARRAS_ESTRIBO): EstriboAlvenaria | null {
+export function escolherEstribo(nec: NecessidadeCisalhamento, sMax: Cm, passo: Cm, barras: BarraCisalhamento[] = BARRAS_ESTRIBO): EstriboAlvenaria | null {
   const passos = [passo, passo / 2, passo / 4].filter(s => s <= sMax + 1e-9);
-  for (const s of passos) for (const b of barras) if (b.A / s >= asw - 1e-12) {
-    return {phi: b.d, A: b.A, s, asw: b.A / s, txt: `estribo Ø${String(b.d).replace('.', ',')} c/${String(s).replace('.', ',')} (1 ramo)`};
-  }
+  for (const s of passos) for (const b of barras) { const aswNec = aswNecessaria(nec, b); if (b.A / s >= aswNec - 1e-12) {
+    return {phi: b.d, A: b.A, s, asw: b.A / s, aswNec, aco: acoDe(b), txt: `estribo Ø${String(b.d).replace('.', ',')} c/${String(s).replace('.', ',')} (1 ramo)`};
+  } }
   return null;
 }
 
@@ -87,12 +95,12 @@ export function escolherEstribo(asw: number, sMax: Cm, passo: Cm, barras: BarraC
  * Armadura horizontal de cisalhamento de parede: barra em canaleta grauteada a cada n fiadas, com s = n·(altura da
  * fiada) ≤ s_máx (60 cm ou 0,5·d). A menor área com o maior espaçamento possível.
  */
-export function escolherArmaduraHorizontal(asw: number, sMax: Cm, fiada: Cm, barras: BarraCisalhamento[] = BARRAS_ESTRIBO.filter(b => b.d >= 8)): (EstriboAlvenaria & {fiadas: number}) | null {
+export function escolherArmaduraHorizontal(nec: NecessidadeCisalhamento, sMax: Cm, fiada: Cm, barras: BarraCisalhamento[] = BARRAS_ESTRIBO.filter(b => b.d >= 8)): (EstriboAlvenaria & {fiadas: number}) | null {
   const nMax = Math.floor((sMax + 1e-9) / fiada);
-  for (let n = nMax; n >= 1; n--) for (const b of barras) if (b.A / (n * fiada) >= asw - 1e-12) {
+  for (let n = nMax; n >= 1; n--) for (const b of barras) { const aswNec = aswNecessaria(nec, b); if (b.A / (n * fiada) >= aswNec - 1e-12) {
     const s = n * fiada;
-    return {phi: b.d, A: b.A, s, fiadas: n, asw: b.A / s, txt: `1Ø${String(b.d).replace('.', ',')} em canaleta a cada ${n} fiada${n > 1 ? 's' : ''} (s = ${String(s).replace('.', ',')} cm)`};
-  }
+    return {phi: b.d, A: b.A, s, fiadas: n, asw: b.A / s, aswNec, aco: acoDe(b), txt: `1Ø${String(b.d).replace('.', ',')} em canaleta a cada ${n} fiada${n > 1 ? 's' : ''} (s = ${String(s).replace('.', ',')} cm)`};
+  } }
   return null;
 }
 

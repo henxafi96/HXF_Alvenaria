@@ -196,6 +196,8 @@ export interface OpcCisalhamento {
   /** passo dos furos (módulo da malha, cm): estribos dentro dos furos */ passo: number;
 }
 const GM = 2.0, FYD50 = 50 / 1.15, FYD60 = 60 / 1.15;
+/** maior barra ao aumentar A_s da verga de 1 fiada só para o cisalhamento (mm; revisor, 22/11/2026) */
+export const PHI_MAX_VERGA_1_FIADA = 12.5;
 /**
  * Dimensiona verga ou contraverga de alvenaria armada: Md em kN·cm, Vd em kN, b e h em cm, f_d em kN/cm².
  * M_Rd,máx = 0,3·f_d·b·d²; z ≤ 0,95d; A_s,mín = 0,15%·b·d; f_vk = 0,35 + 17,5ρ ≤ 0,7 MPa (barras) ou f_vk0 (treliça).
@@ -223,14 +225,15 @@ export function designBeam(Md: number, Vd: number, b: number, h: number, fd: num
       const c = armaduraCisalhamento({Vd, b, d, fvd: fvk / GM, fpk: cis.fpk, fgk: cis.fgk, elemento: 'viga', minimaObrigatoria: true, gamaM: GM});
       res.cis = c;
       if (!c.ok) return {...res, ok: false, why: c.why};
-      const est = escolherEstribo(c.asw, c.sMax, cis.passo);
+      const est = escolherEstribo({Vs: c.Vs, d, aswMin: c.aswMin}, c.sMax, cis.passo);
       if (!est) return {...res, ok: false, why: `estribo de um ramo não atende A_sw/s = ${fmt(c.asw, 4)} cm²/cm com s ≤ ${fmt(c.sMax)} cm`};
       res.est = est; res.ok = true; return res;
     }
     if (tau > fvk / GM + 1e-9) {
-      // 1 fiada: a menor armadura de barras iguais que leva f_vd ≥ τ_vd (sem estribo na canaleta)
+      // 1 fiada: a menor armadura de barras iguais, até Ø12,5 (decisão do revisor, 22/11/2026), que leva f_vd ≥ τ_vd
+      // (sem estribo na canaleta); se nada atende, a verga sobe para 2 fiadas
       let melhor: {txt: string; A: number} | null = null;
-      for (const n of [1, 2]) for (const bb of BARS_ALVENARIA) {
+      for (const n of [1, 2]) for (const bb of BARS_ALVENARIA.filter(x => x.d <= PHI_MAX_VERGA_1_FIADA)) {
         const A = n * bb.A;
         if (A >= As - 1e-9 && Math.min(0.35 + 17.5 * Math.min(A / (b * d), 0.02), 0.7) / GM >= tau - 1e-9 && (!melhor || A < melhor.A)) melhor = {txt: `${n}Ø${String(bb.d).replace('.', ',')} CA-50`, A};
       }
@@ -639,11 +642,11 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
             // para f_pk; a taxa mínima com o f_gk mínimo é a do graute de 15 MPa ou mais, conforme a Tabela 3.2.
             const sp0 = matSpec(P.fbkMin || 4), dP = Lp * 100 - C.grid / 2;
             const cis = armaduraCisalhamento({Vd: g * V, b: t * 100, d: dP, fvd, fpk: sp0.fpks, fgk: sp0.fgk, elemento: 'parede', minimaObrigatoria: false, gamaM: gm});
-            const hor = cis.ok ? escolherArmaduraHorizontal(cis.asw, cis.sMax, ch) : null;
+            const hor = cis.ok ? escolherArmaduraHorizontal({Vs: cis.Vs, d: dP, aswMin: cis.aswMin}, cis.sMax, ch) : null;
             r.plano.cis = cis; r.plano.hor = hor;
             const okH = cis.ok && !!hor;
             r.checks.push({k: 'cisalhamento', ok: okH, arm: okH, txt: okH
-              ? `τ_vd = ${fmt3(tau)} > f_vd = ${fmt3(fvd)} MPa → V_s = ${fmt(cis.Vs)} kN, A_sw/s = ${fmt(cis.asw, 4)} cm²/cm: ${hor!.txt}`
+              ? `τ_vd = ${fmt3(tau)} > f_vd = ${fmt3(fvd)} MPa → V_s = ${fmt(cis.Vs)} kN, A_sw/s = ${fmt(hor!.aswNec, 4)} cm²/cm: ${hor!.txt}`
               : `τ_vd = ${fmt3(tau)} > f_vd = ${fmt3(fvd)} MPa; ${cis.why ?? `armadura horizontal não atende A_sw/s = ${fmt(cis.asw, 4)} cm²/cm`}`});
             if (okH) W(`${p.name}: cisalhamento no plano pede armadura horizontal (${hor!.txt}), com as canaletas grauteadas nessas fiadas. O detalhamento automático ainda não desenha essa armadura.`);
           }

@@ -4,7 +4,7 @@
  * As tolerâncias seguem os arredondamentos da apostila (2 ou 3 algarismos significativos).
  */
 import {describe, expect, it} from 'vitest';
-import {prismaNecessario, redutorEsbeltez, armaduraCisalhamento, escolherEstribo, fvkArmada, taxaMinimaCisalhamento, escolherArmaduraHorizontal} from '../src';
+import {prismaNecessario, redutorEsbeltez, armaduraCisalhamento, escolherEstribo, fvkArmada, taxaMinimaCisalhamento, escolherArmaduraHorizontal, aswNecessaria, BARRAS_ESTRIBO} from '../src';
 import {designBeam, ARG} from '../src/motor/alvenaria';
 
 /** valor da apostila: confere com 1 % de tolerância (a apostila arredonda os passos intermediários) */
@@ -49,7 +49,8 @@ describe('Bastos 10.5.4: armadura de cisalhamento', () => {
     const c = armaduraCisalhamento({Vd: 12.6, b: 19, d: 33, fvd, fpk: 8, fgk: 15, elemento: 'viga', minimaObrigatoria: true});
     expect(c.tau).toBeCloseTo(0.201, 3); expect(c.Vs).toBe(0); expect(c.asw).toBeCloseTo(0.0133, 4); expect(c.sMax).toBeCloseTo(16.5, 9);
     // s ≤ d/2 = 16,5: dois estribos de um ramo por furo de bloco de 39 cm → c/10; Ø5,0 dá 0,0196 cm²/cm
-    expect(escolherEstribo(c.asw, c.sMax, 20)!.txt).toBe('estribo Ø5 c/10 (1 ramo)');
+    const e = escolherEstribo({Vs: c.Vs, d: 33, aswMin: c.aswMin}, c.sMax, 20)!;
+    expect(e.txt).toBe('estribo Ø5 c/10 (1 ramo)'); expect(e.aco).toBe('CA-60'); expect(e.aswNec).toBeCloseTo(0.0133, 4);
   });
   it('exemplo 2: verga 19×19 de 1 fiada, V_d = 5,92 kN → V_a = 5,26; V_s = 0,66 ≤ 12,1 kN; A_sw/s = 0,0014', () => {
     const fvd = fvkArmada(0.50 / (19 * 14.5)) / 2;
@@ -63,6 +64,9 @@ describe('Bastos 10.5.4: armadura de cisalhamento', () => {
     ref(fvkArmada(1.30 / (19 * 14.5)) / 2, 0.217);
     const r = designBeam(251, 5.92, 19, 19, 0.24, 'barras', 4.5, ARG[1]!, {fiadas: 1, fpk: 4.8, fgk: 15, passo: 15});
     expect(r.ok).toBe(true); expect(r.sol!.txt).toBe('2Ø10 CA-50'); expect(r.est).toBeUndefined();
+    // limite de Ø12,5 (revisor, 22/11/2026): com V_d maior, nem 2Ø12,5 atende e a verga de 1 fiada reprova (sobe para 2)
+    const r2 = designBeam(251, 7, 19, 19, 0.24, 'barras', 4.5, ARG[1]!, {fiadas: 1, fpk: 4.8, fgk: 15, passo: 15});
+    expect(r2.ok).toBe(false); expect(r2.why).toMatch(/τ_vd/);
     expect(r.tau!).toBeLessThanOrEqual(r.fvd! + 1e-9);
   });
   it('exemplo 3: viga 14×69, V_d = 54 kN → V_a = 17,6; V_s = 36,4 ≤ 49,9 kN; A_sw/s = 0,0177 > mín 0,0137 → Ø8 c/20', () => {
@@ -72,8 +76,11 @@ describe('Bastos 10.5.4: armadura de cisalhamento', () => {
     expect(c.tau).toBeCloseTo(0.612, 3); ref(c.Va, 17.6); ref(c.Vs, 36.4);
     ref(c.VsMax, 49.9); ref(c.aswCalc, 0.0177); expect(c.aswMin).toBeCloseTo(0.0137, 4);
     expect(c.sMax).toBeCloseTo(31.5, 9);
-    // Bastos: Ø6,3 c/20 (0,0155) não atende; Ø8 c/20 (0,025) atende
-    expect(escolherEstribo(c.asw, c.sMax, 20)!.txt).toBe('estribo Ø8 c/20 (1 ramo)');
+    // Bastos: Ø6,3 c/20 (0,0155) não atende; Ø8 c/20 (0,025) atende. Com o Ø5 em CA-60 (f_yd = 521,7 MPa):
+    // A_sw/s = 36,4/(0,75·52,17·63) = 0,0148 > 0,196/20 = 0,0098, também não atende; a escolha continua Ø8 c/20
+    const e = escolherEstribo({Vs: c.Vs, d: 63, aswMin: c.aswMin}, c.sMax, 20)!;
+    expect(e.txt).toBe('estribo Ø8 c/20 (1 ramo)'); expect(e.aco).toBe('CA-50'); ref(e.aswNec, 0.0177);
+    expect(aswNecessaria({Vs: c.Vs, d: 63, aswMin: c.aswMin}, BARRAS_ESTRIBO[0]!)).toBeCloseTo(c.Vs / (0.75 * 60 / 1.15 * 63), 9);
   });
   it('V_s acima do limite reprova', () => {
     const c = armaduraCisalhamento({Vd: 80, b: 14, d: 63, fvd: 0.199, fpk: 8, fgk: 25, elemento: 'viga', minimaObrigatoria: true});
@@ -82,8 +89,8 @@ describe('Bastos 10.5.4: armadura de cisalhamento', () => {
   it('parede: armadura horizontal em canaleta a cada n fiadas com s ≤ 60 cm', () => {
     // A_sw/s = 0,0098 cm²/cm (0,07 %·14): 1Ø8 a cada 2 fiadas (s = 40, 0,0126); 1Ø10 a cada 3 fiadas daria 0,0131, mas
     // a escolha é pelo maior espaçamento: 3 fiadas (60 cm) com Ø10 (0,785/60 = 0,0131 ≥ 0,0098)
-    expect(escolherArmaduraHorizontal(0.0098, 60, 20)!.txt).toBe('1Ø10 em canaleta a cada 3 fiadas (s = 60 cm)');
-    expect(escolherArmaduraHorizontal(0.0098, 30, 20)!.txt).toBe('1Ø8 em canaleta a cada 1 fiada (s = 20 cm)');
-    expect(escolherArmaduraHorizontal(0.1, 60, 20)).toBeNull();
+    expect(escolherArmaduraHorizontal({Vs: 0, d: 300, aswMin: 0.0098}, 60, 20)!.txt).toBe('1Ø10 em canaleta a cada 3 fiadas (s = 60 cm)');
+    expect(escolherArmaduraHorizontal({Vs: 0, d: 300, aswMin: 0.0098}, 30, 20)!.txt).toBe('1Ø8 em canaleta a cada 1 fiada (s = 20 cm)');
+    expect(escolherArmaduraHorizontal({Vs: 0, d: 300, aswMin: 0.1}, 60, 20)).toBeNull();
   });
 });

@@ -23,7 +23,7 @@ describe('vergas de alvenaria armada', () => {
       expect(duas.length, nome).toBeGreaterThan(0);
       for (const v of duas) {
         expect(v.rec.r.ok).toBe(true); expect(v.rec.r.est.s).toBe(s); expect(v.rec.r.est.s).toBeLessThanOrEqual(v.rec.r.cis.sMax);
-        expect(v.rec.r.est.asw).toBeGreaterThanOrEqual(v.rec.r.cis.asw - 1e-12);
+        expect(v.rec.r.est.asw).toBeGreaterThanOrEqual(v.rec.r.est.aswNec - 1e-12); expect(v.rec.r.est.aco).toBe('CA-60');
       }
     }
   });
@@ -32,7 +32,7 @@ describe('vergas de alvenaria armada', () => {
     const p6 = (L: any[]) => L.find((v: any) => v.name.startsWith('P 76×220'));
     expect(p6(velho).rec.n).toBe(2); expect(p6(novo).rec.n).toBe(1);
     expect(p6(novo).rec.r.sol.txt).toBe('2Ø8 CA-50'); expect(p6(novo).rec.r.tau).toBeLessThanOrEqual(p6(novo).rec.r.fvd + 1e-9);
-    for (const v of novo.filter((x: any) => x.rec.n === 1)) expect(v.rec.r.est).toBeUndefined();
+    for (const v of novo.filter((x: any) => x.rec.n === 1)) { expect(v.rec.r.est).toBeUndefined(); for (const m of v.rec.r.sol.txt.matchAll(/Ø([\d,]+)/g)) expect(parseFloat(m[1]!.replace(',', '.'))).toBeLessThanOrEqual(12.5); }
   });
 });
 
@@ -45,7 +45,7 @@ describe('paredes de contraventamento: armadura horizontal de cisalhamento', () 
     for (const r of L) {
       const c = r.checks.find((x: any) => x.k === 'cisalhamento');
       expect(c.ok).toBe(true); expect(c.arm).toBe(true);
-      expect(r.plano.hor.s).toBeLessThanOrEqual(60); expect(r.plano.hor.asw).toBeGreaterThanOrEqual(r.plano.cis.asw - 1e-12);
+      expect(r.plano.hor.s).toBeLessThanOrEqual(60); expect(r.plano.hor.asw).toBeGreaterThanOrEqual(r.plano.hor.aswNec - 1e-12);
       expect(r.plano.cis.Vs).toBeCloseTo(1.4 * r.plano.V - r.plano.cis.Va, 9);
     }
     expect(C.warnings.some((w: string) => w.includes('cisalhamento no plano pede armadura horizontal'))).toBe(true);
