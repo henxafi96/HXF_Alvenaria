@@ -82,9 +82,16 @@ describe('arquivo .hxfd', () => {
     const ids = new Set(A.elementos!.map(e => e.id));
     expect(A.desenhos.flatMap(d => d.elementos ?? []).every(x => ids.has(x))).toBe(true);
     expect(A.desenhos.find(d => d.id === 'viga|VP1')!.elementos).toEqual(['viga|VP1']);
+    // uma viewport de vigas e uma de seções por pavimento
+    for (const d of A.desenhos.filter(x => x.familia === 'Vigas')) expect(d.grupo).toBe(`${d.tipo === 'secao' ? 'secoes-vigas' : 'vigas'}|${d.pavimento ?? 'fundacao'}`);
+    expect(A.desenhos.find(d => d.id === 'viga|VP1')!.grupo).toBe('vigas|F1');
     expect(A.desenhos.find(d => d.id === 'modulacao|F1|P1')!.elementos).toEqual(['parede|P1']);
-    // só os arranques das paredes (fundação) ficam sem elemento
-    expect([...new Set(A.barras!.filter(b => !b.elemento).map(b => b.nomeElemento))]).toEqual(['Arranques das paredes (fundação)']);
+    // toda barra tem elemento; os arranques das paredes têm o seu, mostrado na locação e na seção do radier (o OPD monta a
+    // tabela de aço de cada viewport pelas peças dos desenhos dela)
+    expect(A.barras!.filter(b => !b.elemento)).toEqual([]);
+    expect(A.barras!.filter(b => b.elemento === 'arranque|Arranques das paredes').length).toBeGreaterThan(0);
+    expect(A.desenhos.find(d => d.id === 'radier-secao')!.elementos).toEqual(['arranque|Arranques das paredes']);
+    expect(A.desenhos.find(d => d.id === 'locacao')!.elementos).toContain('arranque|Arranques das paredes');
     for (const b of A.barras!) expect(b.total).toBeCloseTo(b.quantidade * b.comprimento / 100, 9);
     expect(A.elementos!.find(e => e.id === 'viga|VP1')!.propriedades.map(p => p.chave)).toEqual(expect.arrayContaining(['b', 'h', 'inf', 'est']));
   });
