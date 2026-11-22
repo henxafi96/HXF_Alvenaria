@@ -304,6 +304,12 @@ function PreviaDesenho({previa, C}: {previa: Previa; C: ConfigLancamento}) {
         const x = Math.min(retangulo.a.x, retangulo.b.x), y = Math.min(retangulo.a.y, retangulo.b.y), w = Math.abs(retangulo.b.x - retangulo.a.x), h = Math.abs(retangulo.b.y - retangulo.a.y);
         return <><rect x={x} y={y} width={w} height={h} fill="rgba(241,102,46,.12)" stroke={cor} strokeWidth={1.4} strokeDasharray="6 4" />{w > 0 && h > 0 && cota(x + w / 2, y + h / 2, `${fmt(w)} × ${fmt(h)} cm`)}</>;
       })()}
+      {previa.partes?.map((r, i) => (
+        <g key={'pt' + i}>
+          <rect x={r.x1} y={r.y1} width={r.x2 - r.x1} height={r.y2 - r.y1} fill="rgba(241,102,46,.12)" stroke={cor} strokeWidth={1.4} strokeDasharray="6 4" />
+          {cota((r.x1 + r.x2) / 2, (r.y1 + r.y2) / 2, `${fmt(r.x2 - r.x1)} × ${fmt(r.y2 - r.y1)} cm`)}
+        </g>
+      ))}
       {alvo?.parede && (() => { const r = retSeg(alvo.parede, alvo.parede.t ?? C.t); return <rect x={r.x - 2} y={r.y - 2} width={r.w + 4} height={r.h + 4} fill="none" stroke={cor} strokeWidth={1.5} strokeDasharray="4 3" />; })()}
       {alvo?.parede && alvo.abertura && (() => {
         const w = alvo.parede, t = w.t ?? C.t, o = alvo.abertura;
