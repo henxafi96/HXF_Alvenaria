@@ -91,7 +91,17 @@ export function barrasHorizontais(l: Linha, el: string, opc: {inicio: number; es
     const txt: string = item.rec?.r?.sol?.txt ?? '', bb = lerBarra(txt);
     if (!bb) { if (txt) notas.push(`${nome} em ${fmt(o.pos)}: ${txt}, comprimento ${fmt(o.w + 2 * opc.apoio)} cm.`); return; }
     brutas.push({tipo, k, a: o.pos - opc.apoio, b: o.pos + o.w + opc.apoio, extA: 0, extB: 0, n: bb.n, phi: bb.phi, comp: o.w + 2 * opc.apoio});
+    // estribos de um ramo da verga de 2 ou mais fiadas (NBR 16868-1, 11.4.3), ao longo do vão livre, dentro dos furos;
+    // comprimento: altura da verga menos 2 × 1,5 cm de cobrimento (9.1) mais dois ganchos de max(5 cm, 10φ)
+    const est = (item.rec?.r as {est?: {phi: number; s: number; txt: string}} | undefined)?.est;
+    const hv = (item.rec as {hv?: number} | undefined)?.hv;
+    if (est && hv) {
+      const n = Math.floor(o.w / est.s) + 1, comp = hv - 3 + 2 * Math.max(5, est.phi);
+      estribos.push({phi: est.phi, n, comp});
+      notas.push(`${nome} em ${fmt(o.pos)}: ${est.txt}, ${n} peças ao longo do vão.`);
+    }
   };
+  const estribos: {phi: number; n: number; comp: number}[] = [];
   for (let k = 0; k < l.courses.length; k++) for (const [a, b] of trechosDeCanaleta(l, k)) {
     const ov = vergaDe(k, a, b), oc = ov ? null : contraDe(k, a, b);
     if (ov || oc) { if (!ov || k === ov.kVerga) abertura((ov ?? oc)!, ov ? 'verga' : 'contraverga', k); continue; }
@@ -119,6 +129,10 @@ export function barrasHorizontais(l: Linha, el: string, opc: {inicio: number; es
     linhas.push(barRow(el, pos, x.phi, n * rep, x.comp, obs));
     for (const y of lista) barras.push({...y, pos});
   }
+  // estribos iguais (Ø e comprimento) na mesma posição
+  const porEstribo = new Map<string, {phi: number; n: number; comp: number}>();
+  for (const e of estribos) { const k = `${e.phi}|${Math.ceil(e.comp)}`, g = porEstribo.get(k); if (g) g.n += e.n; else porEstribo.set(k, {...e}); }
+  for (const e of porEstribo.values()) linhas.push(barRow(el, 'N' + i++, e.phi, e.n * rep, e.comp, 'estribo de um ramo de verga de alvenaria armada'));
   return {linhas, barras, notas};
 }
 

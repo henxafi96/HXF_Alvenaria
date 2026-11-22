@@ -69,9 +69,9 @@
     "cargaBase_kN": 1236.94,
     "vergas": [
       "J 121×120 · P1 x=87: 2 fiada(s), M_d 4.58, ok",
-      "P 81×220 · P3 x=107: 2 fiada(s), M_d 2.55, ok",
+      "P 81×220 · P3 x=107: 1 fiada(s), M_d 2.05, ok",
       "J 121×120 · P1 x=87: 2 fiada(s), M_d 4.58, ok",
-      "P 81×220 · P3 x=107: 2 fiada(s), M_d 2.55, ok"
+      "P 81×220 · P3 x=107: 1 fiada(s), M_d 2.05, ok"
     ],
     "avisos": []
   },

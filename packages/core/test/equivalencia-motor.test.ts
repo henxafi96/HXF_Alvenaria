@@ -8,7 +8,14 @@ import * as N0 from '../src/motor/index';
  * altura e o J 19/9 no lugar da fiada de compensação são mudanças intencionais, testadas em paginacao-jotas.test.ts;
  * sem elas o resultado continua idêntico ao do original.
  */
+/**
+ * Cisalhamento armado (S.calc.cisalhamentoArmado, PR do lote 1 do plano Bastos, 22/11/2026): estribos nas vergas de
+ * 2 fiadas, A_s maior na verga de 1 fiada no lugar de subir para 2, e armadura horizontal nas paredes de
+ * contraventamento são mudanças intencionais, testadas em bastos-exemplos.test.ts e cisalhamento-motor.test.ts; com a
+ * chave desligada o resultado continua idêntico ao do original.
+ */
 const N: typeof N0 = {...N0,
+  calcStructure: ((S: any, RES: any) => { const r: any = N0.calcStructure({...S, calc: {...(S.calc || {}), cisalhamentoArmado: false}}, RES); if (r?.P) delete r.P.cisalhamentoArmado; return r; }) as typeof N0.calcStructure,
   migrate: (S: any) => { const r = N0.migrate(S); if (r?.config) delete r.config.jotas; return r; },
   defaultConfig: (f?: string) => { const c = N0.defaultConfig(f); delete c.jotas; return c; }};
 const O = legado();

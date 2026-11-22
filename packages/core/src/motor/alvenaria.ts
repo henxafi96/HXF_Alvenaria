@@ -10,6 +10,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {fmt} from '../unidades';
 import {FBK_COMERCIAIS, TABELA_3_2, especificacao, faixaArgamassa} from '../alvenaria/materiais';
+import {armaduraCisalhamento, escolherArmaduraHorizontal, escolherEstribo, type EstriboAlvenaria, type ResultadoCisalhamento} from '../alvenaria/cisalhamento';
 import {floorHeight, inRect, lineAt, onLine, stairInfo, type AberturaLinha, type InfoEscada, type Linha} from './paginacao';
 import type {Escada, Pavimento, Viga} from '../tipos';
 
@@ -132,7 +133,13 @@ export interface ParamCalc {
   gRev: number; qUso: number; pPar: number; grupos: boolean; vento: boolean; V0: number; S1: number; S3: number; cat: string; classe: string;
   Ca: number; cp: number; arco: boolean; contraMode: string; armPref: string; cob: number; arg: string | number; argLateral: boolean; aliq: number;
   grautComp: boolean; matLv: Record<string, Record<string, number | string>>; gConc: number; gGraute: number; fpkEco: number; fbkMin: number;
-  qEscada: number; vergaMax: number; desaprumo: boolean; [k: string]: unknown;
+  qEscada: number; vergaMax: number; desaprumo: boolean;
+  /**
+   * cisalhamento armado (NBR 16868-1, 11.4.3): estribos nas vergas de 2 ou mais fiadas e armadura horizontal nas
+   * paredes de contraventamento. Ausente = ligado; false só reproduz o critério da 0.11.0 (testes de equivalência).
+   */
+  cisalhamentoArmado?: boolean;
+  [k: string]: unknown;
 }
 /** nome usado pelo módulo de concreto */
 export type ParamAlvenaria = ParamCalc;
@@ -175,13 +182,28 @@ export interface ResVergaArmada {
   b: number; h: number; d: number; Md: number; Vd: number; fd: number; ok: boolean; why?: string;
   Mmax?: number; x?: number; z?: number; fyd?: number; AsCalc?: number; AsMin?: number; As?: number;
   sol?: {txt: string; A: number}; rho?: number; fvk?: number; tau?: number; fvd?: number;
+  /** armadura de cisalhamento (vigas de 2 ou mais fiadas, ou quando τ_vd > f_vd) */
+  cis?: ResultadoCisalhamento; est?: EstriboAlvenaria;
+}
+/**
+ * Dados para o cisalhamento armado (NBR 16868-1, 11.4.3). Sem eles, designBeam mantém o critério da versão 0.11.0
+ * (cisalhamento sem armadura transversal), usado pelos testes de equivalência.
+ */
+export interface OpcCisalhamento {
+  /** fiadas da verga: com 2 ou mais, estribo mínimo obrigatório (11.4.3) */ fiadas: number;
+  /** f_pk do prisma cheio (MPa), para V_s ≤ 0,4·b·d·√f_pk/γm */ fpk: number;
+  /** f_gk do graute (MPa), para a armadura mínima */ fgk: number;
+  /** passo dos furos (módulo da malha, cm): estribos dentro dos furos */ passo: number;
 }
 const GM = 2.0, FYD50 = 50 / 1.15, FYD60 = 60 / 1.15;
 /**
  * Dimensiona verga ou contraverga de alvenaria armada: Md em kN·cm, Vd em kN, b e h em cm, f_d em kN/cm².
  * M_Rd,máx = 0,3·f_d·b·d²; z ≤ 0,95d; A_s,mín = 0,15%·b·d; f_vk = 0,35 + 17,5ρ ≤ 0,7 MPa (barras) ou f_vk0 (treliça).
+ * Com `cis` (barras em canaleta): verga de 2 ou mais fiadas leva estribo, no mínimo a armadura mínima, e o calculado
+ * quando τ_vd > f_vd (NBR 16868-1, 11.4.3; Bastos 10.5.4, exemplos 1 e 3); verga de 1 fiada com τ_vd > f_vd tenta
+ * primeiro aumentar A_s, o que eleva f_vk e dispensa estribos (Bastos 10.5.4, exemplo 2, observação).
  */
-export function designBeam(Md: number, Vd: number, b: number, h: number, fd: number, tipo: 'trelica' | 'barras', cob: number, arg: FaixaArgamassa): ResVergaArmada {
+export function designBeam(Md: number, Vd: number, b: number, h: number, fd: number, tipo: 'trelica' | 'barras', cob: number, arg: FaixaArgamassa, cis?: OpcCisalhamento): ResVergaArmada {
   const d = h - cob, res: ResVergaArmada = {b, h, d, Md, Vd, fd, ok: false};
   if (d <= 2) return {...res, ok: false, why: 'altura útil insuficiente'};
   const Mmax = 0.3 * fd * b * d * d; res.Mmax = Mmax;
@@ -196,6 +218,28 @@ export function designBeam(Md: number, Vd: number, b: number, h: number, fd: num
   res.sol = sol;
   const rho = Math.min(sol.A / (b * d), 0.02), fvk = tipo === 'trelica' ? arg.fv0 : Math.min(0.35 + 17.5 * rho, 0.7), tau = Vd / (b * d) * 10;
   Object.assign(res, {rho, fvk, tau, fvd: fvk / GM});
+  if (cis && tipo === 'barras') {
+    if (cis.fiadas >= 2) {
+      const c = armaduraCisalhamento({Vd, b, d, fvd: fvk / GM, fpk: cis.fpk, fgk: cis.fgk, elemento: 'viga', minimaObrigatoria: true, gamaM: GM});
+      res.cis = c;
+      if (!c.ok) return {...res, ok: false, why: c.why};
+      const est = escolherEstribo(c.asw, c.sMax, cis.passo);
+      if (!est) return {...res, ok: false, why: `estribo de um ramo não atende A_sw/s = ${fmt(c.asw, 4)} cm²/cm com s ≤ ${fmt(c.sMax)} cm`};
+      res.est = est; res.ok = true; return res;
+    }
+    if (tau > fvk / GM + 1e-9) {
+      // 1 fiada: a menor armadura de barras iguais que leva f_vd ≥ τ_vd (sem estribo na canaleta)
+      let melhor: {txt: string; A: number} | null = null;
+      for (const n of [1, 2]) for (const bb of BARS_ALVENARIA) {
+        const A = n * bb.A;
+        if (A >= As - 1e-9 && Math.min(0.35 + 17.5 * Math.min(A / (b * d), 0.02), 0.7) / GM >= tau - 1e-9 && (!melhor || A < melhor.A)) melhor = {txt: `${n}Ø${String(bb.d).replace('.', ',')} CA-50`, A};
+      }
+      if (melhor) {
+        const rho2 = Math.min(melhor.A / (b * d), 0.02), fvk2 = Math.min(0.35 + 17.5 * rho2, 0.7);
+        Object.assign(res, {sol: melhor, rho: rho2, fvk: fvk2, fvd: fvk2 / GM, ok: true}); return res;
+      }
+    }
+  }
   if (tau > fvk / GM + 1e-9) return {...res, ok: false, why: `τ_vd = ${fmt3(tau)} > f_vd = ${fmt3(fvk / GM)} MPa`};
   res.ok = true; return res;
 }
@@ -228,7 +272,8 @@ export interface LinhaVerif {
   fora?: {w: number; Mk: number; sc: number; tens: number; ftd: number; AsM: number; sp: number | null} | null; foraBar?: string;
   /** platibanda acima da laje que trava a parede: altura (cm), nível da laje (cm), esbeltez e vento em balanço */
   plat?: {hp: number; laje: number; lam: number; w: number; Mk: number; tens: number; ftd: number; AsM: number; sp: number | null} | null; platBar?: string;
-  plano?: {V: number; M: number; tau: number; fvd: number; fvk: number; sc: number; st: number; ftd: number; As: number} | null;
+  plano?: {V: number; M: number; tau: number; fvd: number; fvk: number; sc: number; st: number; ftd: number; As: number;
+    /** τ_vd > f_vd: armadura horizontal de cisalhamento (NBR 16868-1, 11.4.3) */ cis?: ResultadoCisalhamento; hor?: EstriboAlvenaria & {fiadas: number} | null} | null;
   fbk?: number | null; okC?: boolean; graute?: number; fpkEf?: number; ok?: boolean;
 }
 type EspecNivel = Partial<EspecMat> & {fpk: number; fpks: number; [k: string]: unknown};
@@ -586,7 +631,22 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
           if (st > ftd) { const sc0 = (0.9 * nG / t + g * M / Wp) / 1000, xt = Lp * st / (st + sc0); As = 0.5 * st * 1000 * xt * t / fyd50; }
           r.plano = {V, M, tau, fvd, fvk, sc, st, ftd, As};
           fpkReq = Math.max(fpkReq, sc * gmW / 0.7);
-          r.checks.push({k: 'cisalhamento', ok: tau <= fvd + 1e-9, txt: `τ_vd = ${fmt3(tau)} ≤ f_vd = ${fmt3(fvd)} MPa`});
+          if (tau <= fvd + 1e-9 || P.cisalhamentoArmado === false) r.checks.push({k: 'cisalhamento', ok: tau <= fvd + 1e-9, txt: `τ_vd = ${fmt3(tau)} ≤ f_vd = ${fmt3(fvd)} MPa`});
+          else {
+            // armadura horizontal de cisalhamento (NBR 16868-1, 11.4.3; Bastos 10.5.3): V_a = f_vd·b·d, V_s = 0,75·f_yd·A_sw·d/s,
+            // s ≤ 0,5·d e ≤ 60 cm. d = L − meio módulo (barra vertical da borda no primeiro furo). f_pk e f_gk do f_bk mínimo
+            // do projeto (o f_bk do nível só sai depois das verificações): V_s,máx e a armadura mínima ficam do lado seguro
+            // para f_pk; a taxa mínima com o f_gk mínimo é a do graute de 15 MPa ou mais, conforme a Tabela 3.2.
+            const sp0 = matSpec(P.fbkMin || 4), dP = Lp * 100 - C.grid / 2;
+            const cis = armaduraCisalhamento({Vd: g * V, b: t * 100, d: dP, fvd, fpk: sp0.fpks, fgk: sp0.fgk, elemento: 'parede', minimaObrigatoria: false, gamaM: gm});
+            const hor = cis.ok ? escolherArmaduraHorizontal(cis.asw, cis.sMax, ch) : null;
+            r.plano.cis = cis; r.plano.hor = hor;
+            const okH = cis.ok && !!hor;
+            r.checks.push({k: 'cisalhamento', ok: okH, arm: okH, txt: okH
+              ? `τ_vd = ${fmt3(tau)} > f_vd = ${fmt3(fvd)} MPa → V_s = ${fmt(cis.Vs)} kN, A_sw/s = ${fmt(cis.asw, 4)} cm²/cm: ${hor!.txt}`
+              : `τ_vd = ${fmt3(tau)} > f_vd = ${fmt3(fvd)} MPa; ${cis.why ?? `armadura horizontal não atende A_sw/s = ${fmt(cis.asw, 4)} cm²/cm`}`});
+            if (okH) W(`${p.name}: cisalhamento no plano pede armadura horizontal (${hor!.txt}), com as canaletas grauteadas nessas fiadas. O detalhamento automático ainda não desenha essa armadura.`);
+          }
           r.checks.push({k: 'tração no plano', ok: true, arm: As > 0, txt: As > 0 ? `σ_t = ${fmt3(st)} > ${fmt3(ftd)} MPa → A_s = ${fmt(As)} cm² por borda` : `σ_t = ${fmt3(st)} ≤ ${fmt3(ftd)} MPa`});
         }
       }
@@ -688,6 +748,8 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
     const L = levels[li]!, F = L.F, tot = vergaLoads[li]!;
     const fpkL = fpkAt(L.i), fpkG = eco ? fpkL : specAt(L.i).fpks; arg = out.levels[L.i - 1]!.arg || arg;
     const fdG = 0.7 * fpkG / gm / 10, fdH = 0.7 * fpkL / gm / 10; // kN/cm²
+    // cisalhamento armado das vergas de canaleta (NBR 16868-1, 11.4.3): f_pk do prisma cheio, f_gk do graute, furos no módulo
+    const cisDe = (fiadas: number): OpcCisalhamento | undefined => P.cisalhamentoArmado === false ? undefined : ({fiadas, fpk: fpkG, fgk: eco ? 15 : specAt(L.i).fgk ?? 15, passo: C.grid});
     // coxins: tensão de contato sob o apoio da viga ≤ 1,2·f_pk*/γm (NBR 16868-1, cargas concentradas)
     for (const pl of F.pts) {
       const Rd = g * (pl.G + pl.Q), A1 = (pl.b / 100) * (pl.l.t / 100), sd = Rd / A1 / 1000, lim = 1.2 * fpkG / gm;
@@ -732,8 +794,8 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
           const Md = qd * lef * lef / 8 * 100, dcm = hv - P.cob, Vd = qd * Math.max(0, wcl / 2 - dcm / 200);
           if (concreto) return {n, hv, lef, qd, qWall, qSlab, qSelf, arch, Md, Vd, r: {ok: true, As: 0, AsMin: 0, sol: {txt: 'viga de concreto'}}, alt: null, tipo: 'concreto', gUp: gUp + qUp};
           const tipo = P.armPref === 'trelica' ? 'trelica' : 'barras';
-          const r = designBeam(Md, Vd, l.t, hv, tipo === 'trelica' ? fdH : fdG, tipo, P.cob, arg);
-          const alt = tipo === 'barras' ? designBeam(Md, Vd, l.t, hv, fdH, 'trelica', P.cob, arg) : designBeam(Md, Vd, l.t, hv, fdG, 'barras', P.cob, arg);
+          const r = designBeam(Md, Vd, l.t, hv, tipo === 'trelica' ? fdH : fdG, tipo, P.cob, arg, cisDe(n));
+          const alt = tipo === 'barras' ? designBeam(Md, Vd, l.t, hv, fdH, 'trelica', P.cob, arg) : designBeam(Md, Vd, l.t, hv, fdG, 'barras', P.cob, arg, cisDe(n));
           return {n, hv, lef, qd, qWall, qSlab, qSelf, arch, Md, Vd, r, alt, tipo, gUp: gUp + qUp};
         };
         const trial: TentativaVerga[] = []; let chosen: TentativaVerga | null = null;
@@ -764,7 +826,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
             const lvl = out.levels[li]!, adj = lvl.rows.filter(r => r.p.l === l && (Math.abs(r.p.b - o.pos) < 1 || Math.abs(r.p.a - (o.pos + o.w)) < 1));
             const q = adj.length ? Math.max(...adj.map(r => r.nG! + r.nQ!)) : 0, lef = (o.w + 2 * Math.min(hv / 2, C.apoio / 2)) / 100;
             const qd = g * q, Md = qd * lef * lef / 8 * 100, Vd = qd * Math.max(0, wcl / 2 - d / 200);
-            rec = {mode: 'invertida', Md, r: designBeam(Md, Vd, b, hv, fdG, P.armPref === 'trelica' ? 'trelica' : 'barras', P.cob, arg)};
+            rec = {mode: 'invertida', Md, r: designBeam(Md, Vd, b, hv, fdG, P.armPref === 'trelica' ? 'trelica' : 'barras', P.cob, arg, cisDe(1))};
           } else {
             const AsMin = 0.0015 * b * d;
             const txt = P.armPref === 'trelica'

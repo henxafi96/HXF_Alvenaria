@@ -115,7 +115,7 @@ export function memorialDeCalculo(E: EntradaEntregaveis, D: DadosProjeto, M: Pic
     'As cargas das lajes chegam às paredes pelas áreas de influência (charneiras plásticas) e as cargas das paredes descem pavimento a pavimento até a fundação, acumuladas trecho a trecho.',
     P.grupos ? 'Paredes ligadas por amarração direta formam grupos; dentro de cada grupo as cargas verticais são uniformizadas a cada pavimento (NBR 16868-1, interação de paredes), o que reduz picos de tensão em paredes pouco carregadas.' : 'As cargas verticais são consideradas em cada parede isolada, sem uniformização entre paredes ligadas (hipótese conservadora).',
     'As ações horizontais (vento e desaprumo) são distribuídas entre as paredes de contraventamento de cada direção na proporção das rigidezes (inércia das seções, com abas quando há amarração), em lajes consideradas diafragmas rígidos.',
-    'As paredes são verificadas à compressão simples com redução por esbeltez R = 1 − (λ/40)³, à tração por flexão fora do plano (vento sobre a faixa de 1 m biapoiada), ao cisalhamento e à tração no plano.',
+    'As paredes são verificadas à compressão simples com redução por esbeltez R = 1 − (λ/40)³, à tração por flexão fora do plano (vento sobre a faixa de 1 m biapoiada), ao cisalhamento e à tração no plano. Quando τ_vd > f_vd, a parede recebe armadura horizontal de cisalhamento em canaletas grauteadas, com s ≤ 0,5·d e ≤ 60 cm (NBR 16868-1, 11.4.3).',
     `As vergas são vigas de alvenaria armada (canaletas grauteadas) biapoiadas sobre as aberturas${P.arco ? ', com o efeito arco quando há altura de parede suficiente acima' : ''}; quando a alvenaria não atende, passam a concreto armado. Contravergas ${P.contraMode === 'minima' ? 'com armadura mínima' : 'dimensionadas'}.`,
     ...(conc ? ['Lajes maciças e treliçadas calculadas como placas isoladas (coeficientes de Grashof/Marcus nas armadas em cruz), com engaste nas bordas contínuas; vigas aéreas biapoiadas; escadas como lajes inclinadas armadas numa direção.'] : [])
   ]) B.push(p(t));
@@ -144,11 +144,11 @@ export function memorialDeCalculo(E: EntradaEntregaveis, D: DadosProjeto, M: Pic
   if (!vergas.length) B.push(p('Sem aberturas com verga no projeto.'));
   tabela(['Abertura', 'Fiadas', 'ℓ_ef (m)', 'q_d (kN/m)', 'M_d (kN·m)', 'Solução', 'Situação'], vergas.map(v => {
     const r: Partial<TentativaVerga> = v.rec ?? {}, best = r.r?.ok ? r.r : r.alt?.ok ? r.alt : r.r;
-    const sol = v.viaViga ? `viga ${v.viaViga}` : v.concreto || v.o?.verga === 'concreto' ? 'concreto armado' : v.canaleta ? 'cinta (canaleta)' : best?.sol?.txt ?? '—';
+    const sol = v.viaViga ? `viga ${v.viaViga}` : v.concreto || v.o?.verga === 'concreto' ? 'concreto armado' : v.canaleta ? 'cinta (canaleta)' : best?.sol?.txt ? best.sol.txt + (best.est ? ' + ' + best.est.txt : '') : '—';
     const nConc = conc?.vergas.find(x => x.v === v)?.nFiadas; // verga a concreto: fiadas da busca da etapa Concreto
     return [pre(v.floor) + v.name, String(nConc ?? r.n ?? '—'), f2(r.lef), f2(r.qd), f2((r.Md ?? NaN) / 100), sol, v.ok === false ? 'não atende' : 'atende'];
   }), [4, 1.2, 1.4, 1.6, 1.6, 2.4, 1.6]);
-  if (vergas.length) B.push(p(`Vergas em alvenaria armada: flexão com f_d da alvenaria grauteada e A_s ≥ A_s,mín; cisalhamento τ_vd ≤ f_vd; apoio mínimo de ${fmt(S.config.apoio ?? 20)} cm de cada lado do vão.`));
+  if (vergas.length) B.push(p(`Vergas em alvenaria armada: flexão com f_d da alvenaria grauteada e A_s ≥ A_s,mín; cisalhamento com f_vk = 0,35 + 17,5·ρ ≤ 0,7 MPa, e, nas vergas de 2 ou mais fiadas, estribos de um ramo nos furos com V_s = 0,75·f_yd·(A_sw/s)·d ≥ V_d − f_vd·b·d, V_s ≤ 0,4·b·d·√f_pk/γ_m, s ≤ 0,5·d e taxa mínima de 0,07 % a 0,14 %·b conforme o f_gk (NBR 16868-1, 11.4.3); apoio mínimo de ${fmt(S.config.apoio ?? 20)} cm de cada lado do vão.`));
   const contras = alv?.contra ?? [];
   tabela(['Contraverga', 'Comprimento (m)', 'Situação'], contras.map(c => [pre(c.floor) + c.name, f2(c.comp), c.ok === false ? 'não atende' : 'atende']), [5, 2, 2]);
 
