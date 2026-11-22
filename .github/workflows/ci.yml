@@ -19,7 +19,6 @@ jobs:
       - run: npm run fumaca
       - run: npm run build:web
       - run: npm run fumaca:web
-      - run: npm run fumaca:nuvem
       - uses: actions/upload-artifact@v4
         with:
           name: prototipo

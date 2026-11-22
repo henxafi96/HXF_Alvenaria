@@ -9,8 +9,7 @@ import {FERRAMENTAS, type FerramentaId} from '../estado/lancamento';
 
 const Icone = ({d, tam = 16}: {d: ReactNode; tam?: number}) => <svg aria-hidden="true" width={tam} height={tam} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.6}>{d}</svg>;
 
-/** `nuvem`: quando o Supabase está configurado, o botão da nuvem e o Salvar (na nuvem) ocupam o lugar do Salvar em arquivo */
-export function Cabecalho({nome, detalhe, aoAbrir, aoExemplo, aoSalvar, aoPremissas, premissas, nuvem}: {nome: string; detalhe: string; aoAbrir: (txt: string) => void; aoExemplo: (k: string) => void; aoSalvar: () => void; aoPremissas: () => void; premissas: boolean; nuvem?: ReactNode}) {
+export function Cabecalho({nome, detalhe, aoAbrir, aoExemplo, aoSalvar, aoPremissas, premissas}: {nome: string; detalhe: string; aoAbrir: (txt: string) => void; aoExemplo: (k: string) => void; aoSalvar: () => void; aoPremissas: () => void; premissas: boolean}) {
   const arq = useRef<HTMLInputElement>(null);
   return (
     <header className="cab">
@@ -23,7 +22,7 @@ export function Cabecalho({nome, detalhe, aoAbrir, aoExemplo, aoSalvar, aoPremis
         <button type="button" className="bt-cab" aria-pressed={premissas} onClick={aoPremissas}>Premissas</button>
         <button type="button" className="bt-cab" onClick={() => arq.current?.click()}>Abrir projeto</button>
         <input ref={arq} type="file" accept=".json,application/json" hidden onChange={async e => { const f = e.target.files?.[0]; if (f) aoAbrir(await f.text()); e.target.value = ''; }} />
-        {nuvem ?? <button type="button" className="bt-principal" onClick={aoSalvar}>Salvar</button>}
+        <button type="button" className="bt-principal" onClick={aoSalvar}>Salvar</button>
       </div>
     </header>
   );
