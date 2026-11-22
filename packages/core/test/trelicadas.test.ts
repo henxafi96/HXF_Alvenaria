@@ -1,7 +1,7 @@
 /* Lajes treliçadas: vigotas, enchimento, áreas e treliças a partir do cálculo das lajes (concAll). */
 import {describe, expect, it} from 'vitest';
 import {
-  nomeVigota, vigotasDosPaineis, desenhoPlantaVigotas, desenhoVigota, desenhoSecaoTrelicada, tabelasTrelicadas, comprimentoBloco, telasNegativas, quantidadeTelas, gerarPranchas, modeloPadrao,
+  nomeVigota, vigotasDosPaineis, desenhoPlantaVigotas, desenhoVigota, desenhoSecaoTrelicada, tabelasTrelicadas, comprimentoBloco, telasNegativas, quantidadeTelas, desenhosDoProjeto, arquivoHxfd, modeloPadrao,
   novaParede, novaLaje, pavimentoVazio, type Primitiva
 } from '../src';
 import {defaultConfig, migrate, paginate, floorView, calcStructure, concAll} from '../src/motor';
@@ -53,15 +53,15 @@ describe('quantitativos da laje treliçada', () => {
     expect(t.area[1]).toEqual(['Treliçada unidirecional', '12', '13,5']);
     expect(t.trelicas[1]).toEqual([v[0]!.trelica, '31', '6']);
   });
-  it('pranchas: grupo das lajes treliçadas com a seção a 1:10 e as treliças no quadro de ferros', () => {
+  it('desenhos: lajes treliçadas com a seção a 1:10, a tabela e cada vigota; treliças e telas nas tabelas do .hxfd', () => {
     const {S, pag, alv, conc} = projeto();
-    const P = gerarPranchas({S, pag, alv, conc}, {...modeloPadrao(), leiaute: 'nbr', formato: 'A1'}, {obra: '', cliente: '', endereco: '', revisao: '0', data: '', preliminar: false});
-    const g = P.find(p => p.titulo.startsWith('Lajes treliçadas'))!;
-    expect(g.vistas.map(v => v.desenho.titulo)).toEqual(['Planta de vigotas', 'Seção típica da laje treliçada', 'Quantitativos da laje treliçada', 'VT001 (L001) - 10 unidades']);
-    expect(g.escalas).toContain(10);
-    const q = P.filter(p => p.titulo.startsWith('Quadro de ferros')).flatMap(p => p.papel.filter(x => x.t === 'texto').map(x => (x as {s: string}).s));
-    expect(q).toContain('Treliças (+10%, peças de 6 m)');
-    expect(q).toContain('Telas soldadas (+10%, painéis 2,45 x 6,00)');
+    const L = desenhosDoProjeto({S, pag, alv, conc}, modeloPadrao()).filter(d => d.familia === 'Lajes' && d.chave !== 'armacao|F1');
+    expect(L.map(d => d.desenho.titulo)).toEqual(['Planta de vigotas', 'Seção típica da laje treliçada', 'Quantitativos da laje treliçada', 'VT001 (L001) - 10 unidades']);
+    expect(L.map(d => d.tipo)).toEqual(['planta', 'secao', 'tabela', 'detalhe']);
+    expect(L[1]!.escala).toBe(10);
+    const T = arquivoHxfd({S, pag, alv, conc}, modeloPadrao(), {obra: '', cliente: '', endereco: '', revisao: '0', data: '', preliminar: false}).tabelas!.map(t => t.titulo);
+    expect(T).toContain('Treliças (+10%, peças de 6 m)');
+    expect(T).toContain('Telas soldadas (+10%, painéis 2,45 × 6,00 m)');
   });
 });
 

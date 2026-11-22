@@ -177,18 +177,19 @@ describe('seções da canaleta ao lado da modulação (peça usada: U, J ou U co
     expect(s.U).toBe(true); expect(s.forma).toBeNull();
     expect(s.J).toEqual({nome: R.slabs[0]!.name, esp: R.slabs[0]!.esp});
   });
-  it('nas pranchas: seções J e U no fim do grupo da modulação, a 1:5, com o f_gk do nível; nada no tijolo ecológico', () => {
+  it('nos desenhos: seções J e U depois das modulações, a 1:5, numa viewport de grupo, com o f_gk do nível; nada no tijolo ecológico', () => {
     const {S, R} = casa(), alv = calcStructure(S, {F1: R}), M = modeloPadrao();
-    const g = desenhosDoProjeto({S, pag: {F1: R}, alv}, M).find(x => x.grupo.startsWith('Modulação das paredes'))!;
-    expect(g.desenhos.slice(R.lines.length).map(d => d.titulo)).toEqual(['Seção do respaldo com bloco J', 'Seção da canaleta U']);
-    expect(g.escalas).toEqual([...R.lines.map(() => M.escalaElevacao), 5, 5]);
+    const L = desenhosDoProjeto({S, pag: {F1: R}, alv}, M), mods = L.filter(d => d.tipo === 'elevacao'), secs = L.filter(d => d.grupo === 'canaleta|F1');
+    expect(mods).toHaveLength(R.lines.length); expect(mods.every(d => d.escala === M.escalaElevacao)).toBe(true);
+    expect(secs.map(d => d.desenho.titulo)).toEqual(['Seção do respaldo com bloco J', 'Seção da canaleta U']);
+    expect(secs.every(d => d.escala === 5 && d.familia === 'Paredes')).toBe(true);
+    expect(L.indexOf(secs[0]!)).toBeGreaterThan(L.indexOf(mods.at(-1)!));
     const fgk = alv.levels[0]!.spec!.fgk;
-    expect(textos(g.desenhos.at(-1)!.prims).map(x => x.s)).toContain(`Graute f_gk ≥ ${String(fgk).replace('.', ',')} MPa`);
+    expect(textos(secs.at(-1)!.desenho.prims).map(x => x.s)).toContain(`Graute f_gk ≥ ${String(fgk).replace('.', ',')} MPa`);
     // cobrimento: o do projeto (S.calc.cob), aqui o padrão novo de 5 cm
-    expect(S.calc.cob).toBe(5); expect(circulos(g.desenhos.at(-1)!.prims)[0]!.y).toBe(5);
+    expect(S.calc.cob).toBe(5); expect(circulos(secs.at(-1)!.desenho.prims)[0]!.y).toBe(5);
     const eco = {...S, config: {...S.config, system: 'ecologico'}};
-    const ge = desenhosDoProjeto({S: eco, pag: {F1: R}, alv}, M).find(x => x.grupo.startsWith('Modulação das paredes'))!;
-    expect(ge.desenhos.some(d => d.titulo.startsWith('Seção'))).toBe(false);
+    expect(desenhosDoProjeto({S: eco, pag: {F1: R}, alv}, M).some(d => d.desenho.titulo.startsWith('Seção'))).toBe(false);
   });
 });
 

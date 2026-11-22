@@ -287,7 +287,7 @@ export function desenhoVista3D(cena: Cena3D, modo: ModoVista3D, az: number, titu
       }
     }
   }
-  for (const [p, q] of barras) { const [x1, y1] = P(p), [x2, y2] = P(q); prims.push({t: 'linha', c: 'armadura', x1, y1, x2, y2, cor: COR_ACO, espessura: 0.5}); }
+  for (const [p, q] of barras) { const [x1, y1] = P(p), [x2, y2] = P(q); prims.push({t: 'linha', c: 'armadura', arm: 'long', x1, y1, x2, y2, cor: COR_ACO, espessura: 0.5}); }
   return {titulo, prims, limites: limitesDe(prims), semEscala: true};
 }
 

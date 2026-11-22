@@ -14,6 +14,7 @@ complementar (NBR 6118) e fundações (NBR 6122). Escopo atual: edificações de
 | `packages/core/src` | `@hxf/core`: módulos já migrados para TypeScript estrito, sem dependência de interface. Destino de toda a lógica nova. |
 | `packages/core/src/motor` | motor de cálculo (paginação, alvenaria, concreto, norma, fundações) em TypeScript estrito. |
 | `packages/web` | `@hxf/web`: novo frontend em React + Vite (etapa 3), sobre o motor do core. Área de trabalho com etapas, vistas Planta · Fiadas · 3D, pendências e lançamento/edição na planta (ferramentas com atalho, encaixe, arrasto, desfazer). |
+| `packages/formato` | `@hxf/formato`: especificação, tipos, esquema JSON e validador do arquivo `.hxfd` (troca de desenhos e propriedades com o HXF_OPD). |
 | `packages/desktop` | `@hxf/desktop`: app para computador (Tauri 2) com a interface de `packages/web` numa janela própria, arquivos no disco e funcionamento sem internet. |
 | `prototipo/src` | interface do protótipo (scripts clássicos). O build empacota o motor e a interface num único HTML. |
 | `prototipo/test` | testes de caracterização (snapshots de projetos-exemplo) e invariantes físicas. |
@@ -53,7 +54,27 @@ xvfb-run -a npm run fumaca -w @hxf/desktop # fumaça do desktop (Linux; precisa 
 No app, **Abrir**, **Salvar** e **Salvar como** usam as caixas do sistema; há lista de recentes, "*" no título
 quando há alteração não salva, confirmação ao fechar e cópia de segurança automática do projeto em edição na pasta de
 dados do programa. O acesso a arquivos fica restrito aos tipos que o programa usa: projeto `.json` para ler e gravar;
-PDF, DXF, `.xlsx` e `.docx` só para gravar.
+`.hxfd`, DXF, `.xlsx` e `.docx` só para gravar.
+
+## Entregáveis e o HXF_OPD
+
+O programa não monta pranchas (decisão do dono, 22/11/2026). Em **Entregáveis** saem:
+
+- **`.hxfd` (formato HXF Desenhos), para o HXF_OPD montar as pranchas.** Leva:
+  - os desenhos na geometria neutra do HXF_CAD/OPD, cada traço com a função de plotagem e, nas barras, o tipo de
+    armadura;
+  - os pavimentos e as peças com as suas propriedades;
+  - o quadro de ferros;
+  - as tabelas prontas (resumo do aço, treliças, telas, concreto e forma, quantitativo de alvenaria, legenda dos
+    blocos, pinos de dobramento);
+  - as notas de projeto;
+  - as pendências que tornam a emissão preliminar.
+
+  A especificação está em [`packages/formato/FORMATO.md`](packages/formato/FORMATO.md), com o esquema JSON e um
+  validador em `@hxf/formato`.
+- **DXF dos desenhos (AutoCAD 2018):** os desenhos em escala real no espaço do modelo, uma fileira por família, sem
+  folha.
+- **Lista de materiais** (`.xlsx`) e **memorial de cálculo** (`.docx`).
 
 ## Unidades
 

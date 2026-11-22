@@ -1,7 +1,7 @@
 /* Vistas 3D da folha de perspectivas: projeção, ocultação pelo pintor, corpos da cena e a folha no conjunto. */
 import {readFileSync} from 'node:fs';
 import {describe, expect, it} from 'vitest';
-import {aciMaisProximo, projecao, cenaDoProjeto, corposDaCena, desenhoVista3D, escreverDxf, gerarPranchas, modeloPadrao, ordemDoPintor, vistas3D, type Cena3D, type Primitiva} from '../src';
+import {aciMaisProximo, projecao, cenaDoProjeto, corposDaCena, desenhoVista3D, desenhosDoProjeto, documentoCadDosDesenhos, escreverDxf2018, modeloPadrao, ordemDoPintor, vistas3D, type Cena3D, type Primitiva} from '../src';
 import {migrate, paginate, floorView, calcStructure, fundAll, fundAutoEls} from '../src/motor';
 
 type V3 = [number, number, number];
@@ -73,22 +73,23 @@ describe('corpos da cena (casa-29 com radier)', () => {
   });
 });
 
-describe('folha de vistas 3D e DXF', () => {
-  it('última folha "Vistas 3D" com as 4 vistas em grade 2 × 2, "SEM ESCALA" e fora das escalas do carimbo', () => {
+describe('vistas 3D nos desenhos e no DXF', () => {
+  it('as 4 vistas no fim, família "Vistas 3D", tipo perspectiva, com a escala que cabe em meia A1 (só dimensiona)', () => {
     const {S, pag, alv, fund} = projeto('sobrado-blc39');
-    const P = gerarPranchas({S, pag, alv, fund}, modeloPadrao(), {obra: 'S', cliente: '', endereco: '', revisao: '0', data: '', preliminar: false});
-    const f = P[P.length - 1]!;
-    expect(f.titulo).toBe('Vistas 3D'); expect(f.vistas.length).toBe(4); expect(f.escalas).toEqual([]); expect(f.avisos).toEqual([]);
-    expect(f.papel.filter(p => p.t === 'texto' && p.s === 'SEM ESCALA').length).toBe(4);
-    const [a, b, c, e] = f.vistas as [typeof f.vistas[0], typeof f.vistas[0], typeof f.vistas[0], typeof f.vistas[0]];
-    expect(a.x).toBeLessThan(b.x); expect(c.x).toBeLessThan(e.x); expect(a.y).toBeGreaterThan(c.y); expect(b.y).toBeGreaterThan(e.y);
+    const L = desenhosDoProjeto({S, pag, alv, fund}, modeloPadrao()), v = L.slice(-4);
+    expect(v.map(d => d.chave)).toEqual(['vista3d|0', 'vista3d|1', 'vista3d|2', 'vista3d|3']);
+    for (const d of v) {
+      expect(d).toMatchObject({familia: 'Vistas 3D', tipo: 'perspectiva', pavimento: null});
+      expect((d.desenho.limites.x1 - d.desenho.limites.x0) * 10 / d.escala).toBeLessThanOrEqual(380);
+      expect((d.desenho.limites.y1 - d.desenho.limites.y0) * 10 / d.escala).toBeLessThanOrEqual(270);
+    }
   });
-  it('DXF: faces cheias como SOLID (uma por face com fundo) antes do contorno', () => {
-    const {S, pag, alv, fund} = projeto('casa-29'), v = vistas3D(cenaDoProjeto({S, pag, alv, fund}))[0]!;
-    const dxf = escreverDxf([v], modeloPadrao());
-    const cheias = v.prims.filter(p => p.t === 'poli' && p.solido).length;
-    expect(dxf.split('\r\n').filter(l => l === 'SOLID').length).toBe(cheias);
-    expect(dxf.indexOf('SOLID')).toBeLessThan(dxf.indexOf('POLYLINE'));
+  it('DXF: faces cheias como HATCH (uma por face com fundo) e o título "SEM ESCALA"', () => {
+    const {S, pag, alv, fund} = projeto('casa-29'), M = modeloPadrao(), it3 = desenhosDoProjeto({S, pag, alv, fund}, M).filter(d => d.tipo === 'perspectiva').slice(0, 1);
+    const dxf = escreverDxf2018(documentoCadDosDesenhos(it3, M)), L = dxf.split('\r\n');
+    const cheias = it3[0]!.desenho.prims.filter(p => p.t === 'poli' && p.fundo).length;
+    expect(L.filter(l => l === 'HATCH').length).toBe(cheias);
+    expect(dxf).toContain(`${it3[0]!.desenho.titulo.toUpperCase()} - SEM ESCALA`);
   });
   it('cor ACI mais próxima: vermelho 10, verde 90, azul 170, cinza médio 252, branco 255', () => {
     expect(aciMaisProximo([1, 0, 0])).toBe(10); expect(aciMaisProximo([0, 1, 0])).toBe(90); expect(aciMaisProximo([0, 0, 1])).toBe(170);

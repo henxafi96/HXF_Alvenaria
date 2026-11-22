@@ -336,21 +336,10 @@ table.ct select { min-height: 32px; border: 1px solid var(--linha-2); border-rad
 .lista-pranchas { display: flex; flex-direction: column; gap: 2px; }
 .lista-pranchas .item[aria-pressed='true'] { border: 1px solid var(--laranja); background: var(--laranja-fundo); }
 .folha { background: var(--painel); padding: 14px; border-radius: 0; border: 1px solid var(--linha); }
-.organizar { display: flex; flex-direction: column; gap: 10px; }
-.arvore-pranchas { display: flex; flex-direction: column; gap: 2px; }
-.arvore-pranchas .linha-folha { display: flex; align-items: stretch; gap: 4px; }
-.arvore-pranchas .linha-folha .item { flex: 1; min-width: 0; text-align: left; }
-.arvore-pranchas .linha-folha .item span { overflow-wrap: anywhere; }
-.arvore-pranchas .item[aria-pressed='true'] { border: 1px solid var(--laranja); background: var(--laranja-fundo); }
-.botoes-folha { display: flex; gap: 2px; }
-.botoes-folha button { min-width: 32px; border: 1px solid var(--linha-2); border-radius: 0; background: var(--painel-2); color: var(--texto); cursor: pointer; }
-.botoes-folha button:disabled { opacity: .4; cursor: default; }
 .automatica { align-self: center; color: var(--texto-2); font-size: 12px; padding: 0 6px; }
-.no-vp, .no-desenho { display: block; width: 100%; text-align: left; border: 0; background: none; color: var(--texto); padding: 5px 8px 5px 18px; border-radius: 0; cursor: pointer; font: inherit; }
-.no-desenho { padding-left: 36px; font-size: 13px; }
-.no-vp small { color: var(--texto-2); margin-left: 6px; }
-.no-vp[aria-selected='true'], .no-desenho[aria-selected='true'] { background: var(--laranja-fundo); outline: 1px solid var(--laranja); }
-.no-vp:focus-visible, .no-desenho:focus-visible, .botoes-folha button:focus-visible { outline: 2px solid var(--laranja); outline-offset: 1px; }
+.no-desenho { display: block; width: 100%; text-align: left; border: 0; background: none; color: var(--texto); padding: 5px 8px 5px 12px; border-radius: 0; cursor: pointer; font: inherit; font-size: 13px; }
+.no-desenho[aria-selected='true'] { background: var(--laranja-fundo); outline: 1px solid var(--laranja); }
+.no-desenho:focus-visible { outline: 2px solid var(--laranja); outline-offset: 1px; }
 .fora-item { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 3px 0; font-size: 13px; }
 .camadas-dxf input { min-height: 32px; border: 1px solid var(--linha-2); border-radius: 2px; padding: 0 6px; width: 100%; background: var(--campo); color: var(--texto); }
 .amostra { display: inline-block; width: 14px; height: 14px; border: 1px solid var(--linha-2); margin-right: 6px; vertical-align: middle; }
@@ -362,11 +351,15 @@ table.ct select { min-height: 32px; border: 1px solid var(--linha-2); border-rad
 .falha pre { white-space: pre-wrap; background: var(--fundo); padding: 8px 10px; border-radius: 0; font-size: 12px; }
 .falha-acoes { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 8px; }
 
-.folha-propria { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; }
-.campos-folha td { font-size: 13px; padding: 2px 4px; }
-.campos-folha select { width: 100%; min-height: 30px; background: var(--campo); color: var(--texto); border: 1px solid var(--linha-2); }
 
 
 /* lançamento por quadrante */
 .campos-quadrante { display: flex; align-items: center; gap: 10px; margin-left: 12px; font-size: 13px; color: var(--texto-2); }
 .campos-quadrante input { min-height: 32px; }
+
+/* entregáveis: lista e prévia dos desenhos */
+.lista-desenhos { display: flex; flex-direction: column; gap: 10px; max-height: 78vh; overflow: auto; }
+.grupo-desenhos { display: flex; flex-direction: column; gap: 2px; }
+.no-desenho small { display: block; color: var(--texto-2); font-size: 12px; }
+.cab-previa { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; margin-bottom: 8px; }
+.cab-previa span { color: var(--texto-2); font-size: 13px; }

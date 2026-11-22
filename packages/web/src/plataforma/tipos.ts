@@ -31,7 +31,7 @@ export interface Plataforma {
    * ou, no navegador, baixa o arquivo. null se o usuário cancelar.
    */
   salvarProjeto(texto: string, nomeSugerido: string, caminho: string | null): Promise<ArquivoSalvo | null>;
-  /** gravar um entregável (PDF, DXF, .xlsx, .docx); false se o usuário cancelar */
+  /** gravar um entregável (.hxfd, DXF, .xlsx, .docx); false se o usuário cancelar */
   salvarArquivo(bytes: Uint8Array, nomeSugerido: string, filtro: FiltroArquivo): Promise<boolean>;
   /** pergunta sim/não; true na resposta afirmativa */
   confirmar(mensagem: string, titulo: string, sim: string, nao: string): Promise<boolean>;

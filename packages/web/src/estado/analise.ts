@@ -42,6 +42,8 @@ export function prepararProjeto(bruto: unknown): any {
   const S = migrate(JSON.parse(JSON.stringify(bruto)));
   atualizarCriterios(S); // critérios do revisor em arquivos de esquema anterior (ex.: calc.cob 4 → 5)
   numerarPavimentos(S); // centena dos nomes por pavimento (térreo 00X, superior 10X)
+  // arranjo das pranchas dos arquivos antigos: as pranchas passaram para o HXF_OPD (decisão do dono de 22/11/2026)
+  delete S.pranchas;
   return S;
 }
 

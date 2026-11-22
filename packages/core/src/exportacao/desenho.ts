@@ -13,11 +13,17 @@ import type {ElementosFundacao, ParamFund, ResultadoFundacao} from '../motor/fun
 
 export type Cor = [number, number, number];
 export type CamadaId = 'bloco' | 'especial' | 'canaleta' | 'graute' | 'armadura' | 'vao' | 'concreto' | 'fundacao' | 'estaca' | 'referencia' | 'cota' | 'eixo' | 'texto';
-export type Primitiva =
+/**
+ * Tipo de armadura de uma barra desenhada (mesmas chaves do HXF_OPD, REBAR_KINDS): pos positiva/inferior, neg
+ * negativa/superior, est estribos e grampos, long longitudinal de pilares, estacas e verticais da alvenaria, dist
+ * distribuição, construtiva e pele, trel treliças. Vai no arquivo .hxfd para a plotagem por tipo.
+ */
+export type TipoArmadura = 'pos' | 'neg' | 'est' | 'long' | 'dist' | 'trel';
+export type Primitiva = {arm?: TipoArmadura} & (
   | {t: 'linha'; c: CamadaId; x1: number; y1: number; x2: number; y2: number; tracejado?: boolean; /** cor no PDF (no DXF vale a da camada) */ cor?: Cor; espessura?: number}
   | {t: 'poli'; c: CamadaId; pts: number[]; fechada: boolean; fundo?: Cor; /** face cheia também no DXF (SOLID com a cor ACI mais próxima do fundo; só 3 ou 4 vértices, convexa) */ solido?: boolean; /** só o preenchimento, sem a linha do contorno */ semContorno?: boolean; /** espessura do contorno (pt) */ espessura?: number; /** furos do preenchimento (outros anéis, par-ímpar) */ aneis?: number[][]}
   | {t: 'circulo'; c: CamadaId; x: number; y: number; r: number; fundo?: Cor}
-  | {t: 'texto'; c: CamadaId; x: number; y: number; h: number; s: string; al?: 'esq' | 'centro' | 'dir'; negrito?: boolean; /** giro em graus, anti-horário */ rot?: number; /** cor no PDF e no DXF (padrão: preto / cor da camada) */ cor?: Cor; /** fonte dos títulos (Chakra Petch no DXF; no PDF, Helvetica) */ fonte?: 'titulo'};
+  | {t: 'texto'; c: CamadaId; x: number; y: number; h: number; s: string; al?: 'esq' | 'centro' | 'dir'; negrito?: boolean; /** giro em graus, anti-horário */ rot?: number; /** cor no PDF e no DXF (padrão: preto / cor da camada) */ cor?: Cor; /** fonte dos títulos (Chakra Petch no DXF; no PDF, Helvetica) */ fonte?: 'titulo'});
 export interface Limites { x0: number; y0: number; x1: number; y1: number; }
 export interface Desenho { titulo: string; prims: Primitiva[]; limites: Limites; /** perspectiva: o título sai como "SEM ESCALA" */ semEscala?: boolean; }
 
@@ -85,7 +91,7 @@ export function desenhoFiada(R: ResultadoPaginacao, k: number, titulo: string, m
       }
       if (medidas && p.x1 - p.x0 >= 9 && !p.grf) { const [x, y] = pontoParede(l, (p.x0 + p.x1) / 2, 0); prims.push({t: 'texto', c: 'cota', x, y: y - 1.5, h: 3.5, s: fmt(p.x1 - p.x0), al: 'centro'}); }
     }
-    for (const q of l.pts) { const [x, y] = pontoParede(l, q.d, 0); prims.push({t: 'circulo', c: 'armadura', x, y, r: 0.8, fundo: CORES.grf}); }
+    for (const q of l.pts) { const [x, y] = pontoParede(l, q.d, 0); prims.push({t: 'circulo', c: 'armadura', arm: 'long', x, y, r: 0.8, fundo: CORES.grf}); }
     const [lx, ly] = l.o === 'H' ? pontoParede(l, l.L / 2, -t / 2 - 14) : pontoParede(l, l.L / 2, -t / 2 - 22);
     prims.push({t: 'texto', c: 'texto', x: lx, y: ly, h: 10, s: l.label, al: 'centro', negrito: true});
   }
@@ -154,7 +160,7 @@ export function desenhoElevacao(l: Linha, ch: number, bh: number, medidas = fals
   for (const o of l.ops) { prims.push(ret('vao', o.pos, o.sill, o.pos + o.w, o.sill + o.h, CORES.vao)); prims.push({t: 'texto', c: 'texto', x: o.pos + o.w / 2, y: o.sill + o.h / 2 - 4, h: 8, s: `${o.type === 'porta' ? 'P' : 'J'} ${fmt(o.w)}×${fmt(o.h)}`, al: 'centro'}); }
   for (const p of l.pockets) prims.push(ret('concreto', p.a, p.bot, p.b, p.top));
   for (const p of l.pils) prims.push(ret('concreto', p.a, p.bot, p.b, p.top, CORES.pilar));
-  for (const p of l.pts) prims.push({t: 'linha', c: 'armadura', x1: p.d, y1: 0, x2: p.d, y2: topo, tracejado: !p.manual});
+  for (const p of l.pts) prims.push({t: 'linha', c: 'armadura', arm: 'long', x1: p.d, y1: 0, x2: p.d, y2: topo, tracejado: !p.manual});
   prims.push({t: 'linha', c: 'cota', x1: u0, y1: -15, x2: u1, y2: -15});
   prims.push({t: 'texto', c: 'cota', x: (u0 + u1) / 2, y: -27, h: 8, s: `${fmt(l.L)} (eixo) · ${fmt(u1 - u0)} (faces)`, al: 'centro'});
   prims.push({t: 'linha', c: 'cota', x1: u1 + 10, y1: 0, x2: u1 + 10, y2: topo});

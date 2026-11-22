@@ -58,8 +58,8 @@ export function desenhoArmaduraRadier(el: {name: string; x1: number; y1: number;
   }
   const M = malhasDoRadier(R), cx = (x1 + x2) / 2, cy = (y1 + y2) / 2, hh = 9;
   // inferior: linhas cheias; superior: com ganchos (dobras para baixo), deslocadas
-  const barraX = (y: number, ganchos: boolean, txt: string) => { prims.push({t: 'poli', c: 'armadura', pts: ganchos ? [x1 + 8, y - 8, x1 + 8, y, x2 - 8, y, x2 - 8, y - 8] : [x1 + 8, y, x2 - 8, y], fechada: false}, T(cx, y + 3, hh, txt, 'centro', true, 'armadura')); };
-  const barraY = (x: number, ganchos: boolean, txt: string) => { prims.push({t: 'poli', c: 'armadura', pts: ganchos ? [x - 8, y1 + 8, x, y1 + 8, x, y2 - 8, x - 8, y2 - 8] : [x, y1 + 8, x, y2 - 8], fechada: false}, T(x + 4, cy, hh, txt, 'centro', true, 'armadura', 90)); };
+  const barraX = (y: number, ganchos: boolean, txt: string) => { const arm = ganchos ? 'neg' as const : 'pos' as const; prims.push({t: 'poli', c: 'armadura', arm, pts: ganchos ? [x1 + 8, y - 8, x1 + 8, y, x2 - 8, y, x2 - 8, y - 8] : [x1 + 8, y, x2 - 8, y], fechada: false}, {...T(cx, y + 3, hh, txt, 'centro', true, 'armadura'), arm}); };
+  const barraY = (x: number, ganchos: boolean, txt: string) => { const arm = ganchos ? 'neg' as const : 'pos' as const; prims.push({t: 'poli', c: 'armadura', arm, pts: ganchos ? [x - 8, y1 + 8, x, y1 + 8, x, y2 - 8, x - 8, y2 - 8] : [x, y1 + 8, x, y2 - 8], fechada: false}, {...T(x + 4, cy, hh, txt, 'centro', true, 'armadura', 90), arm}); };
   // barras representativas afastadas do centro, para as chamadas não se cruzarem
   const dy = (y2 - y1) / 4, dx = (x2 - x1) / 4;
   if (M.xbot) barraX(cy - dy, false, chamadaMalha(M.xbot, 'inferior', 'x'));
@@ -67,7 +67,7 @@ export function desenhoArmaduraRadier(el: {name: string; x1: number; y1: number;
   if (M.ybot) barraY(cx - dx, false, chamadaMalha(M.ybot, 'inferior', 'y'));
   if (M.ytop) barraY(cx + dx, true, chamadaMalha(M.ytop, 'superior', 'y'));
   const vb = (R?.bars ?? []).filter((r: LinhaFerro) => r.el.endsWith('(viga de borda)'));
-  if (vb.length) prims.push(T(x1 + bb + 6, y1 + bb + 6, 8, `Viga de borda: ${vb.map((r: LinhaFerro) => `${r.pos} ${r.n}Ø${fmt(r.phi, 1)}${r.obs.startsWith('estribo') ? ` ${r.obs}` : ''}`).join(' · ')}`, 'esq', false, 'armadura'));
+  if (vb.length) prims.push({...T(x1 + bb + 6, y1 + bb + 6, 8, `Viga de borda: ${vb.map((r: LinhaFerro) => `${r.pos} ${r.n}Ø${fmt(r.phi, 1)}${r.obs.startsWith('estribo') ? ` ${r.obs}` : ''}`).join(' · ')}`, 'esq', false, 'armadura'), arm: 'pos'});
   prims.push(T(x1 + 6, y2 - 16, 11, `${el.name} · h = ${fmt(R?.h ?? 0)} cm`, 'esq', true));
   if (!R?.mesh) prims.push(T(x1 + 6, y2 - 30, 8, 'Método rígido: malhas mais pesadas entre os painéis (ver o memorial); as barras não entram no quadro de ferros.', 'esq'));
   return {titulo, prims, limites: limitesDe(prims)};
@@ -81,15 +81,15 @@ export function desenhoSecaoRadier(o: {h: number; bb: number; hb: number; cob: n
   const prims: Primitiva[] = [], {h, bb, hb, cob, t} = o, W = 140, xw = bb / 2;
   prims.push(ret('referencia', -10, -hb - 10, W, -hb, [0.88, 0.86, 0.8]), T(W + 3, -hb - 7, 5, 'lastro de brita (10 cm) e lona plástica'));
   prims.push({t: 'poli', c: 'fundacao', pts: [0, 0, W, 0, W, -h, bb, -h, bb, -hb, 0, -hb], fechada: true, fundo: [0.82, 0.83, 0.82]});
-  prims.push({t: 'linha', c: 'armadura', x1: cob, y1: -h + cob, x2: W, y2: -h + cob, cor: VERMELHO}, {t: 'linha', c: 'armadura', x1: cob, y1: -cob, x2: W, y2: -cob, cor: VERMELHO});
+  prims.push({t: 'linha', c: 'armadura', arm: 'pos', x1: cob, y1: -h + cob, x2: W, y2: -h + cob, cor: VERMELHO}, {t: 'linha', c: 'armadura', arm: 'neg', x1: cob, y1: -cob, x2: W, y2: -cob, cor: VERMELHO});
   prims.push(T(W + 3, -cob + 1, 4.5, 'malha superior'), T(W + 3, -h + cob - 5, 4.5, 'malha inferior'));
   // parede (duas fiadas) sobre a viga de borda
   prims.push(ret('bloco', xw - t / 2, 0, xw + t / 2, 19, [0.81, 0.83, 0.75]), ret('bloco', xw - t / 2, 20, xw + t / 2, 39, [0.81, 0.83, 0.75]), T(xw + t / 2 + 3, 30, 5, 'alvenaria'));
   if (o.arranque) {
     const a = o.arranque, emb = a.embut;
-    prims.push({t: 'linha', c: 'armadura', x1: xw, y1: -emb, x2: xw, y2: a.espera, cor: VERMELHO, espessura: 0.9}, {t: 'linha', c: 'armadura', x1: xw, y1: -emb, x2: xw + a.gancho, y2: -emb, cor: VERMELHO, espessura: 0.9});
+    prims.push({t: 'linha', c: 'armadura', arm: 'long', x1: xw, y1: -emb, x2: xw, y2: a.espera, cor: VERMELHO, espessura: 0.9}, {t: 'linha', c: 'armadura', arm: 'long', x1: xw, y1: -emb, x2: xw + a.gancho, y2: -emb, cor: VERMELHO, espessura: 0.9});
     prims.push(T(xw - 4, a.espera / 2, 5, fmt(a.espera, 0), 'dir', false, 'cota'), T(xw - 4, -emb / 2, 5, fmt(emb), 'dir', false, 'cota'), T(xw + a.gancho / 2, -emb - 6, 5, fmt(a.gancho, 0), 'centro', false, 'cota'));
-    prims.push(T(xw + t / 2 + 3, a.espera - 4, 6, `${a.n ? a.n + ' ' : ''}${a.pos ? a.pos + ' ' : ''}Ø${fmt(a.phi, 1)} C=${fmt(Math.ceil(a.espera + emb + a.gancho), 0)} (arranque)`, 'esq', true, 'armadura'));
+    prims.push({...T(xw + t / 2 + 3, a.espera - 4, 6, `${a.n ? a.n + ' ' : ''}${a.pos ? a.pos + ' ' : ''}Ø${fmt(a.phi, 1)} C=${fmt(Math.ceil(a.espera + emb + a.gancho), 0)} (arranque)`, 'esq', true, 'armadura'), arm: 'long'});
   }
   prims.push({t: 'linha', c: 'cota', x1: W + 40, y1: 0, x2: W + 40, y2: -h}, T(W + 42, -h / 2 - 2, 5, fmt(h), 'esq', false, 'cota'));
   prims.push({t: 'linha', c: 'cota', x1: -6, y1: 0, x2: -6, y2: -hb}, T(-8, -hb / 2 - 2, 5, fmt(hb), 'dir', false, 'cota'));

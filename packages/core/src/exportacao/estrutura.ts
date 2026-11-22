@@ -15,14 +15,16 @@ import type {ResultadoConcreto, ResultadoLaje} from '../motor/concreto';
 import type {ResultadoFundacao} from '../motor/fundacoes';
 import type {Escada} from '../tipos';
 import {hook90, steelSummary, type LinhaFerro} from '../motor/norma';
-import {CORES, limitesDe, type CamadaId, type Desenho, type Primitiva} from './desenho';
+import {CORES, limitesDe, type CamadaId, type Desenho, type Primitiva, type TipoArmadura} from './desenho';
 import {tabelaDesenho} from './modulacao';
 
-const ret = (c: CamadaId, x0: number, y0: number, x1: number, y1: number, extra: {fundo?: [number, number, number]; tracejado?: boolean} = {}): Primitiva[] =>
-  extra.tracejado
+const ret = (c: CamadaId, x0: number, y0: number, x1: number, y1: number, extra: {fundo?: [number, number, number]; tracejado?: boolean; arm?: TipoArmadura} = {}): Primitiva[] =>
+  marcar(extra.arm, extra.tracejado
     ? [{t: 'linha', c, x1: x0, y1: y0, x2: x1, y2: y0, tracejado: true}, {t: 'linha', c, x1, y1: y0, x2: x1, y2: y1, tracejado: true}, {t: 'linha', c, x1, y1, x2: x0, y2: y1, tracejado: true}, {t: 'linha', c, x1: x0, y1, x2: x0, y2: y0, tracejado: true}]
-    : [{t: 'poli', c, pts: [x0, y0, x1, y0, x1, y1, x0, y1], fechada: true, fundo: extra.fundo}];
-const txt = (x: number, y: number, h: number, s: string, al: 'esq' | 'centro' | 'dir' = 'esq', negrito = false, c: CamadaId = 'texto'): Primitiva => ({t: 'texto', c, x, y, h, s, al, negrito});
+    : [{t: 'poli', c, pts: [x0, y0, x1, y0, x1, y1, x0, y1], fechada: true, fundo: extra.fundo}]);
+/** marca o tipo de armadura nas primitivas (arquivo .hxfd) */
+const marcar = (arm: TipoArmadura | undefined, ps: Primitiva[]): Primitiva[] => (arm ? ps.map(p => ({...p, arm})) : ps);
+const txt = (x: number, y: number, h: number, s: string, al: 'esq' | 'centro' | 'dir' = 'esq', negrito = false, c: CamadaId = 'texto', arm?: TipoArmadura): Primitiva => ({t: 'texto', c, x, y, h, s, al, negrito, ...(arm ? {arm} : {})});
 /** número com casas fixas e vírgula (tabelas: 17,00 e não 17) */
 export const decimais = (v: number, casas: number): string => v.toFixed(casas).replace('.', ',');
 /** bitola como se escreve na prancha: 6,3 · 8 · 10 */
@@ -149,23 +151,23 @@ export function desenhoArmacaoLajes(R: ResultadoPaginacao, lajes: readonly Resul
       r.dirs.forEach((d, i) => {
         if (!d.tr) return;
         const o = i * 14;
-        if (d.dd === 'x') prims.push({t: 'linha', c: 'armadura', x1: x1 + 10, y1: cy - o, x2: x2 - 10, y2: cy - o}, txt(cx, cy - o + 3, 9, `nervuras em x · ${d.tr.nome}${d.add ? ' + ' + d.add.txt : ''}`, 'centro', false, 'armadura'));
-        else prims.push({t: 'linha', c: 'armadura', x1: cx + o, y1: y1 + 10, x2: cx + o, y2: y2 - 10}, txt(cx + o + 3, cy - 20, 9, `nervuras em y · ${d.tr.nome}${d.add ? ' + ' + d.add.txt : ''}`, 'esq', false, 'armadura'));
+        if (d.dd === 'x') prims.push({t: 'linha', c: 'armadura', arm: 'trel', x1: x1 + 10, y1: cy - o, x2: x2 - 10, y2: cy - o}, txt(cx, cy - o + 3, 9, `nervuras em x · ${d.tr.nome}${d.add ? ' + ' + d.add.txt : ''}`, 'centro', false, 'armadura', 'trel'));
+        else prims.push({t: 'linha', c: 'armadura', arm: 'trel', x1: cx + o, y1: y1 + 10, x2: cx + o, y2: y2 - 10}, txt(cx + o + 3, cy - 20, 9, `nervuras em y · ${d.tr.nome}${d.add ? ' + ' + d.add.txt : ''}`, 'esq', false, 'armadura', 'trel'));
       });
       continue;
     }
     for (const d of r.dirs) {
       if (!d.mp) continue;
       const pos = linhasDe(rows, el).find(q => q.obs.startsWith(`${d.dist ? 'distribuição' : 'positiva'} ${d.dd}`) || q.obs.startsWith(`pré-laje, complemento ${d.dd}`));
-      const rot = chamada(pos, ` c/${fmt(d.mp.s, 0)}`) || d.mp.txt;
+      const rot = chamada(pos, ` c/${fmt(d.mp.s, 0)}`) || d.mp.txt, kp: TipoArmadura = d.dist ? 'dist' : 'pos';
       if (d.dd === 'x') {
         const y = cy - 10;
-        prims.push({t: 'linha', c: 'armadura', x1: x1 + 4, y1: y, x2: x2 - 4, y2: y});
-        prims.push(txt(cx, y + 3, 9, rot, 'centro', false, 'armadura'));
+        prims.push({t: 'linha', c: 'armadura', arm: kp, x1: x1 + 4, y1: y, x2: x2 - 4, y2: y});
+        prims.push(txt(cx, y + 3, 9, rot, 'centro', false, 'armadura', kp));
       } else {
         const x = cx + 10;
-        prims.push({t: 'linha', c: 'armadura', x1: x, y1: y1 + 4, x2: x, y2: y2 - 4});
-        prims.push(txt(x + 3, cy + 20, 9, rot, 'esq', false, 'armadura'));
+        prims.push({t: 'linha', c: 'armadura', arm: kp, x1: x, y1: y1 + 4, x2: x, y2: y2 - 4});
+        prims.push(txt(x + 3, cy + 20, 9, rot, 'esq', false, 'armadura', kp));
       }
       // negativa sobre a borda contínua (a mesma que o quadro conta: L para x, B para y)
       if (d.mn) {
@@ -176,12 +178,12 @@ export function desenhoArmacaoLajes(R: ResultadoPaginacao, lajes: readonly Resul
         const rotN = chamada(neg, ` c/${fmt(d.mn.s, 0)}`) || d.mn.txt;
         if (d.dd === 'x') {
           const y = cy + 18, a = x1 - reta / 2, b = x1 + reta / 2;
-          prims.push({t: 'poli', c: 'armadura', pts: [a, y - gancho, a, y, b, y, b, y - gancho], fechada: false});
-          prims.push(txt(x1, y + 3, 9, rotN, 'centro', false, 'armadura'));
+          prims.push({t: 'poli', c: 'armadura', arm: 'neg', pts: [a, y - gancho, a, y, b, y, b, y - gancho], fechada: false});
+          prims.push(txt(x1, y + 3, 9, rotN, 'centro', false, 'armadura', 'neg'));
         } else {
           const x = cx - 18, a = y2 - reta / 2, b = y2 + reta / 2;
-          prims.push({t: 'poli', c: 'armadura', pts: [x + gancho, a, x, a, x, b, x + gancho, b], fechada: false});
-          prims.push(txt(x - 3, y2 - reta / 2 - 9, 9, rotN, 'dir', false, 'armadura'));
+          prims.push({t: 'poli', c: 'armadura', arm: 'neg', pts: [x + gancho, a, x, a, x, b, x + gancho, b], fechada: false});
+          prims.push(txt(x - 3, y2 - reta / 2 - 9, 9, rotN, 'dir', false, 'armadura', 'neg'));
         }
       }
     }
@@ -211,9 +213,9 @@ function simboloNivel(prims: Primitiva[], x: number, y: number, cm: number, k = 
   prims.push(txt(x - s * 1.6, y + s * 1.4 + 2 * k, 8 * k, nivelTxt(cm), 'esq', false, 'cota'));
 }
 /** barra desenhada à parte: trecho reto com as dobras (para cima ou para baixo), cotas parciais e a chamada */
-function barraDesenhada(prims: Primitiva[], x0: number, x1: number, y: number, dobra: number, para: 1 | -1, chamadaTxt: string): void {
-  prims.push({t: 'poli', c: 'armadura', pts: dobra ? [x0, y + para * dobra, x0, y, x1, y, x1, y + para * dobra] : [x0, y, x1, y], fechada: false});
-  prims.push(txt((x0 + x1) / 2, y + (para > 0 ? -12 : 4), 9, chamadaTxt, 'centro', true, 'armadura'));
+function barraDesenhada(prims: Primitiva[], x0: number, x1: number, y: number, dobra: number, para: 1 | -1, chamadaTxt: string, arm: TipoArmadura): void {
+  prims.push({t: 'poli', c: 'armadura', arm, pts: dobra ? [x0, y + para * dobra, x0, y, x1, y, x1, y + para * dobra] : [x0, y, x1, y], fechada: false});
+  prims.push(txt((x0 + x1) / 2, y + (para > 0 ? -12 : 4), 9, chamadaTxt, 'centro', true, 'armadura', arm));
   prims.push(txt((x0 + x1) / 2, y + (para > 0 ? 3 : -11), 8, fmt(x1 - x0, 0), 'centro', false, 'cota'));
   if (dobra) { prims.push(txt(x0 - 3, y + para * dobra / 2 - 3, 7, fmt(dobra, 0), 'dir', false, 'cota'), txt(x1 + 3, y + para * dobra / 2 - 3, 7, fmt(dobra, 0), 'esq', false, 'cota')); }
 }
@@ -230,12 +232,12 @@ export function desenhoViga(V: VigaDetalhe, rows: readonly LinhaFerro[]): Desenh
   prims.push(...ret('concreto', 0, 0, L, h, {fundo: [0.82, 0.83, 0.82]}));
   if (V.est) {
     const n = Math.max(2, Math.floor((L - 2 * c) / V.est.s) + 1), passo = (L - 2 * c) / (n - 1);
-    for (let i = 0; i < n; i++) prims.push({t: 'linha', c: 'armadura', x1: c + i * passo, y1: c, x2: c + i * passo, y2: h - c});
+    for (let i = 0; i < n; i++) prims.push({t: 'linha', c: 'armadura', arm: 'est', x1: c + i * passo, y1: c, x2: c + i * passo, y2: h - c});
   }
   const g = (d: number) => (V.ganchos ? Math.min(h - 2 * c, hook90(d)) : 0);
-  if (V.inf) prims.push({t: 'poli', c: 'armadura', pts: g(V.inf.d) ? [c, c + 1 + g(V.inf.d), c, c + 1, L - c, c + 1, L - c, c + 1 + g(V.inf.d)] : [c, c + 1, L - c, c + 1], fechada: false});
-  if (V.sup) prims.push({t: 'poli', c: 'armadura', pts: g(V.sup.d) ? [c, h - c - 1 - g(V.sup.d), c, h - c - 1, L - c, h - c - 1, L - c, h - c - 1 - g(V.sup.d)] : [c, h - c - 1, L - c, h - c - 1], fechada: false});
-  if (V.pele) prims.push({t: 'linha', c: 'armadura', x1: c, y1: h / 2, x2: L - c, y2: h / 2, tracejado: true});
+  if (V.inf) prims.push({t: 'poli', c: 'armadura', arm: 'pos', pts: g(V.inf.d) ? [c, c + 1 + g(V.inf.d), c, c + 1, L - c, c + 1, L - c, c + 1 + g(V.inf.d)] : [c, c + 1, L - c, c + 1], fechada: false});
+  if (V.sup) prims.push({t: 'poli', c: 'armadura', arm: 'neg', pts: g(V.sup.d) ? [c, h - c - 1 - g(V.sup.d), c, h - c - 1, L - c, h - c - 1, L - c, h - c - 1 - g(V.sup.d)] : [c, h - c - 1, L - c, h - c - 1], fechada: false});
+  if (V.pele) prims.push({t: 'linha', c: 'armadura', arm: 'dist', x1: c, y1: h / 2, x2: L - c, y2: h / 2, tracejado: true});
   // nível do topo e corte A-A
   if (V.topo != null) simboloNivel(prims, Math.min(L * 0.15, 40), h, V.topo);
   const xa = L * 0.62;
@@ -250,13 +252,13 @@ export function desenhoViga(V: VigaDetalhe, rows: readonly LinhaFerro[]): Desenh
   prims.push(txt(L / 2, y1 + 3, 8, fmt(L - 2 * ap), 'centro', false, 'cota'), txt(L / 2, y1 - 10, 8, `${fmt(b)} x ${fmt(h)}`, 'centro', false, 'cota'));
   prims.push({t: 'linha', c: 'cota', x1: 0, y1: y2, x2: L, y2: y2}, {t: 'linha', c: 'cota', x1: 0, y1: y2 - 4, x2: 0, y2: y2 + 4}, {t: 'linha', c: 'cota', x1: L, y1: y2 - 4, x2: L, y2: y2 + 4});
   prims.push(txt(L / 2, y2 + 3, 8, fmt(L), 'centro', false, 'cota'));
-  if (V.est) { const re = r(P.est); prims.push(txt(L / 2, y2 - 11, 9, `${re ? `${re.n} ${re.pos}` : ''} c/${fmt(V.est.s, 0)}`.trim(), 'centro', true, 'armadura')); }
+  if (V.est) { const re = r(P.est); prims.push(txt(L / 2, y2 - 11, 9, `${re ? `${re.n} ${re.pos}` : ''} c/${fmt(V.est.s, 0)}`.trim(), 'centro', true, 'armadura', 'est')); }
   if (V.apoios?.[0]) prims.push(txt(2, -6, 7, V.apoios[0]));
   if (V.apoios?.[1]) prims.push(txt(L - 2, -6, 7, V.apoios[1], 'dir'));
   // barras à parte: inferior embaixo (dobras para cima), superior em cima (dobras para baixo)
-  if (V.inf) barraDesenhada(prims, c, L - c, -100, g(V.inf.d), 1, cham(r(P.inf), V.inf));
-  if (V.sup) barraDesenhada(prims, c, L - c, h + 42, g(V.sup.d), -1, cham(r(P.sup), V.sup));
-  if (V.pele) { const rp = r(P.pele); prims.push(txt(L / 2, -126, 8, `${rp ? chamada(rp) : `${V.pele.n}Ø${bitola(V.pele.d)}`} (pele, 2 faces)`, 'centro', false, 'armadura')); }
+  if (V.inf) barraDesenhada(prims, c, L - c, -100, g(V.inf.d), 1, cham(r(P.inf), V.inf), 'pos');
+  if (V.sup) barraDesenhada(prims, c, L - c, h + 42, g(V.sup.d), -1, cham(r(P.sup), V.sup), 'neg');
+  if (V.pele) { const rp = r(P.pele); prims.push(txt(L / 2, -126, 8, `${rp ? chamada(rp) : `${V.pele.n}Ø${bitola(V.pele.d)}`} (pele, 2 faces)`, 'centro', false, 'armadura', 'dist')); }
   return {titulo: V.titulo, prims, limites: limitesDe(prims)};
 }
 
@@ -268,22 +270,22 @@ export function desenhoSecaoViga(V: VigaDetalhe, rows: readonly LinhaFerro[]): D
   const prims: Primitiva[] = [], {b, h, c} = V, P = {est: 'N3', ...V.pos}, re = linhasDe(rows, V.el, P.est)[0];
   prims.push(...ret('concreto', 0, 0, b, h, {fundo: [0.82, 0.83, 0.82]}));
   const de = V.est ? V.est.d / 10 : 0;
-  if (V.est) prims.push(...ret('armadura', c, c, b - c, h - c));
-  const fileira = (n: number, d: number, y: number) => {
+  if (V.est) prims.push(...ret('armadura', c, c, b - c, h - c, {arm: 'est'}));
+  const fileira = (n: number, d: number, y: number, arm: TipoArmadura) => {
     const rr = d / 20, xa = c + de + rr, xb = b - c - de - rr;
-    for (let i = 0; i < n; i++) prims.push({t: 'circulo', c: 'armadura', x: n === 1 ? (xa + xb) / 2 : xa + (xb - xa) * i / (n - 1), y, r: Math.max(rr, 0.4), fundo: CORES.grf});
+    for (let i = 0; i < n; i++) prims.push({t: 'circulo', c: 'armadura', arm, x: n === 1 ? (xa + xb) / 2 : xa + (xb - xa) * i / (n - 1), y, r: Math.max(rr, 0.4), fundo: CORES.grf});
   };
-  if (V.inf) fileira(V.inf.n, V.inf.d, c + de + V.inf.d / 20);
-  if (V.sup) fileira(V.sup.n, V.sup.d, h - c - de - V.sup.d / 20);
-  if (V.pele) fileira(2, V.pele.d, h / 2);
+  if (V.inf) fileira(V.inf.n, V.inf.d, c + de + V.inf.d / 20, 'pos');
+  if (V.sup) fileira(V.sup.n, V.sup.d, h - c - de - V.sup.d / 20, 'neg');
+  if (V.pele) fileira(2, V.pele.d, h / 2, 'dist');
   prims.push({t: 'linha', c: 'cota', x1: 0, y1: -6, x2: b, y2: -6}, txt(b / 2, -14, 5, fmt(b), 'centro', false, 'cota'));
   prims.push({t: 'linha', c: 'cota', x1: -6, y1: 0, x2: -6, y2: h}, txt(-9, h / 2, 5, fmt(h), 'dir', false, 'cota'));
   // estribo aberto ao lado
   if (V.est) {
     const x0 = b + 22, wi = b - 2 * c, hi = h - 2 * c;
-    prims.push(...ret('armadura', x0, c, x0 + wi, c + hi));
+    prims.push(...ret('armadura', x0, c, x0 + wi, c + hi, {arm: 'est'}));
     prims.push(txt(x0 + wi / 2, c - 6, 4.5, fmt(wi), 'centro', false, 'cota'), txt(x0 + wi + 2, c + hi / 2, 4.5, fmt(hi), 'esq', false, 'cota'));
-    prims.push(txt(x0 + wi / 2, c - 13, 4.5, re ? `${re.n} ${re.pos} Ø${bitola(re.phi)} C=${fmt(re.comp, 0)}` : `Ø${bitola(V.est.d)} c/${fmt(V.est.s, 0)}`, 'centro', true, 'armadura'));
+    prims.push(txt(x0 + wi / 2, c - 13, 4.5, re ? `${re.n} ${re.pos} Ø${bitola(re.phi)} C=${fmt(re.comp, 0)}` : `Ø${bitola(V.est.d)} c/${fmt(V.est.s, 0)}`, 'centro', true, 'armadura', 'est'));
   }
   return {titulo: `Seção A-A - ${V.titulo}`, prims, limites: limitesDe(prims)};
 }

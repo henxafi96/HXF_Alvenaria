@@ -13,12 +13,14 @@ import {fmt} from '../unidades';
 import {barRow, hook90, type LinhaFerro} from '../motor/norma';
 import {stairInfo} from '../motor/paginacao';
 import type {ResultadoEscada} from '../motor/concreto';
-import {limitesDe, type CamadaId, type Desenho, type Primitiva} from './desenho';
+import {limitesDe, type CamadaId, type Desenho, type Primitiva, type TipoArmadura} from './desenho';
 import {ESPERA_PADRAO_PHI} from './modulacao';
 
 const VERMELHO: [number, number, number] = [0.85, 0.1, 0.1];
 const T = (x: number, y: number, h: number, s: string, al: 'esq' | 'centro' | 'dir' = 'esq', negrito = false, c: CamadaId = 'texto', rot?: number): Primitiva => ({t: 'texto', c, x, y, h, s, al, negrito, rot});
 const L = (c: CamadaId, x1: number, y1: number, x2: number, y2: number, extra: Partial<{tracejado: boolean; cor: [number, number, number]; espessura: number}> = {}): Primitiva => ({t: 'linha', c, x1, y1, x2, y2, ...extra});
+/** tipo de armadura nas primitivas da camada de armadura (arquivo .hxfd) */
+const K = (arm: TipoArmadura, ps: Primitiva[]): Primitiva[] => ps.map(p => (p.c === 'armadura' ? {...p, arm} : p));
 
 /** geometria do lance para o detalhe (cm): vão horizontal, desnível, degraus e bordas */
 export interface GeometriaLance {
@@ -86,28 +88,28 @@ export function desenhoCorteEscada(g: GeometriaLance, rows: readonly LinhaFerro[
   const n1 = rows.find(x => x.el === g.el && x.pos === 'N1'), gh = Math.max(10, h - 2 * c);
   const B0 = [0, base - hv] as const, Lin = Lh / g.cosA, cor = {cor: VERMELHO, espessura: 0.9};
   const a0 = pt(B0, c, c), a1 = pt(B0, Lin - c, c), a0h = pt(B0, c, c + gh), a1h = pt(B0, Lin - c, c + gh);
-  prims.push(L('armadura', a0[0], a0[1], a1[0], a1[1], cor), L('armadura', a0[0], a0[1], a0h[0], a0h[1], cor), L('armadura', a1[0], a1[1], a1h[0], a1h[1], cor));
+  prims.push(...K('pos', [L('armadura', a0[0], a0[1], a1[0], a1[1], cor), L('armadura', a0[0], a0[1], a0h[0], a0h[1], cor), L('armadura', a1[0], a1[1], a1h[0], a1h[1], cor)]));
   const mid = pt(B0, Lin / 2, c);
-  prims.push(T(mid[0] + 8, mid[1] - 14, 6, `${chamada(rows, g.el, 'N1')}${espac(n1)}`, 'esq', true, 'armadura'));
+  prims.push(...K('pos', [T(mid[0] + 8, mid[1] - 14, 6, `${chamada(rows, g.el, 'N1')}${espac(n1)}`, 'esq', true, 'armadura')]));
   // N2: distribuição em pontos sobre a N1
   const n2 = rows.find(x => x.el === g.el && x.pos === 'N2'), s2 = +(espac(n2).match(/[\d,.]+/)?.[0] ?? '20').replace(',', '.') || 20;
-  for (let k = c + s2 / 2; k < Lin - c; k += s2) { const q = pt(B0, k, c + 1.2); prims.push({t: 'circulo', c: 'armadura', x: q[0], y: q[1], r: 0.8, fundo: VERMELHO}); }
+  for (let k = c + s2 / 2; k < Lin - c; k += s2) { const q = pt(B0, k, c + 1.2); prims.push(...K('dist', [{t: 'circulo', c: 'armadura', x: q[0], y: q[1], r: 0.8, fundo: VERMELHO}])); }
   const q2 = pt(B0, Lin * 0.3, c + 1.2);
-  prims.push(L('cota', q2[0], q2[1], q2[0] + 30, q2[1] - 40), T(q2[0] + 31, q2[1] - 44, 6, `${chamada(rows, g.el, 'N2')}${espac(n2)} (distribuição)`, 'esq', true, 'armadura'));
+  prims.push(...K('dist', [L('cota', q2[0], q2[1], q2[0] + 30, q2[1] - 40), T(q2[0] + 31, q2[1] - 44, 6, `${chamada(rows, g.el, 'N2')}${espac(n2)} (distribuição)`, 'esq', true, 'armadura')]));
   // N3: negativa nas duas bordas, junto à face de cima da laje, ¼ do vão horizontal, pernas descendo até a N1
   const n3 = rows.find(x => x.el === g.el && x.pos === 'N3'), T0 = [0, base] as const, l3 = (n3 ? n3.comp - 2 * (h - 2 * c) : 0.25 * Lh) / 1;
   const perna = h - 2 * c;
   for (const [k0, k1] of [[c, c + l3], [Lin - c - l3, Lin - c]] as const) {
     const b0 = pt(T0, k0, -c), b1 = pt(T0, k1, -c), d0 = pt(T0, k0, -c - perna), d1 = pt(T0, k1, -c - perna);
-    prims.push(L('armadura', b0[0], b0[1], b1[0], b1[1], cor), L('armadura', b0[0], b0[1], d0[0], d0[1], cor), L('armadura', b1[0], b1[1], d1[0], d1[1], cor));
+    prims.push(...K('neg', [L('armadura', b0[0], b0[1], b1[0], b1[1], cor), L('armadura', b0[0], b0[1], d0[0], d0[1], cor), L('armadura', b1[0], b1[1], d1[0], d1[1], cor)]));
   }
   const q3 = pt(T0, Lin - c - l3 / 2, -c);
-  prims.push(L('cota', q3[0], q3[1], q3[0] - 20, q3[1] + 30), T(q3[0] - 22, q3[1] + 32, 6, `${chamada(rows, g.el, 'N3')} (negativa, nas 2 bordas)`, 'dir', true, 'armadura'));
+  prims.push(...K('neg', [L('cota', q3[0], q3[1], q3[0] - 20, q3[1] + 30), T(q3[0] - 22, q3[1] + 32, 6, `${chamada(rows, g.el, 'N3')} (negativa, nas 2 bordas)`, 'dir', true, 'armadura')]));
   // arranque: espera ao lado da N1 a partir do ponto em que ela cruza o piso, embutimento vertical na fundação e gancho
   if (arr) {
     const kp = Math.max(c, (hv - (c + 1.6) * g.cosA) / Math.max(sinA, 1e-6)), s1 = pt(B0, kp, c + 1.6), s0 = pt(B0, kp + arr.espera, c + 1.6), zb = base - arr.embut;
-    prims.push(L('armadura', s0[0], s0[1], s1[0], s1[1], cor), L('armadura', s1[0], s1[1], s1[0], zb, cor), L('armadura', s1[0], zb, s1[0] - arr.gancho, zb, cor));
-    prims.push(L('cota', s1[0] - arr.gancho, zb, s1[0] - arr.gancho - 10, zb - 22), T(s1[0] - arr.gancho - 12, zb - 28, 6, `${arr.n} ${arr.pos} Ø${fmt(arr.phi, 1)} C=${arr.comp} (arranque)`, 'dir', true, 'armadura'));
+    prims.push(...K('long', [L('armadura', s0[0], s0[1], s1[0], s1[1], cor), L('armadura', s1[0], s1[1], s1[0], zb, cor), L('armadura', s1[0], zb, s1[0] - arr.gancho, zb, cor)]));
+    prims.push(...K('long', [L('cota', s1[0] - arr.gancho, zb, s1[0] - arr.gancho - 10, zb - 22), T(s1[0] - arr.gancho - 12, zb - 28, 6, `${arr.n} ${arr.pos} Ø${fmt(arr.phi, 1)} C=${arr.comp} (arranque)`, 'dir', true, 'armadura')]));
   }
   // níveis, cotas e espelho/piso
   const nivel = (x: number, z: number, al: 'esq' | 'dir') => prims.push(L('cota', x - 6, z, x + 6, z), {t: 'poli', c: 'cota', pts: [x, z, x - 3, z + 4, x + 3, z + 4], fechada: true}, T(x + (al === 'esq' ? 8 : -8), z + 2, 6, `${z >= 0 ? '+' : ''}${(z / 100).toFixed(2).replace('.', ',')}`, al));
@@ -137,11 +139,11 @@ export function desenhoPlantaEscada(g: GeometriaLance, rows: readonly LinhaFerro
   // chamadas: N1 ao longo da subida, N2 na largura
   const n1 = rows.find(x => x.el === g.el && x.pos === 'N1'), n2 = rows.find(x => x.el === g.el && x.pos === 'N2');
   if (hz) {
-    prims.push(L('armadura', g.c, -H * 0.3, W - g.c, -H * 0.3, {cor: VERMELHO, espessura: 0.9}), T(W / 2, -H * 0.3 + 3, 5.5, `${chamada(rows, g.el, 'N1')}${espac(n1)}`, 'centro', true, 'armadura'));
-    prims.push(L('armadura', W * 0.88, -g.c, W * 0.88, -H + g.c, {cor: VERMELHO}), T(W * 0.88 - 3, -H / 2, 5.5, `${chamada(rows, g.el, 'N2')}${espac(n2)}`, 'centro', true, 'armadura', 90));
+    prims.push(...K('pos', [L('armadura', g.c, -H * 0.3, W - g.c, -H * 0.3, {cor: VERMELHO, espessura: 0.9}), T(W / 2, -H * 0.3 + 3, 5.5, `${chamada(rows, g.el, 'N1')}${espac(n1)}`, 'centro', true, 'armadura')]));
+    prims.push(...K('dist', [L('armadura', W * 0.88, -g.c, W * 0.88, -H + g.c, {cor: VERMELHO}), T(W * 0.88 - 3, -H / 2, 5.5, `${chamada(rows, g.el, 'N2')}${espac(n2)}`, 'centro', true, 'armadura', 90)]));
   } else {
-    prims.push(L('armadura', W * 0.3, -g.c, W * 0.3, -H + g.c, {cor: VERMELHO, espessura: 0.9}), T(W * 0.3 - 3, -H / 2, 5.5, `${chamada(rows, g.el, 'N1')}${espac(n1)}`, 'centro', true, 'armadura', 90));
-    prims.push(L('armadura', g.c, -H * 0.88, W - g.c, -H * 0.88, {cor: VERMELHO}), T(W / 2, -H * 0.88 + 3, 5.5, `${chamada(rows, g.el, 'N2')}${espac(n2)}`, 'centro', true, 'armadura'));
+    prims.push(...K('pos', [L('armadura', W * 0.3, -g.c, W * 0.3, -H + g.c, {cor: VERMELHO, espessura: 0.9}), T(W * 0.3 - 3, -H / 2, 5.5, `${chamada(rows, g.el, 'N1')}${espac(n1)}`, 'centro', true, 'armadura', 90)]));
+    prims.push(...K('dist', [L('armadura', g.c, -H * 0.88, W - g.c, -H * 0.88, {cor: VERMELHO}), T(W / 2, -H * 0.88 + 3, 5.5, `${chamada(rows, g.el, 'N2')}${espac(n2)}`, 'centro', true, 'armadura')]));
   }
   prims.push(L('cota', 0, 10, W, 10), T(W / 2, 13, 6, fmt(W, 0), 'centro', false, 'cota'), L('cota', -10, 0, -10, -H), T(-13, -H / 2, 6, fmt(H, 0), 'centro', false, 'cota', 90));
   prims.push(T(W / 2, 24, 7, `${g.nome} · ${g.n} degraus (e = ${fmt(g.espelho, 1)}, p = ${fmt(g.piso, 1)}) · h = ${fmt(g.h)}`, 'centro', true));
@@ -199,16 +201,17 @@ export function desenhoPatamar(P: PatamarDetalhe, rows: readonly LinhaFerro[], t
     if (!superior) {
       for (const dd of ['x', 'y'] as const) {
         const q = linha(dd, ['positiva', 'distribuição', 'pré-laje, complemento']); if (!q) continue;
+        const kq: TipoArmadura = q.obs.startsWith('distribuição') ? 'dist' : 'pos';
         const s = espac(q), n = Math.max(1, Math.round(q.n)), larg = (dd === 'x' ? H : W) - P.t;
         const cob = (q.comp - (dd === 'x' ? W : H)) / 2; // ponta além do eixo do apoio = t/2 − c
         for (let i = 0; i < n; i++) {
           const o = a + (n > 1 ? larg * i / (n - 1) : larg / 2);
-          if (dd === 'x') prims.push(L('armadura', X(r.x1 - cob), Y(r.y1 + o), X(r.x2 + cob), Y(r.y1 + o), vermelho));
-          else prims.push(L('armadura', X(r.x1 + o), Y(r.y1 - cob), X(r.x1 + o), Y(r.y2 + cob), vermelho));
+          if (dd === 'x') prims.push(...K(kq, [L('armadura', X(r.x1 - cob), Y(r.y1 + o), X(r.x2 + cob), Y(r.y1 + o), vermelho)]));
+          else prims.push(...K(kq, [L('armadura', X(r.x1 + o), Y(r.y1 - cob), X(r.x1 + o), Y(r.y2 + cob), vermelho)]));
         }
         // chamadas afastadas: x junto à primeira barra, a um terço do vão; y ao longo da barra a três quartos da largura
-        if (dd === 'x') prims.push(T(X(r.x1) + W / 3, Y(r.y1 + a) + 2, h, chamada(q, s), 'centro', true, 'armadura'));
-        else { const xb = r.x1 + a + (n > 1 ? larg * Math.round(0.75 * (n - 1)) / (n - 1) : larg / 2); prims.push(T(X(xb) + 2, Y(r.y1) - H / 2, h, chamada(q, s), 'centro', true, 'armadura', 90)); }
+        if (dd === 'x') prims.push(...K(kq, [T(X(r.x1) + W / 3, Y(r.y1 + a) + 2, h, chamada(q, s), 'centro', true, 'armadura')]));
+        else { const xb = r.x1 + a + (n > 1 ? larg * Math.round(0.75 * (n - 1)) / (n - 1) : larg / 2); prims.push(...K(kq, [T(X(xb) + 2, Y(r.y1) - H / 2, h, chamada(q, s), 'centro', true, 'armadura', 90)])); }
       }
     } else {
       let algum = false;
@@ -218,10 +221,10 @@ export function desenhoPatamar(P: PatamarDetalhe, rows: readonly LinhaFerro[], t
         const s = espac(q), n = Math.max(1, Math.round(q.n)), meio = q.comp / 2, larg = dd === 'x' ? H : W;
         for (let i = 0; i < n; i++) {
           const o = n > 1 ? larg * i / (n - 1) : larg / 2;
-          if (dd === 'x') prims.push(L('armadura', X(r.x1 - meio), Y(r.y1 + o), X(r.x1 + meio), Y(r.y1 + o), vermelho)); // borda L
-          else prims.push(L('armadura', X(r.x1 + o), Y(r.y2 - meio), X(r.x1 + o), Y(r.y2 + meio), vermelho)); // borda B
+          if (dd === 'x') prims.push(...K('neg', [L('armadura', X(r.x1 - meio), Y(r.y1 + o), X(r.x1 + meio), Y(r.y1 + o), vermelho)])); // borda L
+          else prims.push(...K('neg', [L('armadura', X(r.x1 + o), Y(r.y2 - meio), X(r.x1 + o), Y(r.y2 + meio), vermelho)])); // borda B
         }
-        prims.push(dd === 'x' ? T(X(r.x1) + meio + 3, Y(r.y1) - H / 2, h, chamada(q, s), 'esq', true, 'armadura') : T(X(r.x1) + W / 2, Y(r.y2) - meio - 7, h, chamada(q, s), 'centro', true, 'armadura'));
+        prims.push(...K('neg', [dd === 'x' ? T(X(r.x1) + meio + 3, Y(r.y1) - H / 2, h, chamada(q, s), 'esq', true, 'armadura') : T(X(r.x1) + W / 2, Y(r.y2) - meio - 7, h, chamada(q, s), 'centro', true, 'armadura')]));
       }
       if (!algum) prims.push(T(X(r.x1) + W / 2, Y(r.y1) - H / 2, h, 'Sem armadura superior: bordas apoiadas', 'centro', false));
     }

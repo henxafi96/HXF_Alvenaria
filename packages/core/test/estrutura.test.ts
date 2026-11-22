@@ -1,7 +1,7 @@
 /* Pranchas de formas e armação: desenho a partir do quadro de ferros do motor, quadro de ferros paginado. */
 import {describe, expect, it} from 'vitest';
 import {
-  desenhoViga, desenhoSecaoViga, ESCALA_SECAO, resumoComPerdas, desenhoFormas, desenhoArmacaoLajes, vigasParaDetalhe, tabelasEmFolhas, gerarPranchas, modeloPadrao, barrasDoProjeto,
+  desenhoViga, desenhoSecaoViga, ESCALA_SECAO, resumoComPerdas, desenhoFormas, desenhoArmacaoLajes, vigasParaDetalhe, desenhosDoProjeto, arquivoHxfd, modeloPadrao, barrasDoProjeto,
   novaParede, novaLaje, novaViga, novaAbertura, pavimentoVazio, type DadosProjeto, type Primitiva
 } from '../src';
 import {defaultConfig, migrate, paginate, floorView, calcStructure, concAll, fundAll, fundAutoEls, barRow, hook90, steelSummary} from '../src/motor';
@@ -88,25 +88,14 @@ describe('projeto completo', () => {
     expect(v.filter(x => x.el.startsWith('VR')).length).toBe(conc.cintas!.reduce((a, c) => a + c.cb.segs.length, 0));
     expect(v.filter(x => fund.beams.some((b: any) => b.vb?.name === x.el)).length).toBe(fund.beams.length);
   });
-  it('pranchas: formas, armação e quadro de ferros com todas as linhas e o total de aço', () => {
-    const P = gerarPranchas({S, pag, conc, fund}, {...modeloPadrao(), formato: 'A3', leiaute: 'nbr'}, D), titulos = P.map(p => p.titulo);
-    for (const g of ['Planta de formas', 'Armação das lajes', 'Armação das vigas', 'Quadro de ferros']) expect(titulos.some(s => s.startsWith(g))).toBe(true);
-    const q = P.filter(p => p.titulo.startsWith('Quadro de ferros')).flatMap(p => textos(p.papel)), rows = barrasDoProjeto({S, pag, conc, fund});
+  it('desenhos e .hxfd: formas, armação das lajes e das vigas; o quadro de ferros inteiro nas barras e o total no resumo do aço', () => {
+    const familias = new Set(desenhosDoProjeto({S, pag, conc, fund}, modeloPadrao()).map(d => d.familia));
+    for (const g of ['Formas', 'Lajes', 'Vigas'] as const) expect(familias.has(g)).toBe(true);
+    const A = arquivoHxfd({S, pag, conc, fund}, modeloPadrao(), D), rows = barrasDoProjeto({S, pag, conc, fund});
     // cada linha do quadro: elemento e posição na mesma ordem
-    expect(q.filter(s => /^N\d+$/.test(s)).length).toBe(rows.length);
-    const tot = resumoComPerdas(rows).reduce((a, r) => a + r.kg, 0);
-    expect(q).toContain(tot.toFixed(1).replace('.', ','));
-    expect(q).toContain('Barras 12 m');
-  });
-});
-
-describe('tabelas em folhas', () => {
-  it('100 linhas numa A4 passam para outras colunas/folhas sem perder linha e repetem o cabeçalho', () => {
-    const linhas = [['Item', 'Valor'], ...Array.from({length: 100}, (_, i) => [`item ${i + 1}`, String(i + 1)])];
-    const F = tabelasEmFolhas([{titulo: 'T', linhas, larguras: [60, 30]}], 'A4');
-    const t = F.flatMap(textos);
-    expect(t.filter(s => /^item \d+$/.test(s)).length).toBe(100);
-    expect(t.filter(s => s === 'Item').length).toBeGreaterThan(1);
-    expect(t).toContain('T (continuação)');
+    expect(A.barras!.map(b => [b.nomeElemento, b.posicao, b.quantidade, b.comprimento])).toEqual(rows.map(r => [r.el, String(r.pos), r.n, r.comp]));
+    const tot = resumoComPerdas(rows).reduce((a, r) => a + r.kg, 0), R = A.tabelas!.find(t => t.id === 'resumo-aco')!;
+    expect(R.total![5]).toBeCloseTo(tot, 9);
+    expect(R.colunas.map(c => c.titulo)).toContain('Barras de 12 m');
   });
 });
