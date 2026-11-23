@@ -16,7 +16,7 @@ describe('análise do projeto para a interface', () => {
     expect(A.etapas[5]!.estado).toBe(b ? 'bloqueada' : 'ok');
   });
   it('resumos da casa de exemplo (mesmos números do protótipo)', () => {
-    expect(A.etapas.map(e => e.resumo).slice(0, 5)).toEqual(['7 paredes · 1 pavimento(s)', '1.228 peças · 0 prumo(s)' /* 0.16.0: modulação pelos cantos (antes 1.227) */, 'f_bk 4 MPa', '4 painéis · 1 viga(s)', 'ainda não lançada']);
+    expect(A.etapas.map(e => e.resumo).slice(0, 5)).toEqual(['7 paredes · 1 pavimento(s)', '1.338 peças · 0 prumo(s)' /* 0.16.0: modulação pelos cantos (antes 1.227); regra do T do revisor, 23/11/2026: 14×44 centrado no T e compensadores no lugar do 14×44 fora do T (antes 1.228) */, 'f_bk 4 MPa', '4 painéis · 1 viga(s)', 'ainda não lançada']);
     // lote 2 do plano Bastos (22/11/2026): as duas fachadas de 6 m passam do espaçamento entre juntas de controle da
     // NBR 16868-1 (Tabela 10) e viram pendências "conferir" da alvenaria
     // S2 da NBR 6123:2023 (23/11/2026): abaixo de 5 m vale o S2 de 5 m (Tabela 3). Na casa térrea (topo a 2,9 m,
