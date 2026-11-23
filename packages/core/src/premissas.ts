@@ -148,6 +148,7 @@ export const PREMISSAS: Premissa[] = [
   bool('calc.abasContraventamento', 'normas', 'Abas no contraventamento', {norma: 'NBR 16868-1, 10.1.3'}),
   bool('calc.concentradaNbr', 'normas', 'Cargas concentradas e coxins', {norma: 'NBR 16868-1, 11.2.4'}),
   bool('calc.alturaEfetivaLateral', 'normas', 'Altura efetiva com travamento lateral', {norma: 'NBR 16868-1, 9.4.1 b'}),
+  bool('calc.esbeltezArmada', 'normas', 'Esbeltez até 30 no trecho armado', {norma: 'NBR 16868-1; Bastos, Tabela 20', ajuda: 'λ ≤ 24 na alvenaria não armada; 30 no trecho com armadura vertical de cálculo. Desligado, 24 em toda parede.'}),
   bool('calc.vigasParede', 'normas', 'Vergas altas como vigas-parede', {norma: 'NBR 16868-1, 11.3.6'}),
   bool('calc.avisosConstrutivos', 'normas', 'Avisos de disposições construtivas', {norma: 'NBR 16868-1, seção 12', ajuda: 'Juntas de controle e de dilatação e detalhamento.'}),
   num('conc.fck', 'concreto', 'f_ck do concreto', {unidade: 'MPa', essencial: true, norma: 'NBR 6118, item 8.2', ajuda: 'Vale também para as fundações, a não ser que elas tenham outra classe.'}),
@@ -215,7 +216,7 @@ export function padraoDe(S: ProjetoPremissas, p: Premissa): Valor {
   return (FUND_DEF as unknown as Record<string, Valor>)[p.chave] ?? null;
 }
 /** chaves de critério que o motor considera ligadas quando ausentes (só false desliga) */
-const CHAVES_LIGADAS = new Set(['porticos', 'gruposNbr', 'nbr2026', 's2Nbr2023', 'combinacoesNbr', 'cisalhamentoArmado', 'flexoArmada', 'abasContraventamento', 'concentradaNbr', 'alturaEfetivaLateral', 'vigasParede', 'avisosConstrutivos']);
+const CHAVES_LIGADAS = new Set(['porticos', 'gruposNbr', 'nbr2026', 's2Nbr2023', 'combinacoesNbr', 'cisalhamentoArmado', 'flexoArmada', 'abasContraventamento', 'concentradaNbr', 'alturaEfetivaLateral', 'esbeltezArmada', 'vigasParede', 'avisosConstrutivos']);
 const iguais = (a: Valor, b: Valor): boolean => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 1e-9 : String(a ?? '') === String(b ?? ''));
 /** a premissa está diferente do padrão do projeto */
 export const alterada = (S: ProjetoPremissas, p: Premissa): boolean => !iguais(valorDe(S, p), padraoDe(S, p));

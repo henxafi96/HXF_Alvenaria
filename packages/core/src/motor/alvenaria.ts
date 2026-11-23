@@ -16,7 +16,7 @@ import {coeficientes, tipoDeEdificacao, type Coeficientes} from '../alvenaria/co
 import {armaduraJuntasVigaParede, armaduraVigaParede, bracoVigaParede, ehVigaParede, type JuntasVigaParede} from '../alvenaria/vigaParede';
 import {aberturaDesprezivel, encontroAmarrado, interacaoEntreGrupos, verificarInterfaceGrupo, type InterfaceGrupo} from '../alvenaria/grupos';
 import {RODADAS_PORTICO_PADRAO, resolverPorticos, resolverPorticosTorcao, type BarraPortico, type CasoTorcao, type EsforcosBarra, type NoPortico, type PlanoPortico} from '../alvenaria/portico';
-import {alturaEfetiva, comprimentoMinimoTravamento} from '../alvenaria/compressao';
+import {alturaEfetiva, comprimentoMinimoTravamento, esbeltezMaxima} from '../alvenaria/compressao';
 import {paredeDoBloco, areaBarra, areaGrauteCanaleta, areaGrauteFuro, verificarAncoragemApoio, verificarArmaduraMaxima, verificarArmaduraMinimaParede, verificarCobrimento, verificarDiametro, verificarEspacoEntreBarras, type VerifDetalhe} from '../alvenaria/detalhamento';
 import {DILATACAO_MAXIMA, espacamentoMaximoJuntaControle, lerBarraTexto, taxaArmaduraHorizontal} from '../alvenaria/juntas';
 import {armaduraCisalhamento, escolherArmaduraHorizontal, escolherEstribo, fiadasCisalhamento, fiadasSemCanaleta, type EstriboAlvenaria, type ResultadoCisalhamento} from '../alvenaria/cisalhamento';
@@ -187,6 +187,12 @@ export interface ParamCalc {
    * trechos com parede de travamento numa ou nas duas pontas. Ausente = ligado; false reproduz a 0.11.0 (h_e = h).
    */
   alturaEfetivaLateral?: boolean;
+  /**
+   * esbeltez máxima de 30 no trecho armado (NBR 16868-1:2020; Bastos, Tabela 20), decisão do revisor de 23/11/2026:
+   * o trecho que recebe armadura vertical de cálculo passa a λ ≤ 30 (24 na não armada). Ausente = ligado; false
+   * reproduz a 0.11.0 (λ ≤ 24 em toda parede, 30 só na casa térrea de 9 cm).
+   */
+  esbeltezArmada?: boolean;
   /**
    * combinações últimas pela NBR 16868-1 (8.9.8, Tabelas 6 e 7, lote 4): tipo da edificação ('auto' pela maior carga
    * acidental, 1 ou 2) e ψ0 das cargas acidentais pelo grupo de uso do projeto. 'auto' é o padrão; combinacoesNbr =
@@ -1157,6 +1163,18 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
       // última rodada do pórtico (decisão do revisor, 23/11/2026): o trecho grauteado na rodada anterior não perde o graute
       const gMin = eco ? 0 : P._grauteMin?.[`${li}|${r.p.key}`] ?? 0;
       if (gMin > (r.graute ?? 0)) { r.graute = gMin; r.grauteMantido = true; }
+      // esbeltez do trecho armado: λ ≤ 30 quando ele leva armadura vertical de cálculo (esbeltezMaxima, decisão de 23/11/2026)
+      if (P.esbeltezArmada !== false) {
+        const vert = (k: string) => r.checks!.some(c => c.k === k && c.arm);
+        const terrea9 = nPav === 1 && r.p.t <= 0.095;
+        const armP = vert('tração (vento fora do plano)') || vert('tração no plano'), armPl = armP || vert('platibanda: vento (balanço)');
+        for (const c of r.checks!) {
+          if (c.ok || (c.k !== 'esbeltez' && c.k !== 'platibanda: esbeltez')) continue;
+          const arm = c.k === 'esbeltez' ? armP : armPl, lamC = c.k === 'esbeltez' ? r.lam! : r.plat?.lam;
+          const lim = esbeltezMaxima({terrea9, armada: arm});
+          if (arm && lamC != null && lamC <= lim + 1e-9) { c.ok = true; c.txt = c.txt.replace(/≤ 24\b/, '≤ 30') + ' (alvenaria armada: limite de 30, NBR 16868-1)'; }
+        }
+      }
       const fe = r.graute ? fpkH + r.graute * (spec.fpks - fpkH) : fpkH;
       r.fpkEf = fe;
       r.checks.unshift({k: 'compressão', ok: r.okC, txt: eco ? `f_pk necessário = ${fmt3(fpkReq)} MPa (informado ${fmt(P.fpkEco)} MPa)` : `σ_d = ${fmt3(r.sd!)} MPa → f_pk,nec = ${fmt3(r.graute === 1 && fpkReq > spec.fpks! + 1e-9 ? r.fpkReqG! : fpkReq)} MPa${r.graute === 1 && fpkReq > spec.fpks! + 1e-9 ? ' (K = 2,0 na flexão fora do plano, trecho totalmente grauteado)' : ''} ${r.okC ? '≤' : '>'} ${r.graute ? `f_pk,ef = ${fmt3(fe)} MPa com graute ${r.graute === 1 ? 'em todos os furos' : 'a cada dois furos'} (f_pk = ${fmt3(fpkH)}, f_pk* = ${fmt3(spec.fpks)})` : `f_pk = ${fmt3(fpkH)} MPa (f_bk ${fmt(fbkL!)}${kArg < 1 ? ', argamassa lateral −20%' : ''})`}${!r.okC && P.grautComp !== false ? ` — nem com graute em todos os furos (f_pk* = ${fmt3(spec.fpks)}${P.flexoArmada !== false && r.fpkReqG! < fpkReq - 1e-9 ? `, f_pk,nec com K = 2,0: ${fmt3(r.fpkReqG!)}` : ''})` : ''}`});
