@@ -120,8 +120,9 @@ describe('decisões do revisor no lote 3 (22/11/2026)', () => {
     for (const r of L0.rows.filter((x: any) => x.fora)) expect(r.okC).toBe(false);
   });
   it('2ª ordem na mesma combinação da tração (0,9·G + 1,4·W): A_s entre o sem 2ª ordem e o com N_d máximo', () => {
-    const r = rodar({}).levels[0].rows.find((x: any) => x.fora?.AsNec);
-    const t = r.p.t * 100, h = r.h * 100, Md = 1.4 * r.fora.Mk * 100;
+    // trecho com λ = h_e/t > 16 (com h_e menor pelo travamento lateral, λ ≤ 16 dispensa a 2ª ordem)
+    const r = rodar({}).levels[0].rows.find((x: any) => x.fora?.AsNec && (x.he ?? x.h) / x.p.t > 16);
+    const t = r.p.t * 100, h = (r.he ?? r.h) * 100, Md = 1.4 * r.fora.Mk * 100; // M_2d com a altura efetiva (9.4.1)
     const sem = armaduraTracaoFlexao(0.9 * r.nG, Md, 100, t).As, comMax = armaduraTracaoFlexao(0.9 * r.nG, Md + momentoSegundaOrdem(1.4 * (r.nG + r.nQ), h, t), 100, t).As;
     expect(r.fora.AsNec).toBeCloseTo(armaduraTracaoFlexao(0.9 * r.nG, Md + momentoSegundaOrdem(0.9 * r.nG, h, t), 100, t).As, 9);
     expect(r.fora.AsNec).toBeGreaterThan(sem); expect(r.fora.AsNec).toBeLessThan(comMax);
