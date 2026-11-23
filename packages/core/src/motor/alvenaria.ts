@@ -12,6 +12,7 @@ import {fmt} from '../unidades';
 import {FBK_COMERCIAIS, TABELA_3_2, especificacao, faixaArgamassa} from '../alvenaria/materiais';
 import {armaduraParedeArmada, armaduraTracaoFlexao, balancoAba, fatorK, momentoSegundaOrdem, secaoComAbas, type Aba} from '../alvenaria/flexocompressao';
 import {verificarCargaConcentrada} from '../alvenaria/concentradas';
+import {coeficientes, tipoDeEdificacao, type Coeficientes} from '../alvenaria/combinacoes';
 import {alturaEfetiva, comprimentoMinimoTravamento} from '../alvenaria/compressao';
 import {paredeDoBloco, areaBarra, areaGrauteCanaleta, areaGrauteFuro, verificarAncoragemApoio, verificarArmaduraMaxima, verificarArmaduraMinimaParede, verificarCobrimento, verificarDiametro, verificarEspacoEntreBarras, type VerifDetalhe} from '../alvenaria/detalhamento';
 import {DILATACAO_MAXIMA, espacamentoMaximoJuntaControle, lerBarraTexto, taxaArmaduraHorizontal} from '../alvenaria/juntas';
@@ -171,6 +172,12 @@ export interface ParamCalc {
    * trechos com parede de travamento numa ou nas duas pontas. Ausente = ligado; false reproduz a 0.11.0 (h_e = h).
    */
   alturaEfetivaLateral?: boolean;
+  /**
+   * combinações últimas pela NBR 16868-1 (8.9.8, Tabelas 6 e 7, lote 4): tipo da edificação ('auto' pela maior carga
+   * acidental, 1 ou 2) e ψ0 das cargas acidentais pelo grupo de uso do projeto. 'auto' é o padrão; combinacoesNbr =
+   * false reproduz a 0.11.0 (γ = 1,4 em tudo, ψ0 = 0,5, e só o vento como principal no plano).
+   */
+  tipoEdificacao?: 1 | 2 | 'auto'; combinacoesNbr?: boolean;
   [k: string]: unknown;
 }
 /** nome usado pelo módulo de concreto */
@@ -355,6 +362,7 @@ export interface NivelMeta {
   B: {x: number; y: number}; sumI: {x: number | undefined; y: number | undefined}; n: {x: number; y: number};
 }
 export interface ResultadoAlvenaria {
+  /** coeficientes das combinações adotados (NBR 16868-1, Tabelas 6 e 7) */ coef?: Coeficientes;
   P: ParamCalc; levels: NivelResultado[]; floors: NivelResultado[]; panels: PainelCalc[]; vergas: VergaAlvenaria[]; contra: ContravergaAlvenaria[]; coxins: Coxim[];
   warnings: string[]; infl: Record<string, {cells: [number, number, number][]; cell: number}>; prep: Record<string, PavimentoPreparado>;
   found: {line: string; a: number; b: number; nG: number; nQ: number; l: LinhaPag}[] | null; stairs: EscadaCargas[];
@@ -369,7 +377,19 @@ export interface ResultadoAlvenaria {
 export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlvenaria {
   const C = S.config, P: ParamCalc = {...defaultCalc(C.system), ...(S.calc || {})};
   const eco = C.system === 'ecologico';
-  const ch: number = C.bh + C.joint, g = 1.4, gm = 2.0, gs = 1.15;
+  const ch: number = C.bh + C.joint, gm = 2.0, gs = 1.15;
+  // coeficientes das combinações (NBR 16868-1, Tabela 7): tipo 1 com carga acidental acima de 5 kN/m², tipo 2 nas demais;
+  // ψ0 das cargas acidentais pelo grupo de uso (Tabela 6). Definidos depois de ler as lajes (ver coef)
+  let coef: Coeficientes = coeficientes(2), gG = 1.4, gQ = 1.4, psiQ = 0.5;
+  if (P.combinacoesNbr !== false) {
+    const qMax = Math.max(P.qUso, ...(S.floors as {slabs?: unknown[]}[]).flatMap(f => (f.slabs ?? []).map(sl => slabLoads(sl as unknown as LajeMotor, P).Q)));
+    const ti = String(P.tipoEdificacao ?? 'auto'); // a premissa grava '1' ou '2' como texto
+    coef = coeficientes(tipoDeEdificacao(qMax, ti === '1' ? 1 : ti === '2' ? 2 : 'auto'), String((S as {conc?: {grupo?: string}}).conc?.grupo ?? 'res'));
+    gG = coef.gG; gQ = coef.gQ; psiQ = coef.psiQ;
+  }
+  const psiW = coef.psiW, g = Math.max(gG, gQ);
+  /** valor de cálculo de G + Q (a 0.11.0 fazia 1,4·(G + Q); a ordem da conta fica a mesma com a chave desligada) */
+  const fd = (G: number, Q: number) => (P.combinacoesNbr === false ? g * (G + Q) : gG * G + gQ * Q);
   let arg: FaixaArgamassa = ARG[P.arg as number] || ARG[1]!; // trocada por nível quando P.arg = 'auto' (pela f_a especificada)
   const kArg = P.argLateral ? 0.8 : 1; // argamassa só em cordões laterais: −20% na resistência (manual, item 3.2)
   const nPav = (S.floors || []).reduce((a: number, f: Pav) => a + Math.max(1, f.repeat || 1), 0);
@@ -402,6 +422,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
   /** paredes que travariam outra pela geometria mas não têm travamento no topo (pares "travamento|travada") */
   const semTravamentoNoTopo = new Set<string>();
   const out: ResultadoAlvenaria = {P, levels: [], floors: [], panels: [], vergas: [], contra: [], coxins: [], warnings: [], infl: {}, prep: {}, found: null, stairs: []};
+  if (P.combinacoesNbr !== false) out.coef = coef;
   const W = (msg: string) => { if (!out.warnings.includes(msg)) out.warnings.push(msg); };
   const somaFaixas = (arr: Float64Array, Lm: number): [number, number] => { let t = 0, m = 0; arr.forEach((v, i) => { t += v; m += v * (i + 0.5) * BIN / 100; }); return [t - m / Lm, m / Lm]; };
 
@@ -673,7 +694,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
       // casa térrea com alvenaria de 9 cm: γm = 3,0 e λ ≤ 30 (NBR 16868-1; manual, item 3.1)
       const terrea9 = nPav === 1 && t <= 0.095, gmW = terrea9 ? 3.0 : gm, lamMax = terrea9 ? 30 : 24;
       Object.assign(r, {h, lam, R, gmW, checks: [], ...(he < h - 1e-9 ? {he, travadas: trav} : {})});
-      const nd1 = g * (nG + nQ), nd2 = g * nG + g * 0.5 * nQ;
+      const nd1 = fd(nG, nQ), nd2 = gG * nG + gQ * psiQ * nQ;
       r.sd = nd1 / t / 1000;
       let fpkReq = r.sd * gmW / (0.7 * R), fpkReqG = fpkReq;
       // K da flexão fora do plano com o trecho totalmente grauteado (11.5.2); a 0.11.0 usava 1,5 sempre
@@ -685,19 +706,19 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
         // flexo-compressão fora do plano por vento (parede biapoiada entre lajes)
         const w = qz(L.z1) * P.cp, Mk = w * h * h / 8, Wm = t * t / 6, K = 1.5;
         const comp = (nd: number, md: number) => nd / (t * R) / 1000 + md / (Wm * K) / 1000;
-        const sc = Math.max(comp(nd1, g * 0.6 * Mk), comp(nd2, g * Mk));
+        const sc = Math.max(comp(nd1, gQ * psiW * Mk), comp(nd2, gQ * Mk));
         const compG = (nd: number, md: number) => nd / (t * R) / 1000 + md / (Wm * KG) / 1000;
-        fpkReqG = Math.max(fpkReqG, Math.max(compG(nd1, g * 0.6 * Mk), compG(nd2, g * Mk)) * gmW / 0.7);
-        const tens = (g * Mk / Wm - 0.9 * nG / t) / 1000, ftd = arg.ftN / gm;
+        fpkReqG = Math.max(fpkReqG, Math.max(compG(nd1, gQ * psiW * Mk), compG(nd2, gQ * Mk)) * gmW / 0.7);
+        const tens = (gQ * Mk / Wm - 0.9 * nG / t) / 1000, ftd = arg.ftN / gm;
         let AsM = 0, AsNec = 0, sp: number | null = null;
         if (tens > ftd) {
-          if (P.flexoArmada === false) AsM = Math.max(0, (g * Mk * 100 / (0.85 * t * 50) - 0.9 * nG) / fyd50);
+          if (P.flexoArmada === false) AsM = Math.max(0, (gQ * Mk * 100 / (0.85 * t * 50) - 0.9 * nG) / fyd50);
           else {
             // NBR 16868-1, 11.5.3 e 11.5.4: faixa de 1 m, integral das tensões de tração com f_s = 0,5·f_yd, na combinação
             // 0,9·G + 1,4·W (a que dá tração), com M_2d = N·h_e²/(3600·t) da mesma combinação quando λ > 16; mínima do 12.2.
             // Com λ ≤ 24, mais força normal reduz a tração (h_e²/(600·t²) < 1), então a combinação de N mínimo governa.
             const M2 = momentoSegundaOrdem(0.9 * nG, he * 100, t * 100);
-            AsNec = armaduraTracaoFlexao(0.9 * nG, g * Mk * 100 + M2, 100, t * 100).As;
+            AsNec = armaduraTracaoFlexao(0.9 * nG, gQ * Mk * 100 + M2, 100, t * 100).As;
             AsM = armaduraParedeArmada(AsNec, t * 100 * 100);
           }
           const bar = BARS_ALVENARIA.find(b => AsM <= 0 || b.A / AsM * 100 >= 40) || BARS_ALVENARIA[BARS_ALVENARIA.length - 1]!;
@@ -714,20 +735,20 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
         // livre; a confirmar pelo revisor); carga só o peso próprio; vento em balanço M = w·h_p²/2 na altura da laje
         const hp = plat.hp / 100, lamP = 2 * hp / t, Rp = 1 - Math.pow(Math.min(lamP, 40) / 40, 3), Ng = P.pPar * hp;
         r.checks.push({k: 'platibanda: esbeltez', ok: lamP <= lamMax + 1e-9, txt: `platibanda de ${fmt(plat.hp)} cm acima da laje a ${fmt(plat.laje)} cm: λ = 2·${fmt(plat.hp)}/${fmt(t * 100)} = ${fmt(lamP)} ≤ ${lamMax} (topo livre, h_ef = 2·h)`});
-        let w = 0, Mk = 0, tens = 0, AsM = 0, sp: number | null = null, sc = g * Ng / (t * Rp) / 1000;
+        let w = 0, Mk = 0, tens = 0, AsM = 0, sp: number | null = null, sc = gG * Ng / (t * Rp) / 1000;
         const ftd = arg.ftN / gm;
         if (P.vento && p.ext) {
           w = qz(L.z1) * P.cp; Mk = w * hp * hp / 2;
           const Wm = t * t / 6, K = 1.5;
-          sc = g * Ng / (t * Rp) / 1000 + g * Mk / (Wm * K) / 1000;
-          fpkReqG = Math.max(fpkReqG, (g * Ng / (t * Rp) / 1000 + g * Mk / (Wm * KG) / 1000) * gmW / 0.7);
-          tens = (g * Mk / Wm - 0.9 * Ng / t) / 1000;
+          sc = gG * Ng / (t * Rp) / 1000 + gQ * Mk / (Wm * K) / 1000;
+          fpkReqG = Math.max(fpkReqG, (gG * Ng / (t * Rp) / 1000 + gQ * Mk / (Wm * KG) / 1000) * gmW / 0.7);
+          tens = (gQ * Mk / Wm - 0.9 * Ng / t) / 1000;
           if (tens > ftd) {
-            if (P.flexoArmada === false) AsM = Math.max(0, (g * Mk * 100 / (0.85 * t * 50) - 0.9 * Ng) / fyd50);
+            if (P.flexoArmada === false) AsM = Math.max(0, (gQ * Mk * 100 / (0.85 * t * 50) - 0.9 * Ng) / fyd50);
             else {
               // mesmo critério da parede (11.5.3, 11.5.4 e 12.2), com h_e = 2·h_p do balanço e N = 0,9·N_g
               const M2 = momentoSegundaOrdem(0.9 * Ng, 2 * hp * 100, t * 100);
-              AsM = armaduraParedeArmada(armaduraTracaoFlexao(0.9 * Ng, g * Mk * 100 + M2, 100, t * 100).As, t * 100 * 100);
+              AsM = armaduraParedeArmada(armaduraTracaoFlexao(0.9 * Ng, gQ * Mk * 100 + M2, 100, t * 100).As, t * 100 * 100);
             }
             const bar = BARS_ALVENARIA.find(b => AsM <= 0 || b.A / AsM * 100 >= 40) || BARS_ALVENARIA[BARS_ALVENARIA.length - 1]!;
             sp = AsM > 0 ? Math.min(120, Math.floor(bar.A / AsM * 100 / 5) * 5) : 120;
@@ -749,12 +770,13 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
             || p.l.nodes.some(nd => Math.abs(nd.d - u) <= p.l.t / 2 + 2);
           const flanges = travada(p.a) && travada(p.b);
           const Wp = P.abasContraventamento === false || !p.secao ? t * Lp * Lp / 6 : p.secao.W, K = P.flexoArmada === false ? 1.5 : fatorK({foraDoPlano: false, grauteado: false, travadaPorFlange: flanges, R}), sgv = 0.9 * nG / t / 1000;
-          const fvk = Math.min(arg.fv0 + 0.5 * sgv, arg.fvMax), fvd = fvk / gm, tau = g * V / A / 1000;
-          const sc = nd2 / (t * R) / 1000 + g * M / (Wp * K) / 1000;
-          const st = (g * M / Wp - 0.9 * nG / t) / 1000, ftd = arg.ftN / gm;
+          const fvk = Math.min(arg.fv0 + 0.5 * sgv, arg.fvMax), fvd = fvk / gm, tau = gQ * V / A / 1000;
+          // vento principal (G + ψ0·Q + W) e, pela NBR (8.9.9), acidental principal (G + Q + ψ0·W)
+          const sc = Math.max(nd2 / (t * R) / 1000 + gQ * M / (Wp * K) / 1000, P.combinacoesNbr === false ? 0 : nd1 / (t * R) / 1000 + gQ * psiW * M / (Wp * K) / 1000);
+          const st = (gQ * M / Wp - 0.9 * nG / t) / 1000, ftd = arg.ftN / gm;
           let As = 0;
           if (st > ftd) {
-            const sc0 = (0.9 * nG / t + g * M / Wp) / 1000, xt = Lp * st / (st + sc0); As = 0.5 * st * 1000 * xt * t / fyd50;
+            const sc0 = (0.9 * nG / t + gQ * M / Wp) / 1000, xt = Lp * st / (st + sc0); As = 0.5 * st * 1000 * xt * t / fyd50;
             // NBR 16868-1, 11.5.3: f_s = 0,5·f_yd (o dobro da área com f_yd); 12.2: mínima de 0,10 % da seção t·L,
             // dispensada com 1,4·A_s,nec
             if (P.flexoArmada !== false) As = armaduraParedeArmada(2 * As, t * Lp * 1e4);
@@ -768,7 +790,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
             // do projeto (o f_bk do nível só sai depois das verificações): V_s,máx fica do lado seguro. Taxa mínima de 0,05 %·t·s
             // (decisão do revisor, 22/11/2026; a norma não fixa taxa para paredes armadas ao cisalhamento).
             const sp0 = matSpec(P.fbkMin || 4), dP = Lp * 100 - C.grid / 2;
-            const cis = armaduraCisalhamento({Vd: g * V, b: t * 100, d: dP, fvd, fpk: sp0.fpks, fgk: sp0.fgk, elemento: 'parede', minimaObrigatoria: false, gamaM: gm});
+            const cis = armaduraCisalhamento({Vd: gQ * V, b: t * 100, d: dP, fvd, fpk: sp0.fpks, fgk: sp0.fgk, elemento: 'parede', minimaObrigatoria: false, gamaM: gm});
             const hor = cis.ok ? escolherArmaduraHorizontal({Vs: cis.Vs, d: dP, aswMin: cis.aswMin}, cis.sMax, ch) : null;
             r.plano.cis = cis; r.plano.hor = hor;
             const okH = cis.ok && !!hor;
@@ -891,7 +913,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
     const cisDe = (fiadas: number): OpcCisalhamento | undefined => P.cisalhamentoArmado === false ? undefined : ({fiadas, fpk: fpkG, fgk: eco ? 15 : specAt(L.i).fgk ?? 15, passo: C.grid});
     // coxins: tensão de contato sob o apoio da viga ≤ 1,2·f_pk*/γm (NBR 16868-1, cargas concentradas)
     for (const pl of F.pts) {
-      const Rd = g * (pl.G + pl.Q), A1 = (pl.b / 100) * (pl.l.t / 100);
+      const Rd = fd(pl.G, pl.Q), A1 = (pl.b / 100) * (pl.l.t / 100);
       let sd = Rd / A1 / 1000, lim = 1.2 * fpkG / gm, extra: Partial<Coxim> = {};
       if (P.concentradaNbr !== false) {
         // NBR 16868-1, 11.2.4: tensão prévia na parede, média no comprimento do coxim (decisão do revisor, 22/11/2026):
@@ -927,7 +949,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
           const wallAbove = Math.max(0, above - o.vBeamGap! - hv) / 100;
           let qWall = P.pPar * wallAbove, qSlab = gSl + qSl + gUp + qUp, arch = false;
           if (P.arco && wallAbove >= 0.866 * lef) { qWall = P.pPar * 0.433 * lef * (8 / 6); qSlab = 0; arch = true; }
-          const qSelf = P.gConc * (l.t / 100) * (hv / 100), qd = g * (qSelf + qWall + qSlab);
+          const qSelf = P.gConc * (l.t / 100) * (hv / 100), qd = P.combinacoesNbr === false ? g * (qSelf + qWall + qSlab) : fd(qSelf + qWall + (qSlab ? gSl + gUp : 0), qSlab ? qSl + qUp : 0);
           const Md = qd * lef * lef / 8 * 100, Vd = qd * Math.max(0, wcl / 2 - (hv - P.cob) / 200);
           const rec = {n: 0, hv, lef, qd, qWall, qSlab, qSelf, arch, Md, Vd, r: {ok: true, As: 0, AsMin: 0, sol: {txt: 'viga de concreto'}}, alt: null, tipo: 'concreto', gUp: gUp + qUp};
           const name = `${o.type === 'porta' ? 'P' : 'J'} ${fmt(o.w)}×${fmt(o.h)} · ${o.vBeam}`;
@@ -948,7 +970,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
           let qWall = P.pPar * wallAbove, qSlab = gSl + qSl + gUp + qUp, arch = false;
           if (P.arco && wallAbove >= 0.866 * lef) { qWall = P.pPar * 0.433 * lef * (8 / 6); qSlab = 0; arch = true; }
           const qSelf = (concreto ? P.gConc : P.gGraute) * (l.t / 100) * (hv / 100);
-          const qd = g * (qSelf + qWall + qSlab);
+          const qd = P.combinacoesNbr === false ? g * (qSelf + qWall + qSlab) : fd(qSelf + qWall + (qSlab ? gSl + gUp : 0), qSlab ? qSl + qUp : 0);
           const Md = qd * lef * lef / 8 * 100, dcm = hv - P.cob, Vd = qd * Math.max(0, wcl / 2 - dcm / 200);
           if (concreto) return {n, hv, lef, qd, qWall, qSlab, qSelf, arch, Md, Vd, r: {ok: true, As: 0, AsMin: 0, sol: {txt: 'viga de concreto'}}, alt: null, tipo: 'concreto', gUp: gUp + qUp};
           const tipo = P.armPref === 'trelica' ? 'trelica' : 'barras';
@@ -982,8 +1004,8 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
           let rec: ContravergaAlvenaria['rec'];
           if (P.contraMode === 'invertida') {
             const lvl = out.levels[li]!, adj = lvl.rows.filter(r => r.p.l === l && (Math.abs(r.p.b - o.pos) < 1 || Math.abs(r.p.a - (o.pos + o.w)) < 1));
-            const q = adj.length ? Math.max(...adj.map(r => r.nG! + r.nQ!)) : 0, lef = (o.w + 2 * Math.min(hv / 2, C.apoio / 2)) / 100;
-            const qd = g * q, Md = qd * lef * lef / 8 * 100, Vd = qd * Math.max(0, wcl / 2 - d / 200);
+            const q = adj.length ? Math.max(...adj.map(r => P.combinacoesNbr === false ? r.nG! + r.nQ! : fd(r.nG!, r.nQ!))) : 0, lef = (o.w + 2 * Math.min(hv / 2, C.apoio / 2)) / 100;
+            const qd = P.combinacoesNbr === false ? g * q : q, Md = qd * lef * lef / 8 * 100, Vd = qd * Math.max(0, wcl / 2 - d / 200);
             rec = {mode: 'invertida', Md, r: designBeam(Md, Vd, b, hv, fdG, P.armPref === 'trelica' ? 'trelica' : 'barras', P.cob, arg, cisDe(1))};
           } else {
             const AsMin = 0.0015 * b * d;
