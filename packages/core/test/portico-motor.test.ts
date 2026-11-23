@@ -37,9 +37,28 @@ describe('pórtico equivalente no motor', () => {
     const vs = C.vergas.filter((v: any) => !v.concreto && v.rec.vento);
     expect(vs.length).toBeGreaterThan(0);
     for (const v of vs) {
-      const v0 = C0.vergas.find((x: any) => x.o.id === v.o.id && x.floor.id === v.floor.id);
-      if (v0.rec.n === v.rec.n) expect(v.rec.Md).toBeGreaterThanOrEqual(v0.rec.Md - 1e-9);
+      // faixa inteira (revisor, 22/11/2026): a verga segue com o M_d das cargas verticais e a barra cobre o tirante do vento
+      const v0 = C0.vergas.find((x: any) => x.o.id === v.o.id && x.floor.id === v.floor.id), b = v.rec.r.ok ? v.rec.r : v.rec.alt;
+      if (v0.rec.n === v.rec.n) expect(v.rec.Md).toBeCloseTo(v0.rec.Md, 9);
+      expect(b.AsVento).toBeGreaterThan(0); expect(b.sol.A).toBeGreaterThanOrEqual(b.AsVento - 1e-9);
+      // tirante: T = γq·M_k/(0,9·d), d = faixa − cobrimento (combinação com o vento principal)
+      expect(v.rec.vento.T).toBeCloseTo(1.4 * v.rec.vento.M * 100 / (0.9 * (v.rec.vento.faixa - C.P.cob)), 9);
       expect(['alvenaria', 'cinta', 'barra']).toContain(v.rec.vento.sup.modo);
     }
+  });
+});
+
+describe('segunda rodada com a rigidez de cada trecho (revisor, 22/11/2026)', () => {
+  it('sem graute: duas rodadas e o mesmo resultado; com trechos grauteados a rigidez deles muda o rateio', () => {
+    expect(rodar('sobrado-blc39').rodadasPortico).toBe(2);
+    const S: any = N.migrate(JSON.parse(readFileSync(new URL('../../../prototipo/test/fixtures/casa-29.json', import.meta.url), 'utf8')));
+    S.calc = {...S.calc, vento: true, V0: 100, cat: 'I', classe: 'C', cp: 1.5, matLv: {[S.floors[0].id + '#0']: {fbk: 4}}};
+    const RES: any = {}; for (const f of S.floors) RES[f.id] = N.paginate(N.floorView(S, f));
+    const C: any = (N as any).calcStructure(S, RES);
+    expect(C.rodadasPortico).toBeGreaterThanOrEqual(2);
+    expect(C.levels[0].rows.some((r: any) => r.graute)).toBe(true);
+    expect(C.P._Eporticos).toBeUndefined();
+    // E relativo por trecho: o grauteado tem o prisma efetivo maior que o oco
+    const ef = C.levels[0].rows.map((r: any) => r.fpkEf); expect(Math.max(...ef)).toBeGreaterThan(Math.min(...ef));
   });
 });

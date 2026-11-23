@@ -185,6 +185,7 @@ export interface ParamCalc {
    * Ausente = ligado; false reproduz a 0.11.0 (paredes isoladas, rateio pela inércia).
    */
   porticos?: boolean;
+  /** uso interno: rigidez relativa por trecho ("nível|trecho") e das vigas por nível, da rodada anterior do pórtico */ _Eporticos?: Record<string, number>; _EvigaNivel?: Record<number, number>;
   [k: string]: unknown;
 }
 /** nome usado pelo módulo de concreto */
@@ -228,6 +229,7 @@ export interface ResVergaArmada {
   b: number; h: number; d: number; Md: number; Vd: number; fd: number; ok: boolean; why?: string;
   Mmax?: number; x?: number; z?: number; fyd?: number; AsCalc?: number; AsMin?: number; As?: number;
   sol?: {txt: string; A: number}; rho?: number; fvk?: number; tau?: number; fvd?: number;
+  /** A_s necessária com o tirante do vento na faixa sobre a abertura (pórtico equivalente) */ AsVento?: number;
   /** armadura de cisalhamento (vigas de 2 ou mais fiadas, ou quando τ_vd > f_vd) */
   cis?: ResultadoCisalhamento; est?: EstriboAlvenaria;
 }
@@ -355,7 +357,8 @@ export interface TentativaVerga {
    * sentidos, e como ele é resistido: pela alvenaria (σ_t ≤ f_td paralela às juntas), pela cinta de respaldo ou por
    * barra superior na verga
    */
-  vento?: {M: number; V: number; Msup: number; sup: {modo: 'alvenaria' | 'cinta' | 'barra'; txt: string; A?: number}};
+  vento?: {M: number; V: number; Msup: number; sup: {modo: 'alvenaria' | 'cinta' | 'barra'; txt: string; A?: number};
+    /** altura da faixa (cm), força de tração de cálculo do tirante (kN) e profundidade da compressão (cm) */ faixa: number; T: number; y: number};
 }
 export interface VergaAlvenaria {
   o: AberturaLinha; l: LinhaPag; floor: Pavimento; name: string; trial: TentativaVerga[]; rec: TentativaVerga; ok: boolean;
@@ -379,6 +382,7 @@ export interface NivelMeta {
 export interface ResultadoAlvenaria {
   /** coeficientes das combinações adotados (NBR 16868-1, Tabelas 6 e 7) */ coef?: Coeficientes;
   /** pórtico equivalente: esforços por trecho ("direção|nível|trecho") e por verga ("nível|abertura"), kN e kN·m */ porticos?: {trechos: Record<string, {V: number; M: number; N: number; /** cortante com sinal (eixo do pilar) */ Vs: number}>; vergas: Record<string, {V: number; M: number}>};
+  /** rodadas do pórtico equivalente (a segunda com a rigidez de cada trecho) */ rodadasPortico?: number;
   P: ParamCalc; levels: NivelResultado[]; floors: NivelResultado[]; panels: PainelCalc[]; vergas: VergaAlvenaria[]; contra: ContravergaAlvenaria[]; coxins: Coxim[];
   warnings: string[]; infl: Record<string, {cells: [number, number, number][]; cell: number}>; prep: Record<string, PavimentoPreparado>;
   found: {line: string; a: number; b: number; nG: number; nQ: number; l: LinhaPag}[] | null; stairs: EscadaCargas[];
@@ -655,7 +659,9 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
           const a = Math.min(peit, Hf * 0.45) / 100, b = Math.min(sobre, Hf * 0.45) / 100;
           const A = t * Lp, I = P.abasContraventamento !== false && p.secao ? p.secao.I : t * Lp ** 3 / 12;
           const ib = P0.pl.barras.length;
-          P0.pl.barras.push({i: no(P0, k - 1, sc, L.z0), j: no(P0, k, sc, L.z1), E, G, A, I, As: A / 1.2, a, b});
+          // segunda rodada: rigidez de cada trecho pelo prisma efetivo dele (E = 800·f_pk, só a proporção importa)
+          const Ep = (P._Eporticos as Record<string, number> | undefined)?.[`${k}|${p.key}`] ?? 1;
+          P0.pl.barras.push({i: no(P0, k - 1, sc, L.z0), j: no(P0, k, sc, L.z1), E: E * Ep, G: G * Ep, A, I, As: A / 1.2, a, b});
           P0.pilares.push({k, key: p.key, ib});
         }
       }
@@ -667,14 +673,18 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
       for (const l of L.F.lines) {
         if (l.o !== o || !l.cpanels?.length) continue;
         const P0 = plano(l), ini = s0(l) - l.t / 2, fim = s0(l) + l.L + l.t / 2, t = l.t / 100;
+        // laje apoiada no topo da parede: entra na altura da viga (decisão do revisor, 22/11/2026: a favor da segurança das
+        // vergas, que recebem mais esforço com a viga mais rígida)
+        const laje = Math.max(0, ...l.sup.filter(x => Math.abs(x.s.level - l.top) <= 1).map(x => x.s.esp ?? 0));
+        const Ev = (P._EvigaNivel as Record<number, number> | undefined)?.[k] ?? 1;
         const xs = [...P0.nos.entries()].filter(([c]) => c.startsWith(k + '|')).map(([c, i]) => ({s: +c.split('|')[1]!, i})).filter(n => n.s >= ini - 1 && n.s <= fim + 1).sort((u, v) => u.s - v.s);
         for (let q = 0; q + 1 < xs.length; q++) {
           const A0 = xs[q]!, B0 = xs[q + 1]!; if (B0.s - A0.s < 1) continue;
           const op = l.ops.find(x => s0(l) + x.pos < B0.s - 1 && s0(l) + x.pos + x.w > A0.s + 1);
           let barra: BarraPortico;
           if (op) {
-            const o0 = Math.max(A0.s, s0(l) + op.pos), o1 = Math.min(B0.s, s0(l) + op.pos + op.w), hs = Math.max(10, Hf - op.sill - op.h) / 100;
-            barra = {i: A0.i, j: B0.i, E, G, A: t * hs, I: t * hs ** 3 / 12, As: t * hs / 1.2, a: (o0 - A0.s) / 100, b: (B0.s - o1) / 100};
+            const o0 = Math.max(A0.s, s0(l) + op.pos), o1 = Math.min(B0.s, s0(l) + op.pos + op.w), hs = (Math.max(10, Hf - op.sill - op.h) + laje) / 100;
+            barra = {i: A0.i, j: B0.i, E: E * Ev, G: G * Ev, A: t * hs, I: t * hs ** 3 / 12, As: t * hs / 1.2, a: (o0 - A0.s) / 100, b: (B0.s - o1) / 100};
             P0.vigas.push({k, id: op.id, ib: P0.pl.barras.length});
           } else barra = {i: A0.i, j: B0.i, E, G, A: 1e3, I: 1e3, As: 1e3};   // alvenaria cheia entre os nós: rígida
           P0.pl.barras.push(barra);
@@ -1074,11 +1084,23 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
           const dcm = hv - P.cob;
           let Md = qd * lef * lef / 8 * 100, Vd = qd * Math.max(0, wcl / 2 - dcm / 200), vento: TentativaVerga['vento'];
           const vw = concreto ? undefined : porVerga.get(`${li}|${o.id}`);
+          let tirante: {TA: number; TB: number; frac: number; T: number; d: number; y: number; ok: boolean} | undefined;
           if (vw) {
-            // combinações (NBR 16868-1, 8.9.9): vertical principal com ψ0·W e vento principal com ψ0·Q
-            const qG = qSelf + qWall + (qSlab ? gSl + gUp : 0), qQ = qSlab ? qSl + qUp : 0, kM = lef * lef / 8 * 100, kV = Math.max(0, wcl / 2 - dcm / 200);
-            Md = Math.max((gG * qG + gQ * qQ) * kM + gQ * psiW * vw.M * 100, (gG * qG + gQ * psiQ * qQ) * kM + gQ * vw.M * 100);
-            Vd = Math.max((gG * qG + gQ * qQ) * kV + gQ * psiW * vw.V, (gG * qG + gQ * psiQ * qQ) * kV + gQ * vw.V);
+            // vento na faixa inteira sobre a abertura (decisão do revisor, 22/11/2026): a verga continua dimensionada para as
+            // cargas verticais (Md, Vd), e o momento do vento é resistido pela faixa toda, com a barra de baixo da verga como
+            // tirante (braço 0,9·d, d = altura da faixa − cobrimento) e a alvenaria acima comprimida. Combinações (8.9.9):
+            // vertical principal + ψ0·W e vento principal + ψ0·Q; a área de tirante soma à da flexão da verga.
+            const qG = qSelf + qWall + (qSlab ? gSl + gUp : 0), qQ = qSlab ? qSl + qUp : 0, kM = lef * lef / 8 * 100;
+            const hf = Math.max(hv, above), d = hf - P.cob, z = 0.9 * d;
+            const MA = (gG * qG + gQ * qQ) * kM, MB = (gG * qG + gQ * psiQ * qQ) * kM;
+            // área de flexão da verga proporcional ao momento vertical de cada combinação, mais o tirante do vento
+            const TA = gQ * psiW * vw.M * 100 / z, TB = gQ * vw.M * 100 / z, T = Math.max(TA, TB);
+            // compressão na alvenaria oca acima: bloco retangular y = T/(f_d·t) ≤ 0,2·d (vale o braço 0,9·d)
+            const y = T / (fdH * l.t);
+            tirante = {TA, TB, frac: MA > 0 ? MB / MA : 1, T, d, y, ok: y <= 0.2 * d + 1e-9};
+            // cisalhamento do vento na faixa inteira (alvenaria não armada, f_vd da argamassa); se não passa, vai para a verga
+            const tauW = gQ * vw.V / (l.t * hf) * 10, fvdW = arg.fv0 / gm;
+            if (tauW > fvdW + 1e-9) Vd = Math.max(Vd + gQ * psiW * vw.V, (gG * qG + gQ * psiQ * qQ) * Math.max(0, wcl / 2 - dcm / 200) + gQ * vw.V);
             // momento negativo nas pontas (o momento da carga vertical na viga biapoiada é nulo ali): pela alvenaria da faixa
             // acima da abertura (t × altura da faixa, f_td paralela às juntas), pela cinta de respaldo, ou barra superior
             const Msup = gQ * vw.M * 100, hs = Math.max(hv, above), Ws = l.t * hs * hs / 6, ftd = arg.ftP / gm / 10;
@@ -1087,12 +1109,24 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
             if (Msup / Ws <= ftd + 1e-12) sup = {modo: 'alvenaria', txt: `σ_t = ${fmt3(Msup / Ws * 10)} ≤ f_td = ${fmt3(ftd * 10)} MPa na faixa de ${fmt(hs)} cm`};
             else if (cinta && cinta.A * fyd50 * 0.9 * (hs - P.cob) >= Msup - 1e-9) sup = {modo: 'cinta', txt: `cinta de respaldo (${cinta.n}Ø${String(cinta.phi).replace('.', ',')}) na faixa de ${fmt(hs)} cm`};
             else { const rs = designBeam(Msup, 0, l.t, hv, fdG, 'barras', P.cob, arg); sup = {modo: 'barra', txt: rs.sol ? `${rs.sol.txt} superior` : 'não atende', ...(rs.sol ? {A: rs.sol.A} : {})}; }
-            vento = {M: vw.M, V: vw.V, Msup, sup};
+            vento = {M: vw.M, V: vw.V, Msup, sup, faixa: hf, T, y};
           }
           if (concreto) return {n, hv, lef, qd, qWall, qSlab, qSelf, arch, Md, Vd, r: {ok: true, As: 0, AsMin: 0, sol: {txt: 'viga de concreto'}}, alt: null, tipo: 'concreto', gUp: gUp + qUp};
           const tipo = P.armPref === 'trelica' ? 'trelica' : 'barras';
-          const r = designBeam(Md, Vd, l.t, hv, tipo === 'trelica' ? fdH : fdG, tipo, P.cob, arg, cisDe(n));
-          const alt = tipo === 'barras' ? designBeam(Md, Vd, l.t, hv, fdH, 'trelica', P.cob, arg) : designBeam(Md, Vd, l.t, hv, fdG, 'barras', P.cob, arg, cisDe(n));
+          // tirante do vento na faixa (ver acima): A_s ≥ max(A_s,flexão + T_A/f_yd; A_s,flexão·M_B/M_A + T_B/f_yd; A_s,mín)
+          const reforcar = (x: ResVergaArmada): ResVergaArmada => {
+            if (!tirante || !x.ok || !x.sol || x.AsCalc == null || !x.fyd) return x;
+            if (!tirante.ok) return {...x, ok: false, why: `compressão do vento na faixa sobre a abertura: y = ${fmt(tirante.y)} cm > 0,2·d = ${fmt(0.2 * tirante.d)} cm`};
+            const req = Math.max(x.AsCalc + tirante.TA / x.fyd, x.AsCalc * tirante.frac + tirante.TB / x.fyd, x.AsMin ?? 0);
+            if (x.sol.A >= req - 1e-9) return {...x, AsVento: req};
+            const ops: {txt: string; A: number}[] = x.fyd > FYD50 + 1e-9
+              ? [1, 2].flatMap(k => TRELICAS.map(tr => ({txt: `${k} ${tr.nome} (CA-60)${k > 1 ? ' em juntas consecutivas' : ''}`, A: k * tr.A})))
+              : [1, 2].flatMap(k => BARS_ALVENARIA.map(bb => ({txt: `${k}Ø${String(bb.d).replace('.', ',')} CA-50`, A: k * bb.A})));
+            const sol = ops.filter(o2 => o2.A >= req - 1e-9).sort((u, v) => u.A - v.A)[0];
+            return sol ? {...x, sol, AsVento: req} : {...x, ok: false, why: `tirante do vento: A_s = ${fmt3(req)} cm² acima do que cabe na verga`};
+          };
+          const r = reforcar(designBeam(Md, Vd, l.t, hv, tipo === 'trelica' ? fdH : fdG, tipo, P.cob, arg, cisDe(n)));
+          const alt = reforcar(tipo === 'barras' ? designBeam(Md, Vd, l.t, hv, fdH, 'trelica', P.cob, arg) : designBeam(Md, Vd, l.t, hv, fdG, 'barras', P.cob, arg, cisDe(n)));
           return {n, hv, lef, qd, qWall, qSlab, qSelf, arch, Md, Vd, r, alt, tipo, gUp: gUp + qUp, ...(vento ? {vento} : {})};
         };
         const trial: TentativaVerga[] = []; let chosen: TentativaVerga | null = null;
@@ -1214,5 +1248,29 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
     W(`${out.levels.length > 1 ? Lv.name + ' · ' : ''}${r.p.name}: o cisalhamento no plano pede canaleta armada (${hor.txt}) na${pl} fiada${pl} ${c.faltam.join(', ')}. Use "Aplicar canaletas" na página Alvenaria ou lance essas fiadas de canaleta na parede.`);
   }
   out.levelsMeta = levels.map(L => ({i: L.i, name: L.name, f: L.f, z0: L.z0, z1: L.z1, Fx: L.Fx, Fy: L.Fy, B: {x: L.F.lat.x.B, y: L.F.lat.y.B}, sumI: {x: L.F.lat.x.sumI, y: L.F.lat.y.sumI}, n: {x: L.F.lat.x.ps.length, y: L.F.lat.y.ps.length}}));
+  // pórtico equivalente, segunda rodada (decisão do revisor, 22/11/2026): a primeira rodada usa a mesma rigidez em todas as
+  // paredes; com o graute e o bloco de cada nível já escolhidos, o pórtico é refeito com a rigidez de cada trecho pelo prisma
+  // efetivo dele (E = 800·f_pk, NBR 16868-1, Tabela 1: só a proporção importa) e as vigas com o prisma cheio do nível (a
+  // verga e a cinta são grauteadas: viga mais rígida, a favor da segurança das vergas). Se o graute mudar na segunda
+  // rodada, uma terceira; se ainda mudar, aviso.
+  if (P.porticos !== false && P._Eporticos == null && porTrecho.size) {
+    const mapa = (R: ResultadoAlvenaria) => {
+      const E: Record<string, number> = {}, Ev: Record<number, number> = {};
+      levels.forEach((L, k) => { const lv = R.levels[L.i - 1]; if (!lv?.spec) return; for (const r of lv.rows) E[`${k}|${r.p.key}`] = r.fpkEf ?? lv.spec.fpk!; Ev[k] = lv.spec.fpks ?? lv.spec.fpk!; });
+      const mx = Math.max(1e-9, ...Object.values(E), ...Object.values(Ev));
+      for (const k of Object.keys(E)) E[k]! /= mx; for (const k of Object.keys(Ev)) Ev[+k]! /= mx;
+      return {E, Ev};
+    };
+    const igual = (a: Record<string, number>, b: Record<string, number>) => Object.keys(a).every(k => Math.abs(a[k]! - (b[k] ?? NaN)) < 1e-9);
+    let m = mapa(out), R2 = out, rodadas = 1;
+    for (; rodadas < 3; ) {
+      R2 = calcStructure({...S, calc: {...(S.calc || {}), _Eporticos: m.E, _EvigaNivel: m.Ev}}, RESALL); rodadas++;
+      const m2 = mapa(R2); if (igual(m.E, m2.E)) break; m = m2;
+      if (rodadas === 3) R2.warnings.push('Pórtico equivalente: o graute dos trechos ainda mudou na terceira rodada da rigidez das paredes; os esforços são os da última rodada. Conferir os trechos grauteados.');
+    }
+    delete R2.P._Eporticos; delete R2.P._EvigaNivel;
+    R2.rodadasPortico = rodadas;
+    return R2;
+  }
   return out;
 }
