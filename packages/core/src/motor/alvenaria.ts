@@ -13,7 +13,7 @@ import {FBK_COMERCIAIS, TABELA_3_2, especificacao, faixaArgamassa} from '../alve
 import {armaduraParedeArmada, armaduraTracaoFlexao, balancoAba, fatorK, momentoSegundaOrdem, secaoComAbas, type Aba} from '../alvenaria/flexocompressao';
 import {verificarCargaConcentrada} from '../alvenaria/concentradas';
 import {coeficientes, tipoDeEdificacao, type Coeficientes} from '../alvenaria/combinacoes';
-import {resolverPorticos, type BarraPortico, type NoPortico, type PlanoPortico} from '../alvenaria/portico';
+import {resolverPorticos, resolverPorticosTorcao, type BarraPortico, type CasoTorcao, type EsforcosBarra, type NoPortico, type PlanoPortico} from '../alvenaria/portico';
 import {alturaEfetiva, comprimentoMinimoTravamento} from '../alvenaria/compressao';
 import {paredeDoBloco, areaBarra, areaGrauteCanaleta, areaGrauteFuro, verificarAncoragemApoio, verificarArmaduraMaxima, verificarArmaduraMinimaParede, verificarCobrimento, verificarDiametro, verificarEspacoEntreBarras, type VerifDetalhe} from '../alvenaria/detalhamento';
 import {DILATACAO_MAXIMA, espacamentoMaximoJuntaControle, lerBarraTexto, taxaArmaduraHorizontal} from '../alvenaria/juntas';
@@ -185,7 +185,8 @@ export interface ParamCalc {
    * Ausente = ligado; false reproduz a 0.11.0 (paredes isoladas, rateio pela inércia).
    */
   porticos?: boolean;
-  /** uso interno: rigidez relativa por trecho ("nível|trecho") e das vigas por nível, da rodada anterior do pórtico */ _Eporticos?: Record<string, number>; _EvigaNivel?: Record<number, number>;
+  /** uso interno: rigidez relativa por trecho ("nível|trecho") e das vigas por nível, da rodada anterior do pórtico */ _Eporticos?: Record<string, number>; _EvigaNivel?: Record<number, number>; _EscalaPortico?: number;
+  /** efeitos de vizinhança no vento (NBR 6123): excentricidade 0,15 em vez de 0,075 da dimensão perpendicular ao vento */ vizinhancaVento?: boolean;
   [k: string]: unknown;
 }
 /** nome usado pelo módulo de concreto */
@@ -383,6 +384,7 @@ export interface ResultadoAlvenaria {
   /** coeficientes das combinações adotados (NBR 16868-1, Tabelas 6 e 7) */ coef?: Coeficientes;
   /** pórtico equivalente: esforços por trecho ("direção|nível|trecho") e por verga ("nível|abertura"), kN e kN·m */ porticos?: {trechos: Record<string, {V: number; M: number; N: number; /** cortante com sinal (eixo do pilar) */ Vs: number}>; vergas: Record<string, {V: number; M: number}>};
   /** rodadas do pórtico equivalente (a segunda com a rigidez de cada trecho) */ rodadasPortico?: number;
+  /** γz por direção (NBR 16868-1, 9.1.3), da rodada com a rigidez absoluta */ gamaZ?: {x?: number; y?: number};
   P: ParamCalc; levels: NivelResultado[]; floors: NivelResultado[]; panels: PainelCalc[]; vergas: VergaAlvenaria[]; contra: ContravergaAlvenaria[]; coxins: Coxim[];
   warnings: string[]; infl: Record<string, {cells: [number, number, number][]; cell: number}>; prep: Record<string, PavimentoPreparado>;
   found: {line: string; a: number; b: number; nG: number; nQ: number; l: LinhaPag}[] | null; stairs: EscadaCargas[];
@@ -628,15 +630,84 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
   out.wind = {Htot, theta, q: qz(Htot)};
   // pórtico equivalente por direção (ver ParamCalc.porticos): esforços por trecho e nível e por verga e nível
   const porTrecho = new Map<string, {V: number; M: number; N: number; Vs: number}>(), porVerga = new Map<string, {V: number; M: number}>();
-  if (P.porticos !== false) for (const d of ['x', 'y'] as const) {
-    try { montarPorticos(d); } catch (e) { W(`Pórtico equivalente na direção ${d}: ${(e as Error).message}; usado o rateio pelas inércias das paredes isoladas.`); for (const k of [...porTrecho.keys()]) if (k.startsWith(d + '|')) porTrecho.delete(k); }
+  const gamaZ: {x?: number; y?: number} = {};
+  if (P.porticos !== false) {
+    try { resolverContraventamento(); }
+    catch (e) { W(`Pórtico equivalente: ${(e as Error).message}; usado o rateio pelas inércias das paredes isoladas.`); porTrecho.clear(); porVerga.clear(); }
   }
-  function montarPorticos(d: 'x' | 'y') {
-    const o = d === 'x' ? 'H' : 'V', E = 1, G = 0.4;   // rigidez relativa: mesmo material em todas as paredes
-    const planos = new Map<string, {pl: PlanoPortico; nos: Map<string, number>; pilares: {k: number; key: string; ib: number}[]; vigas: {k: number; id: string; ib: number}[]}>();
+  type PlanoMontado = {pl: PlanoPortico; pos: number; pilares: {k: number; key: string; ib: number}[]; vigas: {k: number; id: string; ib: number}[]};
+  /**
+   * contraventamento (itens 13 e 14): pórticos equivalentes das duas direções ligados pelo diafragma rígido de cada nível,
+   * com translação e rotação (contraventamento assimétrico, Bastos 12.5). A força de cada nível entra com a excentricidade
+   * da NBR 6123 (0,075 da dimensão perpendicular ao vento; 0,15 com efeitos de vizinhança), nos dois sentidos, e sem ela.
+   * Envoltória dos casos por trecho e por verga. Sem paredes nas duas direções, cada direção sozinha, sem rotação.
+   * Na segunda rodada (rigidez absoluta de cada trecho), o γz de cada direção (NBR 16868-1, 9.1.3, pela NBR 6118), com a
+   * rigidez reduzida de 9.1.4 (paredes 0,8·EI, vigas 0,4·EI).
+   */
+  function resolverContraventamento() {
+    const Fs = {x: levels.map(L => L.Fx ?? 0), y: levels.map(L => L.Fy ?? 0)};
+    if (![...Fs.x, ...Fs.y].some(f => f > 0)) return;
+    const exc = P.vizinhancaVento ? 0.15 : 0.075;
+    const B = (d: 'x' | 'y', L: Nivel) => (d === 'x' ? L.F.lat.x.B : L.F.lat.y.B);   // dimensão perpendicular ao vento (m)
+    const centros = levels.map(L => { const xs = L.F.lines.flatMap(l => [l.x1, l.x2]), ys = L.F.lines.flatMap(l => [l.y1, l.y2]);
+      return xs.length ? {x: (Math.min(...xs) + Math.max(...xs)) / 200, y: (Math.min(...ys) + Math.max(...ys)) / 200} : {x: 0, y: 0}; });
+    const casosDe = (d: 'x' | 'y', comZero: boolean): CasoTorcao[] => !Fs[d].some(f => f > 0) ? [] : [
+      ...[1, -1].map(sg => ({dir: d, F: Fs[d], ecc: levels.map(L => sg * exc * B(d, L))})), ...(comZero ? [{dir: d, F: Fs[d], ecc: levels.map(() => 0)}] : [])];
+    const resolver = (fP: number, fV: number) => {
+      const LX = construirPlanos('x', fP, fV), LY = construirPlanos('y', fP, fV);
+      const todos = [...LX.map(m => ({m, dir: 'x' as const})), ...LY.map(m => ({m, dir: 'y' as const}))];
+      if (LX.length && LY.length) {
+        const casos = [...casosDe('x', true), ...casosDe('y', true)];
+        const r = resolverPorticosTorcao(todos.map(t => ({pl: t.m.pl, dir: t.dir, pos: t.m.pos})), centros, casos);
+        return {todos, casos, por: casos.map((_, ic) => r.planos[ic]!)};
+      }
+      // uma direção só: sem rotação
+      const casos: CasoTorcao[] = [], por: {esforcos: EsforcosBarra[]; desloc: number[]}[][] = [];
+      for (const [d, L0] of [['x', LX], ['y', LY]] as const) {
+        if (!L0.length || !Fs[d].some(f => f > 0)) continue;
+        const r = resolverPorticos(L0.map(m => m.pl), Fs[d]);
+        casos.push({dir: d, F: Fs[d], ecc: levels.map(() => 0)});
+        por.push(todos.map(t => t.dir === d ? {esforcos: r.esforcos[L0.indexOf(t.m)]!, desloc: r.desloc} : {esforcos: [], desloc: []}));
+      }
+      return {todos, casos, por};
+    };
+    const {todos, casos, por} = resolver(1, 1);
+    casos.forEach((c, ic) => todos.forEach((t, ip) => {
+      const res = por[ic]![ip]!; if (!res.esforcos.length) return;
+      for (const pp of t.m.pilares) {
+        const e = res.esforcos[pp.ib]!, ch = `${t.dir}|${pp.k}|${pp.key}`, ant = porTrecho.get(ch);
+        const val = {V: Math.abs(e.V), M: Math.max(Math.abs(e.M1), Math.abs(e.M2)), N: Math.abs(e.N)};
+        const Vs = c.dir === t.dir && c.ecc.every(x => x === 0) ? e.V : ant?.Vs ?? 0;
+        porTrecho.set(ch, ant ? {V: Math.max(ant.V, val.V), M: Math.max(ant.M, val.M), N: Math.max(ant.N, val.N), Vs} : {...val, Vs});
+      }
+      for (const v of t.m.vigas) {
+        const e = res.esforcos[v.ib]!, ch = `${v.k}|${v.id}`, ant = porVerga.get(ch);
+        const val = {V: Math.abs(e.V), M: Math.max(Math.abs(e.M1), Math.abs(e.M2))};
+        porVerga.set(ch, ant ? {V: Math.max(ant.V, val.V), M: Math.max(ant.M, val.M)} : val);
+      }
+    }));
+    // γz (NBR 16868-1, 9.1.3; NBR 6118, 15.5.3): γz = 1/(1 − ΔM_d/M1_d), com M1_d = Σ γq·F·z e ΔM_d = Σ P_d·δ_d. Só na
+    // rodada com a rigidez absoluta (E = 800·f_pk em kN/m²); deslocamento do nível: o maior dos planos da direção
+    const escala = P._EscalaPortico as number | undefined;
+    if (escala) {
+      const red = resolver(0.8, 0.4);
+      for (const d of ['x', 'y'] as const) {
+        if (!Fs[d].some(f => f > 0)) continue;
+        const Ed = 800 * 1000 * escala;   // E da maior rigidez relativa (1), em kN/m²
+        const delta = levels.map((_, k) => Math.max(0, ...red.casos.flatMap((c, ic) => c.dir !== d ? [] : red.todos.map((t, ip) => t.dir === d ? Math.abs(red.por[ic]![ip]!.desloc[k] ?? 0) : 0))) / Ed * gQ);
+        const M1 = levels.reduce((a, L, k) => a + gQ * Fs[d][k]! * L.z1, 0);
+        const Pd = levels.map(L => { let G0 = 0, Q0 = 0; for (const o of L.F.own.values()) { G0 += o.G.reduce((x, y) => x + y, 0) + o.Wl.reduce((x, y) => x + y, 0); Q0 += o.Q.reduce((x, y) => x + y, 0); } return gG * G0 + gQ * psiQ * Q0; });
+        const dM = levels.reduce((a, _, k) => a + Pd[k]! * delta[k]!, 0);
+        if (M1 > 0) gamaZ[d] = dM < M1 ? 1 / (1 - dM / M1) : Infinity;
+      }
+    }
+  }
+  function construirPlanos(d: 'x' | 'y', fP = 1, fV = 1): PlanoMontado[] {
+    const o = d === 'x' ? 'H' : 'V', E = 1, G = 0.4;   // rigidez relativa; na segunda rodada, E de cada trecho (ver _Eporticos)
+    const planos = new Map<string, PlanoMontado & {nos: Map<string, number>}>();
     const plano = (l: LinhaPag) => {
       const chave = String(Math.round(o === 'H' ? l.y1 : l.x1));
-      let P0 = planos.get(chave); if (!P0) { P0 = {pl: {nos: [], barras: []}, nos: new Map(), pilares: [], vigas: []}; planos.set(chave, P0); }
+      let P0 = planos.get(chave); if (!P0) { P0 = {pl: {nos: [], barras: []}, pos: +chave / 100, nos: new Map(), pilares: [], vigas: []}; planos.set(chave, P0); }
       return P0;
     };
     const s0 = (l: LinhaPag) => (o === 'H' ? l.x1 : l.y1);
@@ -661,7 +732,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
           const ib = P0.pl.barras.length;
           // segunda rodada: rigidez de cada trecho pelo prisma efetivo dele (E = 800·f_pk, só a proporção importa)
           const Ep = (P._Eporticos as Record<string, number> | undefined)?.[`${k}|${p.key}`] ?? 1;
-          P0.pl.barras.push({i: no(P0, k - 1, sc, L.z0), j: no(P0, k, sc, L.z1), E: E * Ep, G: G * Ep, A, I, As: A / 1.2, a, b});
+          P0.pl.barras.push({i: no(P0, k - 1, sc, L.z0), j: no(P0, k, sc, L.z1), E: E * Ep * fP, G: G * Ep * fP, A, I, As: A / 1.2, a, b});
           P0.pilares.push({k, key: p.key, ib});
         }
       }
@@ -684,7 +755,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
           let barra: BarraPortico;
           if (op) {
             const o0 = Math.max(A0.s, s0(l) + op.pos), o1 = Math.min(B0.s, s0(l) + op.pos + op.w), hs = (Math.max(10, Hf - op.sill - op.h) + laje) / 100;
-            barra = {i: A0.i, j: B0.i, E: E * Ev, G: G * Ev, A: t * hs, I: t * hs ** 3 / 12, As: t * hs / 1.2, a: (o0 - A0.s) / 100, b: (B0.s - o1) / 100};
+            barra = {i: A0.i, j: B0.i, E: E * Ev * fV, G: G * Ev * fV, A: t * hs, I: t * hs ** 3 / 12, As: t * hs / 1.2, a: (o0 - A0.s) / 100, b: (B0.s - o1) / 100};
             P0.vigas.push({k, id: op.id, ib: P0.pl.barras.length});
           } else barra = {i: A0.i, j: B0.i, E, G, A: 1e3, I: 1e3, As: 1e3};   // alvenaria cheia entre os nós: rígida
           P0.pl.barras.push(barra);
@@ -698,18 +769,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
       const preso = P0.pl.barras.some((b, ib) => (b.j === i && P0.pilares.some(pp => pp.ib === ib)) || ((b.i === i || b.j === i) && !P0.pilares.some(pp => pp.ib === ib)));
       if (!preso) P0.pl.nos[i] = {...P0.pl.nos[i]!, apoio: true};
     }
-    const lista = [...planos.values()];
-    const forcas = levels.map(L => (d === 'x' ? L.Fx : L.Fy) ?? 0);
-    if (!forcas.some(f => f > 0)) return;
-    const r = resolverPorticos(lista.map(x => x.pl), forcas);
-    lista.forEach((P0, ip) => {
-      for (const pp of P0.pilares) { const e = r.esforcos[ip]![pp.ib]!; porTrecho.set(`${d}|${pp.k}|${pp.key}`, {V: Math.abs(e.V), M: Math.max(Math.abs(e.M1), Math.abs(e.M2)), N: Math.abs(e.N), Vs: e.V}); }
-      for (const v of P0.vigas) {
-        const e = r.esforcos[ip]![v.ib]!, ch = `${v.k}|${v.id}`, ant = porVerga.get(ch);
-        const val = {V: Math.abs(e.V), M: Math.max(Math.abs(e.M1), Math.abs(e.M2))};
-        porVerga.set(ch, ant ? {V: Math.max(ant.V, val.V), M: Math.max(ant.M, val.M)} : val);
-      }
-    });
+    return [...planos.values()];
   }
 
   const fbkFor = (fpkReq: number) => { for (const f of FBK_LIST) if (f >= (P.fbkMin || 4) && kArg * matSpec(f).fpk >= fpkReq - 1e-9) return f; return null; };
@@ -1173,6 +1233,11 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
     }
   }
   out.vergas = [...vmap.values()]; out.contra = [...cmap.values()]; out.coxins = [...xmap.values()];
+  // estabilidade global (NBR 16868-1, 9.1.3): efeitos de 2ª ordem até 10 % dos de 1ª ordem (γz ≤ 1,10)
+  if (gamaZ.x != null || gamaZ.y != null) {
+    out.gamaZ = gamaZ;
+    for (const d of ['x', 'y'] as const) { const gz = gamaZ[d]; if (gz != null && gz > 1.1 + 1e-9) W(`Estabilidade global na direção ${d}: γz = ${Number.isFinite(gz) ? fmt(gz) : 'instável'} > 1,10 (NBR 16868-1, 9.1.3: efeitos de 2ª ordem acima de 10 % dos de 1ª ordem). Enrijecer o contraventamento nessa direção (mais paredes, paredes mais longas ou com abas).`); }
+  }
   if (porVerga.size || porTrecho.size) out.porticos = {trechos: Object.fromEntries(porTrecho), vergas: Object.fromEntries(porVerga)};
   // juntas de controle e de dilatação (NBR 16868-1, 10.2.2 e 10.2.3, Tabela 10): avisos, sem mudar o dimensionamento.
   // Cada linha de paredes estruturais (paredes alinhadas e contínuas, como a paginação as junta) é um painel num plano.
@@ -1259,16 +1324,16 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
       levels.forEach((L, k) => { const lv = R.levels[L.i - 1]; if (!lv?.spec) return; for (const r of lv.rows) E[`${k}|${r.p.key}`] = r.fpkEf ?? lv.spec.fpk!; Ev[k] = lv.spec.fpks ?? lv.spec.fpk!; });
       const mx = Math.max(1e-9, ...Object.values(E), ...Object.values(Ev));
       for (const k of Object.keys(E)) E[k]! /= mx; for (const k of Object.keys(Ev)) Ev[+k]! /= mx;
-      return {E, Ev};
+      return {E, Ev, mx};
     };
     const igual = (a: Record<string, number>, b: Record<string, number>) => Object.keys(a).every(k => Math.abs(a[k]! - (b[k] ?? NaN)) < 1e-9);
     let m = mapa(out), R2 = out, rodadas = 1;
     for (; rodadas < 3; ) {
-      R2 = calcStructure({...S, calc: {...(S.calc || {}), _Eporticos: m.E, _EvigaNivel: m.Ev}}, RESALL); rodadas++;
+      R2 = calcStructure({...S, calc: {...(S.calc || {}), _Eporticos: m.E, _EvigaNivel: m.Ev, _EscalaPortico: m.mx}}, RESALL); rodadas++;
       const m2 = mapa(R2); if (igual(m.E, m2.E)) break; m = m2;
       if (rodadas === 3) R2.warnings.push('Pórtico equivalente: o graute dos trechos ainda mudou na terceira rodada da rigidez das paredes; os esforços são os da última rodada. Conferir os trechos grauteados.');
     }
-    delete R2.P._Eporticos; delete R2.P._EvigaNivel;
+    delete R2.P._Eporticos; delete R2.P._EvigaNivel; delete R2.P._EscalaPortico;
     R2.rodadasPortico = rodadas;
     return R2;
   }

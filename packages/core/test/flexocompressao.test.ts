@@ -60,7 +60,7 @@ describe('no motor (sobrado-blc39 com vento de 45 m/s)', () => {
     expect(menor).toBeGreaterThan(0);
   });
   it('no plano: A_s por borda pelo menos o dobro (0,5·f_yd) e tensão de compressão com K·R nos trechos sem flange', () => {
-    const a = linhas(rodar({flexoArmada: false, abasContraventamento: false})), b = linhas(rodar({abasContraventamento: false}));
+    const a = linhas(rodar({flexoArmada: false, abasContraventamento: false, porticos: false})), b = linhas(rodar({abasContraventamento: false, porticos: false}));
     let comAs = 0;
     a.forEach((r: any, i: number) => {
       const q = b[i]; if (!r.plano || !q.plano) return;
