@@ -215,6 +215,10 @@ function PainelLaje(p: P) {
       <NivelDoElemento p={p} lista="slabs" tipo="laje" o={s} />
       <Escolha rotulo="Tipo" valor={s.tipo || 'macica'} opcoes={[['macica', 'Maciça de concreto armado'], ['tre1', 'Treliçada unidirecional'], ['tre2', 'Treliçada bidirecional'], ['prelaje', 'Pré-laje'], ['alveolar', 'Painel alveolar protendido']]} aoMudar={v => set('tipo', v)} />
       <Escolha rotulo="Armação" valor={s.dir || 'bi'} opcoes={[['bi', 'Em cruz (4 bordas)'], ['x', 'Unidirecional, vence em X'], ['y', 'Unidirecional, vence em Y']]} aoMudar={v => set('dir', v)} />
+      {(s.dir === 'x' || s.dir === 'y' || ['tre1', 'prelaje', 'alveolar', 'premoldada'].includes(s.tipo)) && (() => {
+        const ex = s.dir === 'x' || (s.dir !== 'y' && Math.abs(dx) <= Math.abs(dy)), b0 = ex ? `x = ${fmt(s.x1)}` : `y = ${fmt(s.y1)}`, b1 = ex ? `x = ${fmt(s.x2)}` : `y = ${fmt(s.y2)}`;
+        return <Escolha rotulo="Bordas na direção das nervuras (Bastos 11.1)" valor={s.engaste || ''} opcoes={[['', 'Apoiada nas duas (p·ℓ/2 em cada)'], ['ini', `Engastada em ${b0} (0,62·p·ℓ) e apoiada em ${b1}`], ['fim', `Apoiada em ${b0} e engastada em ${b1} (0,62·p·ℓ)`], ['ambos', 'Engastada nas duas (p·ℓ/2 em cada)']]} aoMudar={v => set('engaste', v || undefined)} />;
+      })()}
       <Escolha rotulo="Uso (sobrecarga NBR 6120)" valor={s.uso || ''} opcoes={USOS.map(u => [u.k, u.lab])} aoMudar={v => set('uso', v)} />
       <Dois>
         <Campo rotulo="Permanente adicional" sufixo="kN/m²" valor={s.g} vazio faixa="gRev" ph="padrão" aoMudar={v => set('g', v)} />

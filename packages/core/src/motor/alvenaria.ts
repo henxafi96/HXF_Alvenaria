@@ -14,7 +14,7 @@ import {armaduraParedeArmada, armaduraTracaoFlexao, balancoAba, fatorK, momentoS
 import {verificarCargaConcentrada} from '../alvenaria/concentradas';
 import {coeficientes, tipoDeEdificacao, type Coeficientes} from '../alvenaria/combinacoes';
 import {armaduraJuntasVigaParede, armaduraVigaParede, bracoVigaParede, ehVigaParede, type JuntasVigaParede} from '../alvenaria/vigaParede';
-import {encontroAmarrado, verificarInterfaceGrupo, type InterfaceGrupo} from '../alvenaria/grupos';
+import {aberturaDesprezivel, encontroAmarrado, interacaoEntreGrupos, verificarInterfaceGrupo, type InterfaceGrupo} from '../alvenaria/grupos';
 import {RODADAS_PORTICO_PADRAO, resolverPorticos, resolverPorticosTorcao, type BarraPortico, type CasoTorcao, type EsforcosBarra, type NoPortico, type PlanoPortico} from '../alvenaria/portico';
 import {alturaEfetiva, comprimentoMinimoTravamento} from '../alvenaria/compressao';
 import {paredeDoBloco, areaBarra, areaGrauteCanaleta, areaGrauteFuro, verificarAncoragemApoio, verificarArmaduraMaxima, verificarArmaduraMinimaParede, verificarCobrimento, verificarDiametro, verificarEspacoEntreBarras, type VerifDetalhe} from '../alvenaria/detalhamento';
@@ -103,6 +103,18 @@ export interface LajeMotor {
   /** treliçadas e alveolares */ capa?: number; ie?: number; bw?: number; ench?: string;
   /** alveolar: capacidade do catálogo (kN/m²) */ capAdm?: number | string | null;
   nv?: string;
+  /**
+   * laje unidirecional: borda engastada na direção das nervuras (Bastos 11.1 b; revisor, 23/11/2026). 'ini' = borda de
+   * menor coordenada (x1 ou y1), 'fim' = a de maior, 'ambos'. Sem o campo, apoiada nas duas bordas (p·ℓ/2 de cada lado)
+   */
+  engaste?: 'ini' | 'fim' | 'ambos';
+}
+/**
+ * fração do vão de uma laje unidirecional que descarrega na borda de menor coordenada (Bastos 11.1): apoiada-apoiada e
+ * engastada-engastada 0,5 (p·ℓ/2); engastada-apoiada 0,62 no engaste e 0,38 no apoio (5/8 e 3/8 da viga contínua)
+ */
+export function fracaoBordaInicial(engaste?: LajeMotor['engaste']): number {
+  return engaste === 'ini' ? 0.62 : engaste === 'fim' ? 0.38 : 0.5;
 }
 export interface CargasLaje { pp: number; g: number; G: number; Q: number; escada?: {G: number; Q: number}; }
 
@@ -204,6 +216,12 @@ export interface ParamCalc {
    * é verificado (f_vk = 0,60 MPa). Ausente = ligado; false reproduz a 0.11.0.
    */
   gruposNbr?: boolean;
+  /** aberturas pequenas desconsideradas na interação dos grupos (NBR 16868-1, 9.6). Ausente = ligado */ aberturasPequenas?: boolean;
+  /**
+   * taxa de interação entre grupos ligados por aberturas (Bastos 11.4.3), de 0 (grupos isolados, padrão) a 1: fração da
+   * diferença de carga por metro entre os grupos que é uniformizada em cada pavimento
+   */
+  taxaInteracao?: number;
   /** uso interno: rigidez relativa por trecho ("nível|trecho") e das vigas por nível, da rodada anterior do pórtico */ _Eporticos?: Record<string, number>; _EvigaNivel?: Record<number, number>; _EscalaPortico?: number;
   /** uso interno: graute mínimo por trecho ("nível|trecho") na última rodada do pórtico (não tirar o graute da anterior) */ _grauteMin?: Record<string, number>;
   /** número máximo de rodadas do pórtico equivalente (decisão do revisor, 23/11/2026: o usuário escolhe; padrão 3, entre 2 e 10) */ rodadasPorticoMax?: number;
@@ -492,6 +510,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
   /** paredes que travariam outra pela geometria mas não têm travamento no topo (pares "travamento|travada") */
   const semTravamentoNoTopo = new Set<string>();
   const out: ResultadoAlvenaria = {P, levels: [], floors: [], panels: [], vergas: [], contra: [], coxins: [], warnings: [], infl: {}, prep: {}, found: null, stairs: []};
+  const infoPrep: string[] = [];   // informações da preparação dos pavimentos (antes de out.info)
   if (P.combinacoesNbr !== false) out.coef = coef;
   const W = (msg: string) => { if (!out.warnings.includes(msg)) out.warnings.push(msg); };
   const somaFaixas = (arr: Float64Array, Lm: number): [number, number] => { let t = 0, m = 0; arr.forEach((v, i) => { t += v; m += v * (i + 0.5) * BIN / 100; }); return [t - m / Lm, m / Lm]; };
@@ -558,7 +577,19 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
         let best: ApoioLaje | null = null, bd = Infinity, ba = 0;
         const sdir = slabDir(sl), one = sdir !== 'bi';
         const pool = one ? cand.filter(s => (sdir === 'x' ? s.o === 'V' && y >= s.y1 - 1 && y <= s.y2 + 1 : s.o === 'H' && x >= s.x1 - 1 && x <= s.x2 + 1)) : cand;
-        for (const s of (pool.length ? pool : cand)) {
+        const posA = (s: ApoioLaje) => (s.o === 'H' ? Math.max(s.x1, Math.min(s.x2, x)) - s.x1 : Math.max(s.y1, Math.min(s.y2, y)) - s.y1);
+        // unidirecional com borda engastada (Bastos 11.1 b): no tramo entre os dois apoios da faixa, a divisa fica a 0,62·ℓ
+        // do engaste. O engaste vale só nas bordas da laje marcadas; apoio intermediário é apoio simples, como antes
+        if (one && sl.engaste && pool.length) {
+          const c = sdir === 'x' ? x : y, co = (s: ApoioLaje) => (sdir === 'x' ? s.x1 : s.y1), b0 = sdir === 'x' ? sl.x1 : sl.y1, b1 = sdir === 'x' ? sl.x2 : sl.y2;
+          const ini = pool.filter(s => co(s) <= c).sort((u, v) => co(v) - co(u))[0], fim = pool.filter(s => co(s) >= c).sort((u, v) => co(u) - co(v))[0];
+          if (ini && fim && co(fim) > co(ini)) {
+            const eI = Math.abs(co(ini) - b0) <= 1 && sl.engaste !== 'fim', eF = Math.abs(co(fim) - b1) <= 1 && sl.engaste !== 'ini';
+            const fr = fracaoBordaInicial(eI && !eF ? 'ini' : eF && !eI ? 'fim' : undefined);
+            best = (c - co(ini)) / (co(fim) - co(ini)) < fr ? ini : fim; ba = posA(best);
+          }
+        }
+        if (!best) for (const s of (pool.length ? pool : cand)) {
           let a: number, d: number;
           if (s.o === 'H') { a = Math.max(s.x1, Math.min(s.x2, x)); d = Math.hypot(x - a, y - s.y1); a -= s.x1; }
           else { a = Math.max(s.y1, Math.min(s.y2, y)); d = Math.hypot(x - s.x1, y - a); a -= s.y1; }
@@ -608,8 +639,8 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
     const allP: PainelCalc[] = lines.flatMap(l => l.cpanels!); allP.forEach(p => parent.set(p, p));
     const at = (l: LinhaPag, d: number): PainelCalc | undefined => l.cpanels!.find((p: PainelCalc) => d >= p.a - 1 && d <= p.b + 1);
     // amarração direta no encontro (NBR 16868-1, 9.6.1.1 e 9.6.2.1): sem junta a prumo da paginação nas duas linhas
-    const amarrado = (l: LinhaPag, d: number, o: LinhaPag, d2: number | null) => P.gruposNbr === false || (encontroAmarrado(l.prumo, d, o.t / 2 + C.joint + 1) && (d2 === null || encontroAmarrado(o.prumo, d2, l.t / 2 + C.joint + 1)));
-    const semAmarracao = new Set<string>();
+    const amarrado = (l: LinhaPag, d: number, o: LinhaPag, d2: number | null) => P.gruposNbr === false || (encontroAmarrado(l.prumo, d, o.t / 2 + C.joint + 1, l.courses?.length ?? 0) && (d2 === null || encontroAmarrado(o.prumo, d2, l.t / 2 + C.joint + 1, o.courses?.length ?? 0)));
+    const semAmarracao = new Set<string>(), pequenas: string[] = [];
     if (P.grupos) for (const l of lines) {
       const join = (d: number, others: LinhaPag[]) => others.filter(o => o.kind !== 'vedacao').forEach(o => {
         const [x, y] = lineAt(l, d, 0), d2 = onLine(o, x, y); const a = at(l, d), b = d2 !== null && o.cpanels ? at(o, d2) : null;
@@ -617,7 +648,15 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
         if (a && b) parent.set(find(a), find(b));
       });
       join(0, l.startO); join(l.L, l.endO); l.nodes.forEach((n: any) => join(n.d, n.others));
+      // abertura pequena desconsiderada na interação (NBR 16868-1, 9.6; revisor, 23/11/2026): os trechos dos dois lados
+      // ficam no mesmo grupo; continuam trechos separados nas verificações (a abertura é descontada da área)
+      if (P.gruposNbr !== false && P.aberturasPequenas !== false) for (const o of l.ops) {
+        if (!aberturaDesprezivel({pos: o.pos, w: o.w, h: o.h}, {L: l.L, H: Hf}, l.ops)) continue;
+        const a = l.cpanels!.find((q: PainelCalc) => Math.abs(q.b - o.pos) < 1), b = l.cpanels!.find((q: PainelCalc) => Math.abs(q.a - (o.pos + o.w)) < 1);
+        if (a && b) { parent.set(find(a), find(b)); pequenas.push(`${l.label} (${fmt(o.w)}×${fmt(o.h)} em ${fmt(o.pos)})`); }
+      }
     }
+    if (pequenas.length) infoPrep.push(`${f.name}: abertura(s) pequena(s) desconsiderada(s) na interação dos grupos (NBR 16868-1, 9.6): ${pequenas.join('; ')}.`);
     if (semAmarracao.size) W(`${f.name}: encontro com junta a prumo (sem amarração direta) entre ${[...semAmarracao].join('; ')}: as paredes não formam grupo nem aba nesse encontro (NBR 16868-1, 9.6.1.1 e 9.6.2.1). Corrigir a modulação para ter a interação.`);
     const gm_ = new Map<PainelCalc, PainelCalc[]>(); allP.forEach(p => { const r = find(p); if (!gm_.has(r)) gm_.set(r, []); gm_.get(r)!.push(p); });
     const groups: GrupoParedes[] = []; let gi = 0; gm_.forEach(ps => { gi++; const G: GrupoParedes = {name: 'G' + gi, panels: ps}; ps.forEach(p => p.group = G); groups.push(G); });
@@ -835,7 +874,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
   let carry = new Map<LinhaPag, Faixas>(); // linha (do pavimento atual) → faixas vindas de cima
   let carryB = new Map<ApoioLaje, Faixas & {walls: Set<string>}>(); // viga (do pavimento atual) → paredes de cima apoiadas nela
   const beamRes = new Map<string, CargasVigaAerea>();
-  const info: string[] = out.info = [];
+  const info: string[] = out.info = [...infoPrep];
   const vergaLoads: Map<LinhaPag, Faixas & {Cg: Float64Array; Cq: Float64Array}>[] = []; // por nível
   for (let li = levels.length - 1; li >= 0; li--) {
     const L = levels[li]!, F = L.F;
@@ -902,6 +941,22 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
         if (!v.ok) W(`${L.name}: grupo ${Gp.name} (${rs.map(r => r.p.name).join(', ')}): cisalhamento na interface τ_d = ${fmt3(v.tau)} MPa > f_vd = ${fmt3(v.fvd)} MPa (f_vk = 0,60 MPa, NBR 16868-1, 6.2.2.6 e 9.6). A uniformização da carga no grupo não está garantida: armar a interface (grampos ou cintas) ou desligar os grupos.`);
       }
     } else rows.forEach(r => { r.nG = r.NG / r.p.L; r.nQ = r.NQ / r.p.L; });
+    // interação entre grupos ligados por aberturas (Bastos 11.4.3; revisor, 23/11/2026): taxa da premissa, 0 = isolados
+    const taxa = P.grupos && P.gruposNbr !== false ? Math.max(0, Math.min(1, P.taxaInteracao ?? 0)) : 0;
+    if (taxa > 0 && F.groups.length > 1) {
+      const pai = new Map<GrupoParedes, GrupoParedes>(F.groups.map(g => [g, g])), raiz = (g: GrupoParedes) => { while (pai.get(g) !== g) g = pai.get(g)!; return g; };
+      for (const l of F.lines) for (const o of l.ops) {
+        const a = l.cpanels?.find((q: PainelCalc) => Math.abs(q.b - o.pos) < 1)?.group, b = l.cpanels?.find((q: PainelCalc) => Math.abs(q.a - (o.pos + o.w)) < 1)?.group;
+        if (a && b && raiz(a) !== raiz(b)) pai.set(raiz(a), raiz(b));
+      }
+      const conj = new Map<GrupoParedes, GrupoParedes[]>(); for (const g of F.groups) { const r0 = raiz(g); conj.set(r0, [...(conj.get(r0) ?? []), g]); }
+      for (const gs of conj.values()) {
+        if (gs.length < 2) continue;
+        const dados = gs.map(g => { const rs = rows.filter(r => r.p.group === g); return {rs, L: rs.reduce((a, r) => a + r.p.L, 0), nG: rs[0]?.nG ?? 0, nQ: rs[0]?.nQ ?? 0}; }).filter(d => d.rs.length);
+        const G2 = interacaoEntreGrupos(dados.map(d => ({n: d.nG, L: d.L})), taxa), Q2 = interacaoEntreGrupos(dados.map(d => ({n: d.nQ, L: d.L})), taxa);
+        dados.forEach((d, i) => d.rs.forEach(r => { r.nG = G2[i]!; r.nQ = Q2[i]!; }));
+      }
+    }
     // ações horizontais acumuladas no nível
     const latAt = (d: 'x' | 'y') => { let V = 0, M = 0; for (let j = li; j < levels.length; j++) { const Fj = levels[j]![d === 'x' ? 'Fx' : 'Fy']!; V += Fj; M += Fj * (levels[j]!.z1 - L.z0); } return {V, M}; };
     const latL = {x: latAt('x'), y: latAt('y')};
