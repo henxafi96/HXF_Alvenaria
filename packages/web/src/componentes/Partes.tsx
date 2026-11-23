@@ -6,61 +6,85 @@ import type {Linha, ResultadoPaginacao} from '@hxf/core/motor';
 import type {Analise, Etapa, EtapaId, Gravidade, Pendencia} from '../estado/analise';
 import type {Opcoes3D} from '../vistas/Vista3D';
 import {FERRAMENTAS, type FerramentaId} from '../estado/lancamento';
+import * as Menu from '@radix-ui/react-dropdown-menu';
+import * as Dialog from '@radix-ui/react-dialog';
+import {Dica, Ic, ICONES, Kbd, Notacao} from './ui';
 
 const Icone = ({d, tam = 16}: {d: ReactNode; tam?: number}) => <svg aria-hidden="true" width={tam} height={tam} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.6}>{d}</svg>;
 
+const itemMenu = 'flex min-h-9 cursor-pointer select-none items-center gap-3 rounded-carimbo px-2.5 text-[14px] text-texto outline-none data-[highlighted]:bg-painel-2 data-[disabled]:opacity-50';
+
 /**
- * Cabeçalho: projeto, exemplos, premissas e arquivo. `aoSalvarComo` e `recentes` só vêm no app desktop; no navegador,
- * Salvar baixa o arquivo.
+ * Cabeçalho: marca, projeto, busca (Ctrl K), menu Arquivo (novo, exemplos, recentes, abrir, salvar como), premissas
+ * e Salvar. `aoSalvarComo` e `recentes` só vêm no app desktop; no navegador, Salvar baixa o arquivo.
  */
-export function Cabecalho({nome, detalhe, alterado, aoAbrir, aoExemplo, aoSalvar, aoSalvarComo, recentes, aoRecente, aoPremissas, premissas}: {
+export function Cabecalho({nome, detalhe, alterado, aoAbrir, aoExemplo, aoSalvar, aoSalvarComo, recentes, aoRecente, aoPremissas, premissas, aoBuscar}: {
   nome: string; detalhe: string; alterado?: boolean; aoAbrir: () => void; aoExemplo: (k: string) => void; aoSalvar: () => void;
-  aoSalvarComo?: () => void; recentes?: string[]; aoRecente?: (caminho: string) => void; aoPremissas: () => void; premissas: boolean;
+  aoSalvarComo?: () => void; recentes?: string[]; aoRecente?: (caminho: string) => void; aoPremissas: () => void; premissas: boolean; aoBuscar: () => void;
 }) {
   return (
-    <header className="cab">
-      <div className="logo"><b>HXF</b> Alvenaria</div>
-      <div className="cab-projeto"><strong>{nome}{alterado ? <span className="alterado" title="Alterações não salvas"> *</span> : null}</strong><span>{detalhe}</span></div>
-      <div className="cab-acoes">
-        <select className="bt-cab" aria-label="Abrir um exemplo" onChange={e => { if (e.target.value) aoExemplo(e.target.value); e.target.value = ''; }} defaultValue="">
-          <option value="" disabled>Novo ou exemplo…</option><option value="assistente">Novo projeto (assistente)…</option><option value="vazio">Projeto vazio (mesma família)</option><option value="casa-29">Casa térrea (família 29)</option><option value="sobrado-blc39">Sobrado com 3 pavimentos (família 39 comercial)</option>
-        </select>
+    <header className="cab flex h-[52px] items-center gap-4 border-b border-linha bg-barra px-4">
+      <div className="logo flex items-center gap-2.5 bg-transparent p-0">
+        <span aria-hidden className="flex size-[30px] items-center justify-center bg-vinho text-[12px] font-bold text-[#f6e6df] [clip-path:var(--chanfro-marca)]">HXF</span>
+        <span className="text-[15px] font-semibold">Alvenaria</span>
+      </div>
+      <span aria-hidden className="h-6 w-px bg-linha" />
+      <div className="cab-projeto min-w-0">
+        <strong className="truncate">{nome}{alterado ? <span className="alterado text-laranja" title="Alterações não salvas"> *</span> : null}</strong>
+        <span className="truncate">{detalhe}</span>
+      </div>
+      <button type="button" onClick={aoBuscar} aria-keyshortcuts="Control+K"
+        className="mx-auto flex h-[34px] w-[min(360px,30vw)] items-center gap-2.5 rounded-carimbo border border-linha bg-campo px-3 text-[13px] text-texto-2 hover:border-linha-2">
+        <Ic tam={16} d={ICONES.busca} /><span className="truncate">Buscar parede, premissa ou comando</span><span className="ml-auto"><Kbd>Ctrl K</Kbd></span>
+      </button>
+      <div className="cab-acoes ml-0 flex items-center gap-2">
+        <Menu.Root>
+          <Menu.Trigger asChild>
+            <button type="button" className="bt-cab">Arquivo</button>
+          </Menu.Trigger>
+          <Menu.Portal>
+            <Menu.Content align="end" sideOffset={6} className="z-50 min-w-[280px] rounded-[8px] border border-linha-2 bg-painel p-1.5 shadow-2xl">
+              <Menu.Item className={itemMenu} onSelect={() => aoExemplo('assistente')}>Novo projeto (assistente)…</Menu.Item>
+              <Menu.Item className={itemMenu} onSelect={() => aoExemplo('vazio')}>Projeto vazio (mesma família)</Menu.Item>
+              <Menu.Separator className="my-1 h-px bg-linha" />
+              <Menu.Label className="px-2.5 pb-1 pt-1.5 text-[11px] text-texto-3">Exemplos</Menu.Label>
+              <Menu.Item className={itemMenu} onSelect={() => aoExemplo('casa-29')}>Casa térrea (família 29)</Menu.Item>
+              <Menu.Item className={itemMenu} onSelect={() => aoExemplo('sobrado-blc39')}>Sobrado com 3 pavimentos (família 39 comercial)</Menu.Item>
+              {recentes && recentes.length > 0 && aoRecente && <>
+                <Menu.Separator className="my-1 h-px bg-linha" />
+                <Menu.Label className="px-2.5 pb-1 pt-1.5 text-[11px] text-texto-3">Recentes</Menu.Label>
+                {recentes.map(c => <Menu.Item key={c} className={itemMenu} title={c} onSelect={() => aoRecente(c)}>{c.split(/[\\/]/).pop()}</Menu.Item>)}
+              </>}
+              <Menu.Separator className="my-1 h-px bg-linha" />
+              <Menu.Item className={itemMenu} onSelect={aoAbrir}>Abrir projeto…<span className="ml-auto"><Kbd>Ctrl O</Kbd></span></Menu.Item>
+              {aoSalvarComo && <Menu.Item className={itemMenu} onSelect={aoSalvarComo}>Salvar como…<span className="ml-auto"><Kbd>Ctrl Shift S</Kbd></span></Menu.Item>}
+            </Menu.Content>
+          </Menu.Portal>
+        </Menu.Root>
         <button type="button" className="bt-cab" aria-pressed={premissas} onClick={aoPremissas}>Premissas</button>
-        {recentes && recentes.length > 0 && aoRecente && (
-          <select className="bt-cab" aria-label="Abrir um projeto recente" defaultValue="" onChange={e => { if (e.target.value) aoRecente(e.target.value); e.target.value = ''; }}>
-            <option value="" disabled>Recentes…</option>
-            {recentes.map(c => <option key={c} value={c} title={c}>{c.split(/[\\/]/).pop()}</option>)}
-          </select>
-        )}
-        <button type="button" className="bt-cab" onClick={aoAbrir} title="Ctrl+O">Abrir projeto</button>
-        {aoSalvarComo && <button type="button" className="bt-cab" onClick={aoSalvarComo} title="Ctrl+Shift+S">Salvar como…</button>}
         <button type="button" className="bt-principal" onClick={aoSalvar} title="Ctrl+S">Salvar</button>
       </div>
     </header>
   );
 }
 
-/** título da vista no padrão de título de desenho do escritório: anel decagonal com o número e faixa dupla */
-export function TituloVista({n, nome, detalhe}: {n: number; nome: string; detalhe?: string}) {
+/** etapas como uma faixa compacta: ✓ quando ok, número de pendências, círculo tracejado quando bloqueada */
+export function BarraEtapas({etapas, atual, aoEscolher}: {etapas: Etapa[]; atual: EtapaId | null; aoEscolher: (e: EtapaId) => void}) {
   return (
-    <div className="titulo-vista" aria-label={`Vista: ${nome}${detalhe ? `, ${detalhe}` : ''}`}>
-      <span className="anel" aria-hidden>{n}</span>
-      <span className="nome"><strong>{nome}</strong>{detalhe && <span>{detalhe}</span>}</span>
-    </div>
-  );
-}
-
-export function BarraEtapas({etapas, atual, aoEscolher}: {etapas: Etapa[]; atual: EtapaId; aoEscolher: (e: EtapaId) => void}) {
-  return (
-    <nav className="etapas" aria-label="Etapas do projeto">
-      <ol>
-        {etapas.map(e => (
-          <li key={e.id}>
-            <button type="button" className={`etapa ${e.estado}`} aria-current={e.id === atual ? 'step' : undefined} onClick={() => aoEscolher(e.id)} disabled={e.estado === 'bloqueada' && e.id !== 'entregaveis'}>
-              <span className="n">{e.numero}</span>
-              <span className="t"><strong>{e.nome}</strong><span>{e.resumo}</span></span>
-              {e.pendencias > 0 ? <span className="selo pend" aria-label={`${e.pendencias} pendência(s)`}>{e.pendencias}</span>
-                : e.estado === 'ok' && e.id !== 'entregaveis' ? <span className="selo ok" aria-label="sem pendências"><Icone tam={12} d={<path d="M3 8.5l3 3L13 4" />} /></span> : null}
+    <nav className="etapas border-b border-linha bg-barra" aria-label="Etapas do projeto">
+      <ol className="flex h-[46px] min-w-0 items-stretch px-2">
+        {etapas.map((e, k) => (
+          <li key={e.id} className="flex items-stretch">
+            {k > 0 && <span aria-hidden className="mx-0.5 h-px w-4 self-center bg-linha-2" />}
+            <button type="button" className={`etapa ${e.estado} flex h-full w-auto items-center gap-2.5 border-0 bg-transparent px-3 text-left hover:bg-painel ${e.id === atual ? 'shadow-[inset_0_-2px_0_var(--laranja)]' : ''}`}
+              aria-current={e.id === atual ? 'step' : undefined} onClick={() => aoEscolher(e.id)} disabled={e.estado === 'bloqueada' && e.id !== 'entregaveis'}>
+              {e.pendencias > 0
+                ? <span className={`flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-bold ${e.estado === 'bloqueada' || e.bloqueia ? 'bg-[var(--alerta-fundo)] text-nok' : 'bg-[var(--decisao-fundo)] text-decisao'}`} aria-label={`${e.pendencias} pendência(s)`}>{e.pendencias}</span>
+                : e.estado === 'ok' && e.id !== 'entregaveis'
+                ? <span className="flex size-5 items-center justify-center rounded-full bg-[var(--ok-fundo)] text-ok" aria-label="sem pendências"><Ic tam={12} d={ICONES.ok} /></span>
+                : <span aria-hidden className="size-5 rounded-full border border-dashed border-texto-3" />}
+              <span className="whitespace-nowrap text-[14px] font-semibold">{e.nome}</span>
+              <span className="hidden whitespace-nowrap text-[12px] text-texto-3 min-[1560px]:inline"><Notacao t={e.resumo} /></span>
             </button>
           </li>
         ))}
@@ -71,15 +95,12 @@ export function BarraEtapas({etapas, atual, aoEscolher}: {etapas: Etapa[]; atual
 
 export type Vista = 'planta' | 'fiadas' | 'elevacao' | '3d';
 export function SeletorVista({vista, aoMudar}: {vista: Vista; aoMudar: (v: Vista) => void}) {
-  const b = (v: Vista, rot: string, ic: ReactNode, atalho: string) => (
-    <button type="button" aria-pressed={vista === v} onClick={() => aoMudar(v)} title={`${rot} (tecla ${atalho})`}><Icone d={ic} />{rot}</button>
+  const b = (v: Vista, rot: string, atalho: string) => (
+    <button type="button" aria-pressed={vista === v} onClick={() => aoMudar(v)} title={`${rot} (tecla ${atalho})`}><Ic tam={16} d={ICONES[v]} />{rot}<span className="text-[11px] opacity-60">{atalho}</span></button>
   );
   return (
     <div className="seletor" role="group" aria-label="Vista">
-      {b('planta', 'Planta', <><rect x="2" y="2" width="12" height="12" /><path d="M8 2v12M2 8h6" /></>, '1')}
-      {b('fiadas', 'Fiadas', <path d="M2 4h5M9 4h5M2 8h2.5M6.5 8h5M13.5 8h.5M2 12h5M9 12h5" />, '2')}
-      {b('elevacao', 'Elevação', <><rect x="2" y="3" width="12" height="11" /><path d="M2 6.5h12M2 10h12M6 3v3.5M10 6.5V10M6 10v4" /></>, '4')}
-      {b('3d', '3D', <><path d="M8 1.5l6 3.2v6.6l-6 3.2-6-3.2V4.7z" /><path d="M2 4.7l6 3.2 6-3.2M8 7.9v6.6" /></>, '3')}
+      {b('planta', 'Planta', '1')}{b('fiadas', 'Fiadas', '2')}{b('3d', '3D', '3')}{b('elevacao', 'Elevação', '4')}
     </div>
   );
 }
@@ -107,13 +128,20 @@ export function SeletorNivel({pavs, ativo, fundacao, comFundacao, aoMudar, nivei
   );
 }
 
-/** barra de ferramentas de lançamento, agrupada, com a tecla de atalho de cada uma */
+/** régua de ferramentas: ícone e tecla, nome na dica; grupos com rótulo curto */
 export function Ferramentas({lista = FERRAMENTAS, ativa, aoEscolher, podeDesfazer, podeRefazer, aoDesfazer, aoRefazer, quadrante}: {
   lista?: typeof FERRAMENTAS; ativa: FerramentaId; aoEscolher: (f: FerramentaId) => void; podeDesfazer: boolean; podeRefazer: boolean; aoDesfazer: () => void; aoRefazer: () => void;
   /** modo de lançamento das paredes por quadrante (referência + quadrante) */
   quadrante?: {ativo: boolean; aoAlternar: () => void};
 }) {
   let grupo = '';
+  const bt = (k: string, rot: string, tecla: string, ativo: boolean, onClick: () => void, extra: {dica?: string; desat?: boolean; atalhoAria?: string} = {}) => (
+    <Dica texto={extra.dica ?? rot} atalho={tecla}>
+      <button type="button" className="ferramenta" aria-label={`${rot} (${tecla})`} aria-pressed={ativo} aria-keyshortcuts={extra.atalhoAria ?? tecla} disabled={extra.desat} onClick={onClick}>
+        <Ic d={ICONES[k]} /><kbd>{tecla}</kbd>
+      </button>
+    </Dica>
+  );
   return (
     <aside className="ferramentas" aria-label="Ferramentas de lançamento">
       {lista.map(f => {
@@ -121,21 +149,15 @@ export function Ferramentas({lista = FERRAMENTAS, ativa, aoEscolher, podeDesfaze
         return (
           <div key={f.id} style={{display: 'contents'}}>
             {cab && <div className="grupo">{f.grupo}</div>}
-            <button type="button" className="ferramenta" aria-pressed={f.id === ativa} aria-keyshortcuts={f.tecla} title={`${f.rotulo} (tecla ${f.tecla})`} onClick={() => aoEscolher(f.id)}>
-              {f.rotulo}<kbd>{f.tecla}</kbd>
-            </button>
-            {f.id === 'vedacao' && quadrante && (
-              <button type="button" className="ferramenta modo" aria-pressed={quadrante.ativo} aria-keyshortcuts="A" onClick={quadrante.aoAlternar}
-                title="Paredes por quadrante (tecla A): clique na referência da planta base (canto da face) e no quadrante; o eixo fica deslocado dx × dy">
-                Quadrante<kbd>A</kbd>
-              </button>
-            )}
+            {bt(f.id, f.rotulo, f.tecla, f.id === ativa, () => aoEscolher(f.id))}
+            {f.id === 'vedacao' && quadrante && bt('quadrante', 'Quadrante', 'A', quadrante.ativo, quadrante.aoAlternar,
+              {dica: 'Paredes por quadrante: clique na referência da planta base e no quadrante; o eixo fica deslocado dx × dy'})}
           </div>
         );
       })}
       <div className="grupo">Edição</div>
-      <button type="button" className="ferramenta" disabled={!podeDesfazer} onClick={aoDesfazer} aria-keyshortcuts="Control+Z" title="Desfazer (Ctrl+Z)">Desfazer<kbd>Ctrl Z</kbd></button>
-      <button type="button" className="ferramenta" disabled={!podeRefazer} onClick={aoRefazer} aria-keyshortcuts="Control+Y" title="Refazer (Ctrl+Y)">Refazer<kbd>Ctrl Y</kbd></button>
+      {bt('desfazer', 'Desfazer', 'Ctrl Z', false, aoDesfazer, {desat: !podeDesfazer, atalhoAria: 'Control+Z'})}
+      {bt('refazer', 'Refazer', 'Ctrl Y', false, aoRefazer, {desat: !podeRefazer, atalhoAria: 'Control+Y'})}
     </aside>
   );
 }
@@ -164,7 +186,7 @@ export function ResultadoParede({l, A}: {l: Linha; A: Analise}) {
           {rows.map((r) => (
             <div key={r.nivel + r.p.name} style={{display: 'flex', flexDirection: 'column', gap: 4, fontSize: 14}}>
               <div style={{display: 'flex', justifyContent: 'space-between'}}><strong>{r.p.name}{A.alv!.levels.filter(Boolean).length > 1 ? ` · ${r.nivel}` : ''}</strong><span className={`tag ${!r.ok || r.checks.some((c) => c.arm) ? 'alerta' : ''}`}>{!r.ok ? 'não atende' : r.checks.some((c) => c.arm) ? 'armar' : 'atende'}</span></div>
-              <span className="vazio">σ_d = {fmt(r.sd ?? 0)} MPa · f_bk mín. {r.fbk ?? '—'} MPa{r.foraBar ? ` · ${r.foraBar}` : ''}</span>
+              <span className="vazio"><Notacao t={`σ_d = ${fmt(r.sd ?? 0)} MPa · f_bk mín. ${r.fbk ?? '—'} MPa${r.foraBar ? ` · ${r.foraBar}` : ''}`} /></span>
             </div>
           ))}
         </section>
@@ -240,31 +262,35 @@ const NOME_ETAPA: Record<EtapaId, string> = {lancamento: 'Lançamento', paginaca
 export function Pendencias({lista, filtro, aoFechar, aoIrPara}: {lista: Pendencia[]; filtro: EtapaId | null; aoFechar: () => void; aoIrPara: (parede: string) => void}) {
   const ps = filtro ? lista.filter(p => p.etapa === filtro) : lista;
   return (
-    <div className="fundo-modal" onClick={aoFechar}>
-      <section className="gaveta" role="dialog" aria-modal="true" aria-labelledby="tit-pend" onClick={e => e.stopPropagation()} onKeyDown={e => { if (e.key === 'Escape') aoFechar(); }}>
-        <div style={{display: 'flex', alignItems: 'center', gap: 12}}>
-          <h2 id="tit-pend">Pendências{filtro ? ` · ${NOME_ETAPA[filtro]}` : ''}</h2>
-          <button type="button" className="bt-secundario" style={{marginLeft: 'auto'}} onClick={aoFechar} autoFocus>Fechar</button>
-        </div>
-        {!ps.length && <p className="vazio">Nada pendente{filtro ? ' nesta etapa' : ''}.</p>}
-        {GRUPO_PEND.map(([g, tit, cor]) => {
-          const it = ps.filter(p => p.gravidade === g); if (!it.length) return null;
-          return (
-            <div key={g} className="grupo-pend">
-              <h3 style={{color: cor}}>{tit} · {it.length}</h3>
-              {it.map(p => (
-                <article key={p.id} className={`pend ${p.gravidade}`}>
-                  <span className="etq">{NOME_ETAPA[p.etapa]}</span>
-                  <h4>{p.titulo}</h4>
-                  {p.detalhe && <p>{p.detalhe}</p>}
-                  {p.itens && <div className="itens">{p.itens.map((x, i) => <span key={i}><strong>{x.rotulo}</strong>{x.valor ? ` · ${x.valor}` : ''}</span>)}</div>}
-                  {p.parede && <div><button type="button" className="bt-secundario" onClick={() => aoIrPara(p.parede!)}>Ir para {p.parede}</button></div>}
-                </article>
-              ))}
-            </div>
-          );
-        })}
-      </section>
-    </div>
+    <Dialog.Root open onOpenChange={v => { if (!v) aoFechar(); }}>
+      <Dialog.Portal>
+        <Dialog.Overlay className="fundo-modal" />
+        <Dialog.Content className="gaveta fixed inset-y-0 right-0 z-20" aria-describedby={undefined}>
+          <div className="flex items-center gap-3">
+            <Dialog.Title id="tit-pend">Pendências{filtro ? ` · ${NOME_ETAPA[filtro]}` : ''}</Dialog.Title>
+            <span className="text-[13px] text-texto-2">{ps.length} {ps.length === 1 ? 'item' : 'itens'}</span>
+            <Dialog.Close asChild><button type="button" className="bt-secundario ml-auto">Fechar</button></Dialog.Close>
+          </div>
+          {!ps.length && <p className="vazio">Nada pendente{filtro ? ' nesta etapa' : ''}.</p>}
+          {GRUPO_PEND.map(([g, tit, cor]) => {
+            const it = ps.filter(p => p.gravidade === g); if (!it.length) return null;
+            return (
+              <div key={g} className="grupo-pend">
+                <h3 style={{color: cor}} className="flex items-center gap-2"><span aria-hidden className="size-2 rounded-full" style={{background: cor}} />{tit} · {it.length}</h3>
+                {it.map(p => (
+                  <article key={p.id} className={`pend ${p.gravidade}`}>
+                    <span className="etq">{NOME_ETAPA[p.etapa]}</span>
+                    <h4><Notacao t={p.titulo} /></h4>
+                    {p.detalhe && <p><Notacao t={p.detalhe} /></p>}
+                    {p.itens && <div className="itens">{p.itens.map((x, i) => <span key={i}><strong><Notacao t={x.rotulo} /></strong>{x.valor ? <> · <Notacao t={x.valor} /></> : ''}</span>)}</div>}
+                    {p.parede && <div><button type="button" className="bt-secundario" onClick={() => aoIrPara(p.parede!)}>Ir para {p.parede}</button></div>}
+                  </article>
+                ))}
+              </div>
+            );
+          })}
+        </Dialog.Content>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }

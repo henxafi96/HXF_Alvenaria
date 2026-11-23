@@ -17,6 +17,8 @@ const pg = await b.newPage({viewport: {width: 1440, height: 900}, acceptDownload
 pg.on('pageerror', e => erros.push(String(e)));
 pg.on('console', m => { if (m.type() === 'error') erros.push('console: ' + m.text()); });
 await pg.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+// menu Arquivo do cabeçalho (Radix DropdownMenu)
+const arquivo = async (item) => { await pg.getByRole('button', {name: 'Arquivo', exact: true}).click(); await pg.getByRole('menuitem', {name: item}).click(); };
 const passo = async (nome, fn) => { try { await fn(); } catch (e) { erros.push(`${nome}: ${e.message.split('\n').slice(0, process.env.FUMACA_FOTOS ? 4 : 1).join(' ')}`); if (process.env.FUMACA_FOTOS) await pg.screenshot({path: `${process.env.FUMACA_FOTOS}/${nome}.png`}).catch(() => {}); } };
 await pg.goto(url); await pg.waitForTimeout(800);
 // fonte embutida: carrega todas as partes (latim, acentos, símbolos) antes dos cliques, para o texto não mudar de largura no meio de um passo
@@ -71,7 +73,7 @@ await passo('assistente com planta base', async () => {
   const dxf = ['0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '4', '0', 'ENDSEC', '0', 'SECTION', '2', 'ENTITIES',
     '0', 'LWPOLYLINE', '8', 'PAREDE', '90', '4', '70', '1', '10', '0', '20', '0', '10', '6000', '20', '0', '10', '6000', '20', '4500', '10', '0', '20', '4500',
     '0', 'TEXT', '8', 'TEXTO', '10', '1000', '20', '2000', '40', '150', '1', 'SALA', '0', 'ENDSEC', '0', 'EOF'].join('\n');
-  await pg.selectOption('select[aria-label="Abrir um exemplo"]', 'assistente');
+  await arquivo('Novo projeto (assistente)…');
   await pg.getByRole('dialog', {name: 'Novo projeto'}).waitFor({timeout: 3000});
   await pg.getByRole('button', {name: 'Avançar →'}).click();
   await pg.getByRole('button', {name: 'Sobrado'}).click();
@@ -88,7 +90,7 @@ await passo('assistente com planta base', async () => {
   await pg.keyboard.press('w'); await clique(0, 0); await clique(600, 0); await pg.keyboard.press('Escape');
   if (await pg.getByLabel('X final (cm)').inputValue() !== '600') throw new Error('parede não se prendeu ao vértice da planta base');
   await pg.keyboard.press('Escape');
-  await pg.selectOption('select[aria-label="Abrir um exemplo"]', 'casa-29'); await pg.waitForTimeout(500);
+  await arquivo('Casa térrea (família 29)'); await pg.waitForTimeout(500);
 });
 await passo('premissas', async () => {
   await pg.getByRole('button', {name: 'Premissas'}).click(); await pg.getByRole('heading', {name: 'Premissas do projeto'}).waitFor({timeout: 3000});
@@ -143,7 +145,7 @@ await passo('entregáveis', async () => {
   await pg.locator('.etapa', {hasText: 'Lançamento'}).click();
 });
 await passo('pendências', async () => { await pg.locator('.bt-pend').click(); await pg.getByRole('dialog').waitFor({timeout: 15000}); await pg.getByRole('button', {name: 'Fechar'}).click(); });
-await passo('exemplo', async () => { await pg.selectOption('select[aria-label="Abrir um exemplo"]', 'sobrado-blc39'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 15000}).catch(async () => { await pg.keyboard.press('1'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 15000}); }); });
+await passo('exemplo', async () => { await arquivo('Sobrado com 3 pavimentos (família 39 comercial)'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 15000}).catch(async () => { await pg.keyboard.press('1'); await pg.getByText('Tipo ×2').first().waitFor({timeout: 15000}); }); });
 await passo('salvar e abrir', async () => {
   // Salvar baixa o projeto (navegador); Abrir projeto lê o arquivo de volta e o título passa a ter o nome do arquivo
   await pg.waitForFunction(() => document.title.endsWith('— HXF Alvenaria') && !document.title.includes('*'), null, {timeout: 5000});
@@ -152,7 +154,7 @@ await passo('salvar e abrir', async () => {
   const texto = await readFile(await d.path(), 'utf8'), P = JSON.parse(texto);
   if (P.config.family !== 'blc39' || !P.meta.schema || !P.meta.calc) throw new Error('arquivo salvo incompleto');
   P.meta.descricao = 'Sobrado reaberto';
-  const [fc] = await Promise.all([pg.waitForEvent('filechooser'), pg.getByRole('button', {name: 'Abrir projeto'}).click()]);
+  const [fc] = await Promise.all([pg.waitForEvent('filechooser'), arquivo('Abrir projeto…')]);
   await fc.setFiles({name: 'sobrado.hxf.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(P))});
   await pg.getByText('Sobrado reaberto').first().waitFor({timeout: 5000});
   await pg.waitForFunction(() => document.title === 'sobrado.hxf.json — HXF Alvenaria', null, {timeout: 5000});

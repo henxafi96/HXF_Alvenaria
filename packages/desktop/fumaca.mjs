@@ -38,7 +38,13 @@ async function esperar(desc, script, ...args) {
 const passo = async (nome, fn) => { try { await fn(); feitos.push(nome); } catch (e) { erros.push(`${nome}: ${e.message.split('\n')[0]}`); } };
 const titulo = () => js('return document.title');
 const tecla = (k, shift = false) => js(`document.body.dispatchEvent(new KeyboardEvent('keydown', {key: arguments[0], ctrlKey: true, shiftKey: arguments[1], bubbles: true}))`, k, shift);
-const escolherRecente = c => js(`const s = document.querySelector('select[aria-label="Abrir um projeto recente"]'); s.value = arguments[0]; s.dispatchEvent(new Event('change', {bubbles: true}));`, c);
+// menu Arquivo do cabeçalho (Radix DropdownMenu): abre no pointerdown do botão e fecha com Esc; os recentes são itens
+// com o caminho no title
+const abrirArquivo = async () => { await esperar('botão Arquivo', `return [...document.querySelectorAll('button')].some(x => x.textContent.trim() === 'Arquivo')`); await js(`const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === 'Arquivo'); b.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true, button: 0, pointerType: 'mouse'}));`); };
+const fecharMenu = () => js(`document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))`);
+const recentes = async () => { await abrirArquivo(); await esperar('menu aberto', `return document.querySelectorAll('[role=menuitem]').length > 0`); const l = await js(`return [...document.querySelectorAll('[role=menuitem][title]')].map(x => x.title)`); await fecharMenu(); return l; };
+const escolherRecente = async c => { await abrirArquivo(); await esperar('menu aberto', `return document.querySelectorAll('[role=menuitem]').length > 0`); await js(`[...document.querySelectorAll('[role=menuitem][title]')].find(x => x.title === arguments[0]).click()`, c); };
+async function esperarRecentes(desc, ok) { for (let t = 0; t < 50; t++) { if (ok(await recentes())) return; await pausa(200); } throw new Error('tempo esgotado: ' + desc); }
 
 // projeto de teste no disco
 const exemplo = JSON.parse(readFileSync(join(aqui, '../web/src/exemplos/casa-29.json'), 'utf8'));
@@ -78,7 +84,7 @@ try {
   await passo('abrir recente', async () => {
     await js(`localStorage.setItem('hxf-desktop-recentes', JSON.stringify(arguments[0]))`, [arq, apagado, '/etc/hostname']);
     await wd('POST', `/session/${id}/refresh`, {});
-    await esperar('lista de recentes', `return document.querySelectorAll('select[aria-label="Abrir um projeto recente"] option').length === 4`);
+    await esperarRecentes('lista de recentes', l => l.length === 3);
     await escolherRecente(arq);
     await esperar('projeto aberto', `return document.title === 'casa-teste.hxf.json — HXF Alvenaria'`);
     await esperar('descrição no cabeçalho', `return document.querySelector('.cab-projeto strong')?.textContent.includes('Projeto do teste desktop')`);
@@ -105,12 +111,12 @@ try {
   await passo('recente apagado sai da lista', async () => {
     await escolherRecente(apagado);
     await esperar('mensagem de erro', `return document.body.innerText.includes('saiu da lista de recentes')`);
-    await esperar('fora da lista', `return ![...document.querySelectorAll('select[aria-label="Abrir um projeto recente"] option')].some(o => o.value === arguments[0])`, apagado);
+    await esperarRecentes('fora da lista', l => !l.includes(apagado));
   });
 
   await passo('escopo de arquivos: só .json', async () => {
     await escolherRecente('/etc/hostname');
-    await esperar('leitura recusada', `return ![...document.querySelectorAll('select[aria-label="Abrir um projeto recente"] option')].some(o => o.value === '/etc/hostname')`);
+    await esperarRecentes('leitura recusada', l => !l.includes('/etc/hostname'));
     if (await js(`return document.querySelector('.cab-projeto strong')?.textContent.includes('Projeto do teste desktop')`) !== true) throw new Error('o projeto em edição mudou');
   });
 

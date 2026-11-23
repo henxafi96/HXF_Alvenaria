@@ -7,7 +7,10 @@ import {floorView, paginate} from '@hxf/core/motor';
 import {useEditor} from './estado/editor';
 import {FERRAMENTAS, FERRAMENTAS_FUND, usePlanta, ehFundacao, QUADRANTE_PADRAO, MEDIDAS_PADRAO, type FerramentaId, type Sel, type ModoQuadrante, type MedidasAberturas} from './estado/lancamento';
 import {BarraAbertura} from './componentes/BarraAbertura';
-import {BarraEtapas, Cabecalho, Ferramentas, Legenda, ListaFiadas, PainelOpcoes3D, Pendencias, SeletorNivel, SeletorVista, TituloVista, type Vista} from './componentes/Partes';
+import {BarraEtapas, Cabecalho, Ferramentas, Legenda, ListaFiadas, PainelOpcoes3D, Pendencias, SeletorNivel, SeletorVista, type Vista} from './componentes/Partes';
+import {Comandos, type ItemComando} from './componentes/Comandos';
+import * as Tooltip from '@radix-ui/react-tooltip';
+import {visiveis, GRUPOS} from '@hxf/core';
 import {Propriedades} from './componentes/Propriedades';
 import {PainelFundacao} from './componentes/PainelFundacao';
 import {Premissas} from './componentes/Premissas';
@@ -67,6 +70,9 @@ export function App() {
   const [pagina, setPagina] = useState<'trabalho' | 'premissas' | 'alvenaria' | 'concreto' | 'fundacoes' | 'entregaveis'>('trabalho');
   const [linhaElev, setLinhaElev] = useState<string | null>(null);
   const [assistente, setAssistente] = useState(false);
+  const [busca, setBusca] = useState(false);
+  /** busca levada à página de Premissas (comando de premissa no Ctrl K) */
+  const [buscaPremissa, setBuscaPremissa] = useState('');
   const [quadrante, setQuadrante] = useState<ModoQuadrante>(quadranteSalvo);
   // medidas das portas e janelas a lançar: preferência de quem lança, guardada no navegador
   const [medAb, setMedAb] = useState<MedidasAberturas>(() => { try { return {...MEDIDAS_PADRAO, ...JSON.parse(localStorage.getItem('hxf-web-aberturas') ?? '{}')}; } catch { return MEDIDAS_PADRAO; } });
@@ -136,7 +142,7 @@ export function App() {
         else if (k === 'y' || (k === 'z' && e.shiftKey)) { e.preventDefault(); ed.refazer(); }
         return;
       }
-      if (e.altKey || pend.aberta || assistente || pagina !== 'trabalho') return;
+      if (e.altKey || pend.aberta || assistente || busca || pagina !== 'trabalho') return;
       if (e.key === 'Escape') {
         if (planta.emAndamento) planta.cancelar();
         else if (ferramenta !== 'selecionar') setFerramenta('selecionar');
@@ -153,7 +159,7 @@ export function App() {
     };
     window.addEventListener('keydown', tecla);
     return () => window.removeEventListener('keydown', tecla);
-  }, [vista, R.maxC, ed, planta, ferramenta, setFerramenta, sel, excluirSel, pend.aberta, emFundacao, pagina, assistente, alternarQuadrante]);
+  }, [vista, R.maxC, ed, planta, ferramenta, setFerramenta, sel, excluirSel, pend.aberta, emFundacao, pagina, assistente, busca, alternarQuadrante]);
 
   /** `arquivo`: de onde o projeto veio (nada para exemplos e assistente, que começam sem arquivo) */
   const carregar = (bruto: unknown, arquivo: ArquivoSalvo = {nome: '', caminho: null}) => {
@@ -197,7 +203,8 @@ export function App() {
     const tecla = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
       const k = e.key.toLowerCase();
-      if (k === 's') { e.preventDefault(); void atalhos.current.salvar(e.shiftKey && plataforma.desktop); }
+      if (k === 'k') { e.preventDefault(); setBusca(b => !b); }
+      else if (k === 's') { e.preventDefault(); void atalhos.current.salvar(e.shiftKey && plataforma.desktop); }
       else if (k === 'o') { e.preventDefault(); void atalhos.current.abrir(); }
     };
     window.addEventListener('keydown', tecla);
@@ -226,27 +233,50 @@ export function App() {
     else if (d === 'nivel-fundacao') { setPagina('trabalho'); irPara('fundacao'); }
     else if (d === 'alvenaria' || d === 'concreto' || d === 'fundacoes' || d === 'entregaveis') { setPagina(d); setEtapa(d); }
   }};
+  /** itens do Ctrl K: etapas, vistas, ferramentas, paredes de todos os pavimentos, premissas e arquivo */
+  const escolherEtapa = (e: EtapaId) => {
+    setEtapa(e);
+    if (e === 'alvenaria' || e === 'concreto' || e === 'fundacoes' || e === 'entregaveis') { setPagina(e); return; }
+    setPagina('trabalho');
+    if (e === 'paginacao') { setFundacao(false); setVista('fiadas'); }
+    else if (e === 'lancamento') { if (fundacao) irPara(S.floors[0].id); setVista('planta'); }
+    else setPend({aberta: true, filtro: null});
+  };
+  const comandos = useMemo<ItemComando[]>(() => {
+    const out: ItemComando[] = [];
+    A.etapas.forEach(e => out.push({id: 'etapa-' + e.id, grupo: 'Etapas', rotulo: e.nome, detalhe: e.resumo, icone: 'ok', executar: () => escolherEtapa(e.id)}));
+    ([['planta', 'Planta', '1'], ['fiadas', 'Fiadas', '2'], ['3d', 'Vista 3D', '3'], ['elevacao', 'Elevação', '4']] as const).forEach(([v, r, t]) =>
+      out.push({id: 'vista-' + v, grupo: 'Vistas', rotulo: r, atalho: t, icone: v, executar: () => { setPagina('trabalho'); setVista(v); }}));
+    FERRAMENTAS.filter(x => x.id !== 'selecionar').forEach(x => out.push({id: 'ferr-' + x.id, grupo: 'Ferramentas', rotulo: `${x.rotulo}${x.grupo ? ` (${x.grupo.toLowerCase()})` : ''}`, atalho: x.tecla, icone: x.id, chaves: x.dica,
+      executar: () => { setPagina('trabalho'); if (fundacao) irPara(S.floors[0].id); setFerramenta(x.id); }}));
+    for (const x of S.floors) for (const l of A.pag[x.id]?.lines ?? [])
+      out.push({id: `par-${x.id}-${l.key}`, grupo: 'Paredes', rotulo: `Parede ${l.label}${l.kind === 'vedacao' ? ' (vedação)' : ''}`, detalhe: `${x.name} · ${fmt(l.L)} cm`, icone: l.kind === 'vedacao' ? 'vedacao' : 'parede', chaves: l.names.join(' '),
+        executar: () => { setFundacao(false); setPav(x.id); setSel({tipo: 'parede', id: l.ids[0]!}); setPagina('trabalho'); setVista('planta'); }});
+    for (const p of visiveis(S)) out.push({id: 'prem-' + p.id, grupo: 'Premissas', rotulo: p.rotulo, detalhe: GRUPOS.find(g => g.id === p.grupo)?.nome, icone: 'menu', chaves: `${p.norma ?? ''} ${p.ajuda ?? ''}`,
+      executar: () => { setBuscaPremissa(p.rotulo); setPagina('premissas'); }});
+    out.push({id: 'cmd-pend', grupo: 'Comandos', rotulo: 'Abrir pendências', detalhe: `${A.pendencias.length}`, icone: 'menu', executar: () => setPend({aberta: true, filtro: null})});
+    out.push({id: 'cmd-salvar', grupo: 'Comandos', rotulo: 'Salvar', atalho: 'Ctrl S', icone: 'arquivo', executar: () => { void salvar(); }});
+    out.push({id: 'cmd-abrir', grupo: 'Comandos', rotulo: 'Abrir projeto', atalho: 'Ctrl O', icone: 'arquivo', executar: () => { void abrir(); }});
+    out.push({id: 'cmd-novo', grupo: 'Comandos', rotulo: 'Novo projeto (assistente)', icone: 'arquivo', executar: () => { void podeDescartar().then(ok => { if (ok) setAssistente(true); }); }});
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [A, S, fundacao]);
   const linhaE = vista === 'elevacao' ? (R.lines.find(l => sel?.tipo === 'parede' && l.ids.includes(sel.id)) ?? R.lines.find(l => l.key === linhaElev) ?? R.lines[0] ?? null) : null;
   const nPend = A.pendencias.length, nPav = S.floors.reduce((a: number, x: any) => a + (x.repeat || 1), 0);
   const dica = listaFerr.find(x => x.id === ferramenta) ?? listaFerr[0]!;
   const cursor = planta.previa.cursor;
   return (
+    <Tooltip.Provider delayDuration={300}>
     <div className="app">
       <Cabecalho nome={S.meta?.descricao || 'Projeto sem nome'} detalhe={`família ${S.config.family} · ${nPav} pavimento(s) · cálculo ${CALC_VERSION}${calculando ? ' · calculando…' : ''}`}
         alterado={alterado} aoAbrir={() => { void abrir(); }}
         aoSalvarComo={plataforma.desktop ? () => { void salvar(true); } : undefined}
         recentes={plataforma.desktop ? recentes : undefined} aoRecente={c => { void abrirRecente(c); }}
-        aoPremissas={() => setPagina(x => x === 'premissas' ? 'trabalho' : 'premissas')} premissas={pagina === 'premissas'}
+        aoPremissas={() => { setBuscaPremissa(''); setPagina(x => x === 'premissas' ? 'trabalho' : 'premissas'); }} premissas={pagina === 'premissas'} aoBuscar={() => setBusca(true)}
         aoExemplo={k => k === 'assistente' ? void podeDescartar().then(ok => { if (ok) setAssistente(true); }) : void abrirModelo(k === 'vazio' ? {config: S.config, floors: [{id: 'F1', name: 'Térreo', repeat: 1}], meta: {descricao: 'Projeto novo'}} : EXEMPLOS[k])} aoSalvar={() => { void salvar(); }} />
-      <BarraEtapas etapas={A.etapas} atual={etapa} aoEscolher={e => {
-        setEtapa(e);
-        if (e === 'alvenaria' || e === 'concreto' || e === 'fundacoes' || e === 'entregaveis') { setPagina(e); return; }
-        setPagina('trabalho');
-        if (e === 'paginacao') { setFundacao(false); setVista('fiadas'); }
-        else if (e === 'lancamento') { if (fundacao) irPara(S.floors[0].id); setVista('planta'); }
-        else setPend({aberta: true, filtro: null});
-      }} />
-      {pagina === 'premissas' ? <Premissas S={S} trocar={ed.trocar} aoFechar={() => setPagina('trabalho')} />
+      {/* em Premissas nenhuma etapa fica marcada (antes ficava a última escolhida) */}
+      <BarraEtapas etapas={A.etapas} atual={pagina === 'premissas' ? null : etapa} aoEscolher={escolherEtapa} />
+      {pagina === 'premissas' ? <Premissas key={buscaPremissa} S={S} trocar={ed.trocar} buscaInicial={buscaPremissa} aoFechar={() => setPagina('trabalho')} />
       : pagina !== 'trabalho' ? (
         <main className="pagina-resultado" aria-label={`Resultado: ${pagina}`}>
           {pagina === 'alvenaria' ? <PaginaAlvenaria {...propsPagina} /> : pagina === 'concreto' ? <PaginaConcreto {...propsPagina} />
@@ -260,8 +290,6 @@ export function App() {
         <section className="palco" aria-label="Desenho">
           {(erro || A.calculoBloqueado) && <div className="aviso-escopo" role="status">{erro ?? A.calculoBloqueado}</div>}
           <div className="barra-vista">
-            <TituloVista n={{planta: 1, fiadas: 2, '3d': 3, elevacao: 4}[vista]} nome={{planta: emFundacao ? 'Fundação' : 'Planta', fiadas: 'Fiadas', '3d': 'Vista 3D', elevacao: 'Elevação'}[vista]}
-              detalhe={vista === '3d' ? `${nPav} pavimento(s)` : vista === 'elevacao' ? (linhaE ? `Parede ${linhaE.label}, ${f.name}` : f.name) : vista === 'fiadas' ? `${f.name}, fiada ${fiada} de ${R.maxC}` : emFundacao ? 'nível da fundação' : `${f.name}${nivel ? `, ${nivel.name}` : ''}`} />
             <SeletorVista vista={vista} aoMudar={v => { setVista(v); if (v !== 'planta') { setFerramenta('selecionar'); if (fundacao) { setFundacao(false); setSel(null); } } }} />
             {vista !== '3d' && <SeletorNivel pavs={S.floors} ativo={f.id} fundacao={emFundacao} comFundacao={vista === 'planta'} aoMudar={irPara}
               niveis={f.niveis} nivel={nivel?.id ?? null} aoNivel={id => { setNivelId(id); setSel(null); planta.cancelar(); }} />}
@@ -315,12 +343,10 @@ export function App() {
               : vista === 'planta' ? <span>{nivel ? <b style={{color: 'var(--vermelho)'}}>Lançando em {nivel.name} (+{fmt(nivel.z)} cm) · </b> : null}{planta.etapaQuadrante ?? dica.dica}</span>
               : <span>Arraste para girar · roda do mouse: zoom · clique numa parede ou elemento para editar</span>}
             {cursor && vista === 'planta' && <span className="num" style={{color: 'var(--texto)'}}>x {fmt(cursor.x)} · y {fmt(cursor.y)} cm</span>}
-            <button type="button" className={`bt-pend ${nPend ? '' : 'zero'}`} onClick={() => setPend({aberta: true, filtro: null})}>{nPend ? `${nPend} pendência(s)` : 'Sem pendências'}</button>
+            <button type="button" className={`bt-pend ${nPend ? (A.pendencias.some(p => p.gravidade === 'bloqueia') ? 'bloqueia' : '') : 'zero'}`} onClick={() => setPend({aberta: true, filtro: null})}>{nPend ? `${nPend} ${nPend === 1 ? 'pendência' : 'pendências'}` : 'Sem pendências'}</button>
           </div>
         </section>
-        {/* painel-carimbo: faixa laranja com o contexto (como a faixa vertical do carimbo da prancha) */}
         <div className="moldura-lateral">
-        <div className="faixa-carimbo" aria-hidden><span>{vista === 'fiadas' ? `Paginação, fiada ${fiada} de ${R.maxC}` : vista === '3d' ? 'Vista 3D' : vista === 'elevacao' ? 'Elevação' : emFundacao ? 'Fundação' : `Lançamento, ${f.name}${nivel ? `, ${nivel.name}` : ''}`}</span></div>
         {vista === 'fiadas' && !sel ? <ListaFiadas R={R} fiada={fiada} aoEscolher={setFiada} />
           : vista === '3d' && !sel ? <PainelOpcoes3D op={op} aoMudar={o => setOp(x => ({...x, ...o}))} nFiadas={Math.max(...Object.values(A.pag).map(r => r.maxC)) * nPav} />
           : emFundacao || (vista === '3d' && sel && ehFundacao(sel.tipo)) ? <PainelFundacao sel={sel} A={A} S={S} setSel={setSel} editarFund={ed.editarFund} trocar={ed.trocar} aoSair={() => irPara(S.floors[0].id)} rotuloVoltar={vista === '3d' ? 'Opções do 3D' : undefined} />
@@ -332,6 +358,8 @@ export function App() {
       {assistente && <Assistente aoFechar={() => setAssistente(false)} aoCriar={N => { carregar(N); setAssistente(false); setPagina('trabalho'); setFundacao(false); setVista('planta'); }} />}
       {pend.aberta && <Pendencias lista={A.pendencias} filtro={pend.filtro} aoFechar={() => setPend({aberta: false, filtro: null})}
         aoIrPara={p => { irParede(p); setFerramenta('selecionar'); setPend({aberta: false, filtro: null}); }} />}
+      <Comandos aberto={busca} aoMudar={setBusca} itens={comandos} />
     </div>
+    </Tooltip.Provider>
   );
 }

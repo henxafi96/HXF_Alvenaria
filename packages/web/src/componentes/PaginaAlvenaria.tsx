@@ -4,6 +4,7 @@
  * aqui só se organiza e se formata.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import {Notacao} from './ui';
 import {useState} from 'react';
 import {fmt, quantitativoAlvenaria, sincronizarAtivo} from '@hxf/core';
 import {FBK_LIST, matSpec, parseFiadas, type ContravergaAlvenaria, type Coxim, type LinhaVerif, type NivelMeta, type NivelResultado, type ResultadoAlvenaria, type VergaAlvenaria} from '@hxf/core/motor';
@@ -77,10 +78,10 @@ export function PaginaAlvenaria({A, S, trocar, irPara, aoParede}: PropsPagina) {
     {t: 'n_k (kN/m)', v: r => f2(r.nG! + r.nQ!), num: true, ess: false},
     {t: 'σ_d (MPa)', v: r => f3(r.sd), num: true},
     {t: 'λ / R', v: r => `${f2(r.lam)} / ${f3(r.R)}`, ess: false},
-    {t: eco ? 'f_pk nec.' : 'f_bk mín.', v: r => eco ? f3(r.fpkReq) : r.graute ? <Situacao tom="arm">{r.graute === 1 ? 'graute em todos os furos' : 'graute a cada 2 furos'}</Situacao> : !r.okC ? <Situacao tom="nok">f_pk {f3(r.fpkReq)}</Situacao> : (r.fbk ?? '> 24')},
+    {t: eco ? 'f_pk nec.' : 'f_bk mín.', v: r => eco ? f3(r.fpkReq) : r.graute ? <Situacao tom="arm">{r.graute === 1 ? 'graute em todos os furos' : 'graute a cada 2 furos'}</Situacao> : !r.okC ? <Situacao tom="nok">f<sub>pk</sub> {f3(r.fpkReq)}</Situacao> : (r.fbk ?? '> 24')},
     {t: 'Vento fora do plano', v: r => r.fora ? (r.fora.tens > r.fora.ftd ? <Situacao tom="arm">{r.foraBar}</Situacao> : `${f3(r.fora.tens)} ≤ ${f3(r.fora.ftd)}`) : '—', ess: false},
     {t: 'Cisalhamento', v: r => !r.plano ? '—' : r.plano.hor ? <Situacao tom="arm">{r.plano.hor.txt}</Situacao> : `${f3(r.plano.tau)} ≤ ${f3(r.plano.fvd)}`, ess: false},
-    {t: 'Flexão no plano', v: r => r.plano ? (r.plano.As ? <Situacao tom="arm">A_s {f2(r.plano.As)} cm²/borda</Situacao> : 'sem tração') : '—', ess: false},
+    {t: 'Flexão no plano', v: r => r.plano ? (r.plano.As ? <Situacao tom="arm">A<sub>s</sub> {f2(r.plano.As)} cm²/borda</Situacao> : 'sem tração') : '—', ess: false},
     {t: 'Situação', v: r => !r.ok ? <Situacao tom="nok">não atende</Situacao> : r.checks.some((c) => c.arm) ? <Situacao tom="arm">armar</Situacao> : <Situacao tom="ok">OK</Situacao>},
     {t: '', v: r => <button type="button" className="bt-link" onClick={e => { e.stopPropagation(); aoParede(r.p.l?.label ?? r.p.name); }}>na planta</button>}
   ];
@@ -153,7 +154,7 @@ export function PaginaAlvenaria({A, S, trocar, irPara, aoParede}: PropsPagina) {
             {Object.keys(S.calc.matLv || {}).length > 0 && <button type="button" className="bt-secundario" onClick={() => { const N = JSON.parse(JSON.stringify(S)); N.calc.matLv = {}; trocar(N); }}>Voltar tudo ao automático</button>}
           </div>
           <div className="rolagem"><table className="ct">
-            <thead><tr><th>Nível</th><th>f_bk do bloco</th><th className="num">f_a argamassa</th><th className="num">f_gk graute</th><th className="num">f_pk prisma oco</th><th className="num">f_pk* prisma cheio</th><th>Governa</th><th>Conferência</th></tr></thead>
+            <thead><tr><th>Nível</th><th>f<sub>bk</sub> do bloco</th><th className="num">f<sub>a</sub> argamassa</th><th className="num">f<sub>gk</sub> graute</th><th className="num">f<sub>pk</sub> prisma oco</th><th className="num">f<sub>pk</sub>* prisma cheio</th><th>Governa</th><th>Conferência</th></tr></thead>
             <tbody>{levels.slice().reverse().map(Lv => {
               const T = matSpec(Lv.fbkReq!), bad = (Lv.matChecks ?? []).filter((c) => !c.ok);
               return <tr key={Lv.lkey}>
@@ -167,7 +168,7 @@ export function PaginaAlvenaria({A, S, trocar, irPara, aoParede}: PropsPagina) {
               </tr>;
             })}</tbody>
           </table></div>
-          <p className="nota">f_k = 0,7·f_pk. Valores indicativos pela tabela de referência (Parsekian &amp; Medeiros, Tabela 3.2), a confirmar na caracterização prévia e no controle da obra (NBR 16868-2 e -3).</p>
+          <p className="nota">f<sub>k</sub> = 0,7·f<sub>pk</sub>. Valores indicativos pela tabela de referência (Parsekian &amp; Medeiros, Tabela 3.2), a confirmar na caracterização prévia e no controle da obra (NBR 16868-2 e -3).</p>
         </section>
       )}
       <Tabela<LinhaVerif> titulo={`Paredes${levels.length > 1 ? ` · ${L!.name}` : ''}`} linhas={L?.rows ?? []} colunas={colParedes} chave={r => r.p.key ?? r.p.name}
@@ -222,11 +223,11 @@ function MemoParede({r, L, R, eco}: {r: LinhaVerif; L: NivelResultado; R: Result
   return (
     <div className="memo">
       <div><b>{p.name}</b>: trecho de {f2(p.a)} a {f2(p.b)} cm do eixo, L = {f2(p.L)} m, t = {f2(p.t * 100)} cm{p.group ? `, grupo ${p.group.name}` : ''}.</div>
-      <div>Cargas acumuladas no trecho: G = {f2(r.NG)} kN, Q = {f2(r.NQ)} kN → na base de {L.name}: n_g = {f2(r.nG)} kN/m, n_q = {f2(r.nQ)} kN/m{P.grupos ? ' (homogeneizado no grupo)' : ''}.</div>
-      <div>Compressão: <code>σ_d = 1,4(n_g + n_q)/t = {f3(r.sd)} MPa</code>; <code>λ = {f2(r.h! * 100)}/{f2(p.t * 100)} = {f2(r.lam)}</code>; <code>R = 1 − (λ/40)³ = {f3(r.R)}</code>; <code>f_pk ≥ σ_d·γm/(0,7·R) = {f3(r.fpkReq)} MPa</code>{eco ? '' : ` → f_bk ${r.fbk || '> 24'} MPa; o nível adota f_bk ${R.levels[L.i - 1]!.fbkReq} MPa`}.</div>
-      {r.fora && <div>Vento fora do plano (faixa de 1 m biapoiada): <code>w = {f3(r.fora.w)} kN/m²</code>, <code>M_k = w·h²/8 = {f3(r.fora.Mk)} kN·m/m</code>; tração <code>σ_t = {f3(r.fora.tens)} MPa</code> vs <code>f_td = {f3(r.fora.ftd)} MPa</code>{r.foraBar ? ` → armar: ${r.foraBar}` : ''}.</div>}
-      {r.plano && <div>Contraventamento{p.lat ? ` (direção ${String(p.lat.dir).toUpperCase()}, ${f2(p.lat.share * 100)}% da rigidez)` : ''}: <code>V_k = {f2(r.plano.V)} kN</code>, <code>M_k = {f2(r.plano.M)} kN·m</code>; <code>τ_vd = {f3(r.plano.tau)} ≤ f_vd = {f3(r.plano.fvd)} MPa</code>{r.plano.As ? `; A_s = ${f2(r.plano.As)} cm² em cada extremidade` : ''}.</div>}
-      {r.checks.map((c, i) => <div key={i} className={c.ok ? (c.arm ? 'arm' : 'ok') : 'nok'}>{c.ok ? (c.arm ? '◐' : '✓') : '✗'} <b>{c.k}</b>: {c.txt}</div>)}
+      <div>Cargas acumuladas no trecho: G = {f2(r.NG)} kN, Q = {f2(r.NQ)} kN → na base de {L.name}: n<sub>g</sub> = {f2(r.nG)} kN/m, n<sub>q</sub> = {f2(r.nQ)} kN/m{P.grupos ? ' (homogeneizado no grupo)' : ''}.</div>
+      <div>Compressão: <code>σ<sub>d</sub> = 1,4(n<sub>g</sub> + n<sub>q</sub>)/t = {f3(r.sd)} MPa</code>; <code>λ = {f2(r.h! * 100)}/{f2(p.t * 100)} = {f2(r.lam)}</code>; <code>R = 1 − (λ/40)³ = {f3(r.R)}</code>; <code>f<sub>pk</sub> ≥ σ<sub>d</sub>·γm/(0,7·R) = {f3(r.fpkReq)} MPa</code>{eco ? '' : ` → f_bk ${r.fbk || '> 24'} MPa; o nível adota f_bk ${R.levels[L.i - 1]!.fbkReq} MPa`}.</div>
+      {r.fora && <div>Vento fora do plano (faixa de 1 m biapoiada): <code>w = {f3(r.fora.w)} kN/m²</code>, <code>M<sub>k</sub> = w·h²/8 = {f3(r.fora.Mk)} kN·m/m</code>; tração <code>σ<sub>t</sub> = {f3(r.fora.tens)} MPa</code> vs <code>f<sub>td</sub> = {f3(r.fora.ftd)} MPa</code>{r.foraBar ? ` → armar: ${r.foraBar}` : ''}.</div>}
+      {r.plano && <div>Contraventamento{p.lat ? ` (direção ${String(p.lat.dir).toUpperCase()}, ${f2(p.lat.share * 100)}% da rigidez)` : ''}: <code>V<sub>k</sub> = {f2(r.plano.V)} kN</code>, <code>M<sub>k</sub> = {f2(r.plano.M)} kN·m</code>; <code>τ<sub>vd</sub> = {f3(r.plano.tau)} ≤ f<sub>vd</sub> = {f3(r.plano.fvd)} MPa</code>{r.plano.As ? `; A_s = ${f2(r.plano.As)} cm² em cada extremidade` : ''}.</div>}
+      {r.checks.map((c, i) => <div key={i} className={c.ok ? (c.arm ? 'arm' : 'ok') : 'nok'}>{c.ok ? (c.arm ? '◐' : '✓') : '✗'} <b><Notacao t={c.k} /></b>: <Notacao t={c.txt} /></div>)}
     </div>
   );
 }
@@ -236,12 +237,12 @@ function MemoVerga({v, R, apoio}: {v: VergaAlvenaria; R: ResultadoAlvenaria; apo
   return (
     <div className="memo">
       <div><b>{v.name}</b>: {v.viaViga ? `a verga é a própria viga de concreto ${v.viaViga}` : `verga com ${r.n} fiada(s), b = ${f2(v.l.t)} cm, h = ${f2(r.hv)} cm, d = ${f2(r.hv - R.P.cob)} cm`}.</div>
-      <div>Cargas (kN/m): peso próprio {f2(r.qSelf)}; parede acima {f2(r.qWall)}{r.arch ? ' (efeito arco)' : ''}; laje {f2(r.qSlab)}. <code>q_d = {f2(r.qd)} kN/m</code>, <code>ℓ_ef = {f2(r.lef)} m</code>, <code>M_d = {f2(r.Md / 100)} kN·m</code>, <code>V_d = {f2(r.Vd)} kN</code>.</div>
-      {!v.viaViga && r.vento && <div>Vento (pórtico equivalente): na faixa sobre a abertura <code>M_k = {f2(r.vento.M)} kN·m</code>, <code>V_k = {f2(r.vento.V)} kN</code>; o momento vai para a faixa inteira de {f2(r.vento.faixa)} cm, com a barra da verga como tirante (<code>T_d = {f2(r.vento.T)} kN</code>, compressão em {f2(r.vento.y)} cm{r.vento.vigaParede ? <>; viga-parede, NBR 16868-1, 11.3.6: <code>z = 2/3·h ≤ 0,7·L = {f2(r.vento.vigaParede.z)} cm</code>, compressão ≤ <code>2·(d − z) = {f2(r.vento.vigaParede.yMax)} cm</code>{r.vento.vigaParede.juntas.juntas ? <>; armar {r.vento.vigaParede.juntas.juntas} junta(s) a partir da face inferior, até {f2(r.vento.vigaParede.juntas.zona)} cm, com <code>A_s ≥ {f3(r.vento.vigaParede.juntas.AsJunta)} cm²</code> cada{r.vento.vigaParede.juntas.barras ? <> → <b>{r.vento.vigaParede.juntas.barras.txt}</b></> : null}</> : null}</> : null}){best.AsVento ? <> e <code>A_s ≥ {f3(best.AsVento)} cm²</code></> : null}; momento negativo nas pontas <code>{f2(r.vento.Msup / 100)} kN·m</code>: {r.vento.sup.txt}.</div>}
-      {!v.viaViga && best.vigaParede && <div>Viga-parede (NBR 16868-1, 11.3.6: <code>ℓ_ef/h = {f2(best.vigaParede.lef / r.hv)} {'<'} 3</code>): braço <code>z = 2/3·h ≤ 0,7·L = {f2(best.vigaParede.z)} cm</code>; compressão no topo <code>y = {f2(best.vigaParede.yNec)} ≤ 2·(d − z) = {f2(best.vigaParede.yDisp)} cm</code>{best.vigaParede.juntas.juntas ? <>; armar {best.vigaParede.juntas.juntas} junta(s) a partir da face inferior, até {f2(best.vigaParede.juntas.zona)} cm, com <code>A_s ≥ {f3(best.vigaParede.juntas.AsJunta)} cm²</code> cada{best.vigaParede.juntas.barras ? <> → <b>{best.vigaParede.juntas.barras.txt}</b></> : null}</> : null}.</div>}
-      {!v.viaViga && best.x != null && <div>Flexão: <code>f_d = {f3(best.fd! * 10)} MPa</code>; <code>M_Rd,máx = {f2(best.Mmax! / 100)} kN·m</code>; <code>A_s = {f3(best.AsCalc)} cm²</code> (mín. {f3(best.AsMin)}).</div>}
-      {!v.viaViga && best.tau != null && !best.cis && <div>Cisalhamento: <code>τ_vd = {f3(best.tau)} ≤ f_vd = {f3(best.fvd)} MPa</code>.</div>}
-      {!v.viaViga && best.cis && <div>Cisalhamento (2 ou mais fiadas, estribo obrigatório, NBR 16868-1, 11.4.3): <code>τ_vd = {f3(best.tau)} MPa</code>, <code>f_vd = {f3(best.fvd)} MPa</code>; <code>V_a = {f2(best.cis.Va)} kN</code>, <code>V_s = {f2(best.cis.Vs)} kN</code> (máx. {f2(best.cis.VsMax)}); <code>A_sw/s = {(best.est?.aswNec ?? best.cis.asw).toFixed(4).replace('.', ',')} cm²/cm</code> (mín. {best.cis.aswMin.toFixed(4).replace('.', ',')}), <code>s ≤ {f2(best.cis.sMax)} cm</code>{best.est ? <> → <b>{best.est.txt}</b> ({best.est.aco})</> : null}.</div>}
+      <div>Cargas (kN/m): peso próprio {f2(r.qSelf)}; parede acima {f2(r.qWall)}{r.arch ? ' (efeito arco)' : ''}; laje {f2(r.qSlab)}. <code>q<sub>d</sub> = {f2(r.qd)} kN/m</code>, <code>ℓ<sub>ef</sub> = {f2(r.lef)} m</code>, <code>M<sub>d</sub> = {f2(r.Md / 100)} kN·m</code>, <code>V<sub>d</sub> = {f2(r.Vd)} kN</code>.</div>
+      {!v.viaViga && r.vento && <div>Vento (pórtico equivalente): na faixa sobre a abertura <code>M<sub>k</sub> = {f2(r.vento.M)} kN·m</code>, <code>V<sub>k</sub> = {f2(r.vento.V)} kN</code>; o momento vai para a faixa inteira de {f2(r.vento.faixa)} cm, com a barra da verga como tirante (<code>T<sub>d</sub> = {f2(r.vento.T)} kN</code>, compressão em {f2(r.vento.y)} cm{r.vento.vigaParede ? <>; viga-parede, NBR 16868-1, 11.3.6: <code>z = 2/3·h ≤ 0,7·L = {f2(r.vento.vigaParede.z)} cm</code>, compressão ≤ <code>2·(d − z) = {f2(r.vento.vigaParede.yMax)} cm</code>{r.vento.vigaParede.juntas.juntas ? <>; armar {r.vento.vigaParede.juntas.juntas} junta(s) a partir da face inferior, até {f2(r.vento.vigaParede.juntas.zona)} cm, com <code>A<sub>s</sub> ≥ {f3(r.vento.vigaParede.juntas.AsJunta)} cm²</code> cada{r.vento.vigaParede.juntas.barras ? <> → <b>{r.vento.vigaParede.juntas.barras.txt}</b></> : null}</> : null}</> : null}){best.AsVento ? <> e <code>A<sub>s</sub> ≥ {f3(best.AsVento)} cm²</code></> : null}; momento negativo nas pontas <code>{f2(r.vento.Msup / 100)} kN·m</code>: {r.vento.sup.txt}.</div>}
+      {!v.viaViga && best.vigaParede && <div>Viga-parede (NBR 16868-1, 11.3.6: <code>ℓ<sub>ef</sub>/h = {f2(best.vigaParede.lef / r.hv)} {'<'} 3</code>): braço <code>z = 2/3·h ≤ 0,7·L = {f2(best.vigaParede.z)} cm</code>; compressão no topo <code>y = {f2(best.vigaParede.yNec)} ≤ 2·(d − z) = {f2(best.vigaParede.yDisp)} cm</code>{best.vigaParede.juntas.juntas ? <>; armar {best.vigaParede.juntas.juntas} junta(s) a partir da face inferior, até {f2(best.vigaParede.juntas.zona)} cm, com <code>A<sub>s</sub> ≥ {f3(best.vigaParede.juntas.AsJunta)} cm²</code> cada{best.vigaParede.juntas.barras ? <> → <b>{best.vigaParede.juntas.barras.txt}</b></> : null}</> : null}.</div>}
+      {!v.viaViga && best.x != null && <div>Flexão: <code>f<sub>d</sub> = {f3(best.fd! * 10)} MPa</code>; <code>M<sub>Rd,máx</sub> = {f2(best.Mmax! / 100)} kN·m</code>; <code>A<sub>s</sub> = {f3(best.AsCalc)} cm²</code> (mín. {f3(best.AsMin)}).</div>}
+      {!v.viaViga && best.tau != null && !best.cis && <div>Cisalhamento: <code>τ<sub>vd</sub> = {f3(best.tau)} ≤ f<sub>vd</sub> = {f3(best.fvd)} MPa</code>.</div>}
+      {!v.viaViga && best.cis && <div>Cisalhamento (2 ou mais fiadas, estribo obrigatório, NBR 16868-1, 11.4.3): <code>τ<sub>vd</sub> = {f3(best.tau)} MPa</code>, <code>f<sub>vd</sub> = {f3(best.fvd)} MPa</code>; <code>V<sub>a</sub> = {f2(best.cis.Va)} kN</code>, <code>V<sub>s</sub> = {f2(best.cis.Vs)} kN</code> (máx. {f2(best.cis.VsMax)}); <code>A<sub>sw</sub>/s = {(best.est?.aswNec ?? best.cis.asw).toFixed(4).replace('.', ',')} cm²/cm</code> (mín. {best.cis.aswMin.toFixed(4).replace('.', ',')}), <code>s ≤ {f2(best.cis.sMax)} cm</code>{best.est ? <> → <b>{best.est.txt}</b> ({best.est.aco})</> : null}.</div>}
       {!v.viaViga && !v.canaleta && <div>{best.ok ? <>Solução: <b>{best.sol!.txt}</b>{best.est ? <> + <b>{best.est.txt}</b></> : null}, prolongar {f2(apoio)} cm além de cada lado do vão.</> : <>Não atende em alvenaria ({r.r.why}) → verga de concreto.</>}</div>}
     </div>
   );
