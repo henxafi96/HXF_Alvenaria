@@ -280,8 +280,8 @@ export function designBeam(Md: number, Vd: number, b: number, h: number, fd: num
   // viga-parede (NBR 16868-1, 11.3.6; Bastos 10.4.6): o M_Rd,máx de cima continua valendo (a favor da segurança)
   if (vao && ehVigaParede(vao.lef, h)) {
     const vp = armaduraVigaParede({Md: Md / 100, b, h, d, vao: vao.vao, fd: fd * 10, fyd: fyd * 10});
-    // mínima: fica a de viga, 0,15 %·b·d, maior que a de viga alta (0,10 %·b·d, 12.2), a favor da segurança (revisor)
-    z = vp.z; AsCalc = vp.AsCalc;
+    // mínima de viga alta, 0,10 %·b·d (12.2; decisão do revisor de 23/11/2026: seguir a norma)
+    z = vp.z; AsCalc = vp.AsCalc; AsMin = vp.AsMin;
     res.vigaParede = {lef: vao.lef, vao: vao.vao, z: vp.z, yNec: vp.yNec, yDisp: vp.yDisp, juntas: armaduraJuntasVigaParede(b, d, vao.lef, vao.fiada)};
     if (!vp.ok) { Object.assign(res, {x, z, fyd, AsCalc, AsMin, As: Math.max(AsCalc, AsMin)}); return {...res, ok: false, why: vp.why}; }
   }

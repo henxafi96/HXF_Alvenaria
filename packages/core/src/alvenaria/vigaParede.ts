@@ -9,6 +9,8 @@
  * - Armadura mínima de viga alta: 0,10 %·b·d (12.2), contando toda a armadura longitudinal até 0,5·d.
  * - Recomendação: armadura em cada junta horizontal da face inferior até min(0,5·d; 0,5·L_ef), com área mínima de
  *   0,04 % da seção (aqui, a seção de alvenaria de cada junta: t × altura da fiada; ver `armaduraJuntasVigaParede`).
+ *   Por decisão do revisor (23/11/2026) ela entra no detalhamento e na relação do aço: duas barras por junta, uma em
+ *   cada septo longitudinal, com Φ ≤ 6,3 mm (12.4).
  *
  * Unidades (unidades.ts): dimensões em cm, forças em kN, momentos em kN·m, tensões em MPa, áreas em cm².
  */
@@ -66,6 +68,15 @@ export interface JuntasVigaParede {
   /** altura da zona inferior com armadura nas juntas: min(0,5·d; 0,5·L_ef) */ zona: Cm;
   /** juntas horizontais dentro da zona, contadas a partir da face inferior da viga */ juntas: number;
   /** área mínima por junta: 0,04 % de t × altura da fiada */ AsJunta: Cm2;
+  /** barras de cada junta: duas, a menor bitola até 6,3 mm que atende */ barras: BarrasJunta | null;
+}
+export interface BarrasJunta { n: number; phi: number; A: Cm2; txt: string; }
+/** bitolas para junta de assentamento (NBR 16868-1, 12.4: Φ ≤ 6,3 mm), mm → cm² */
+const BITOLAS_JUNTA: [number, Cm2][] = [[4.2, 0.139], [5, 0.196], [6.3, 0.312]];
+/** duas barras por junta (uma em cada septo), a menor bitola com 2·A ≥ A_s; null se nem 2Ø6,3 atende */
+export function barrasDeJunta(As: Cm2): BarrasJunta | null {
+  const b = BITOLAS_JUNTA.find(([, A]) => 2 * A >= As - 1e-9);
+  return b ? {n: 2, phi: b[0], A: 2 * b[1], txt: `2Ø${String(b[0]).replace('.', ',')} ${b[0] <= 5 ? 'CA-60' : 'CA-50'}`} : null;
 }
 /**
  * Armadura recomendada nas juntas da face inferior (NBR 16868-1, 11.3.6): em cada junta horizontal até
@@ -77,5 +88,6 @@ export interface JuntasVigaParede {
 export function armaduraJuntasVigaParede(t: Cm, d: Cm, lef: Cm, fiada: Cm): JuntasVigaParede {
   const zona = Math.min(0.5 * d, 0.5 * lef);
   const juntas = fiada > 0 ? Math.floor(zona / fiada + 1e-9) : 0;
-  return {zona, juntas, AsJunta: TAXA_JUNTA_VIGA_PAREDE * t * fiada};
+  const AsJunta = TAXA_JUNTA_VIGA_PAREDE * t * fiada;
+  return {zona, juntas, AsJunta, barras: juntas ? barrasDeJunta(AsJunta) : null};
 }
