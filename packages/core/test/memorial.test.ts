@@ -75,6 +75,10 @@ describe('memorial do projeto', () => {
     expect(assinatura).toBeGreaterThan(i);
     expect(AVISO_RESPONSABILIDADE).toContain('responsabilidade técnica pelo projeto são do usuário');
   });
+  it('altura efetiva: a hipótese conservadora (só trechos travados nas duas pontas) fica explícita (revisor, 22/11/2026)', () => {
+    const tudo = memorialDeCalculo(projeto('escada-patamar') as any, D, M).blocos.map(texto).join('\n');
+    expect(tudo).toMatch(/Hipótese conservadora adotada: o trecho com uma das pontas em abertura ou livre é verificado com h_e = h/);
+  });
   it('conclusão lista os elementos que não atendem (a viga VP1 do exemplo falha na ancoragem)', () => {
     const E: any = projeto('escada-patamar'), doc = memorialDeCalculo(E, D, M), tudo = doc.blocos.map(texto).join('\n');
     const falha = E.conc.beams.some((v: any) => v.checks.some((c: any) => !c.ok));

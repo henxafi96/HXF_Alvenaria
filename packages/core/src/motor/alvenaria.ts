@@ -12,6 +12,7 @@ import {fmt} from '../unidades';
 import {FBK_COMERCIAIS, TABELA_3_2, especificacao, faixaArgamassa} from '../alvenaria/materiais';
 import {armaduraParedeArmada, armaduraTracaoFlexao, balancoAba, fatorK, momentoSegundaOrdem, secaoComAbas, type Aba} from '../alvenaria/flexocompressao';
 import {verificarCargaConcentrada} from '../alvenaria/concentradas';
+import {alturaEfetiva, comprimentoMinimoTravamento} from '../alvenaria/compressao';
 import {paredeDoBloco, areaBarra, areaGrauteCanaleta, areaGrauteFuro, verificarAncoragemApoio, verificarArmaduraMaxima, verificarArmaduraMinimaParede, verificarCobrimento, verificarDiametro, verificarEspacoEntreBarras, type VerifDetalhe} from '../alvenaria/detalhamento';
 import {DILATACAO_MAXIMA, espacamentoMaximoJuntaControle, lerBarraTexto, taxaArmaduraHorizontal} from '../alvenaria/juntas';
 import {armaduraCisalhamento, escolherArmaduraHorizontal, escolherEstribo, fiadasCisalhamento, fiadasSemCanaleta, type EstriboAlvenaria, type ResultadoCisalhamento} from '../alvenaria/cisalhamento';
@@ -165,6 +166,11 @@ export interface ParamCalc {
    * grauteado. Ausente = ligado; false só reproduz o critério da 0.11.0 (1,2·f_pk* / γm, sem a tensão prévia).
    */
   concentradaNbr?: boolean;
+  /**
+   * altura efetiva com travamento lateral transversal (NBR 16868-1, 9.4.1 b, lote 4): h_e = min(h; 0,7·√(h·α_h·ℓ)) nos
+   * trechos com parede de travamento numa ou nas duas pontas. Ausente = ligado; false reproduz a 0.11.0 (h_e = h).
+   */
+  alturaEfetivaLateral?: boolean;
   [k: string]: unknown;
 }
 /** nome usado pelo módulo de concreto */
@@ -299,7 +305,7 @@ interface Nivel { i: number; f: Pav; F: PavimentoPreparado; r: number; name: str
 /** verificação de um painel num nível */
 export interface LinhaVerif {
   p: PainelCalc; NG: number; NQ: number; nG?: number; nQ?: number;
-  h?: number; lam?: number; R?: number; gmW?: number; checks: Verif[]; sd?: number; fpkReq?: number;
+  h?: number; /** altura efetiva com travamento lateral (9.4.1 b), quando menor que h, e quantas pontas travadas */ he?: number; travadas?: number; lam?: number; R?: number; gmW?: number; checks: Verif[]; sd?: number; fpkReq?: number;
   /** f_pk necessário com o trecho totalmente grauteado: K = 2,0 na flexão fora do plano (NBR 16868-1, 11.5.2) */ fpkReqG?: number;
   fora?: {w: number; Mk: number; sc: number; tens: number; ftd: number; AsM: number; sp: number | null;
     /** armadura necessária (cm²/m), antes da mínima do 12.2; AsM é a armadura a dispor */ AsNec?: number} | null; foraBar?: string;
@@ -368,6 +374,33 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
   const kArg = P.argLateral ? 0.8 : 1; // argamassa só em cordões laterais: −20% na resistência (manual, item 3.2)
   const nPav = (S.floors || []).reduce((a: number, f: Pav) => a + Math.max(1, f.repeat || 1), 0);
   const BIN = 5, CELL = 10;
+  /**
+   * ponta u (cm, no eixo da linha) do trecho travada por parede transversal estrutural (NBR 16868-1, 9.4.1): na ponta
+   * da linha ou num encontro, com a parede de travamento indo além da face da parede travada pelo menos h/5 e t, até a
+   * ponta dela ou uma abertura, de um dos lados
+   */
+  const pontaTravada = (l: LinhaPag, u: number, hcm: number): boolean => {
+    let xs: number | null = null, os: LinhaPag[] = [];
+    if (Math.abs(u + l.t / 2) < 2 && l.startO.length) { xs = 0; os = l.startO; }
+    else if (Math.abs(u - (l.L + l.t / 2)) < 2 && l.endO.length) { xs = l.L; os = l.endO; }
+    else { const nd = l.nodes.find(nd => Math.abs(nd.d - u) <= l.t / 2 + 2); if (nd) { xs = nd.d; os = nd.others; } }
+    if (xs == null) return false;
+    const [X, Y] = lineAt(l, xs, 0), min = comprimentoMinimoTravamento(hcm, l.t);
+    return os.some(o => {
+      if (o.o === l.o || o.kind !== 'estrutural') return false;
+      const sj = o.o === 'H' ? X - o.x1 : Y - o.y1;
+      const esq = Math.max(-o.t / 2, ...o.ops.filter(op => op.pos + op.w <= sj + 1).map(op => op.pos + op.w));
+      const dir = Math.min(o.L + o.t / 2, ...o.ops.filter(op => op.pos >= sj - 1).map(op => op.pos));
+      if (Math.max(sj - esq, dir - sj) - l.t / 2 < min - 1e-9) return false;
+      // a parede de travamento precisa estar travada em cima e embaixo (9.4.1): embaixo, a fundação ou a laje do
+      // pavimento; em cima, laje apoiada no topo ou viga de respaldo. Sem isso, não trava, e sai um aviso.
+      const topo = o.sup.some(x => Math.abs(x.s.level - o.top) <= 1) || o.cbeams.some(cb => cb.tipo === 'resp');
+      if (!topo) semTravamentoNoTopo.add(`${o.label}|${l.label}`);
+      return topo;
+    });
+  };
+  /** paredes que travariam outra pela geometria mas não têm travamento no topo (pares "travamento|travada") */
+  const semTravamentoNoTopo = new Set<string>();
   const out: ResultadoAlvenaria = {P, levels: [], floors: [], panels: [], vergas: [], contra: [], coxins: [], warnings: [], infl: {}, prep: {}, found: null, stairs: []};
   const W = (msg: string) => { if (!out.warnings.includes(msg)) out.warnings.push(msg); };
   const somaFaixas = (arr: Float64Array, Lm: number): [number, number] => { let t = 0, m = 0; arr.forEach((v, i) => { t += v; m += v * (i + 0.5) * BIN / 100; }); return [t - m / Lm, m / Lm]; };
@@ -630,16 +663,22 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
       // platibanda (pedido do dono de 12/11/2026): a laje principal apoiada abaixo do topo, sem laje no topo, trava a
       // parede; a altura efetiva do trecho de baixo vai até essa laje e o trecho acima é verificado como balanço
       const plat = alturaPlatibanda(p.l);
-      const h: number = (plat ? plat.laje : p.l.top) / 100, lam = h / t, R = 1 - Math.pow(lam / 40, 3);
+      const h: number = (plat ? plat.laje : p.l.top) / 100;
+      // NBR 16868-1, 9.4.1 b: h_e = min(h; 0,7·√(h·α_h·ℓ)), ℓ = comprimento do trecho. Decisão do revisor (22/11/2026),
+      // hipótese conservadora: só nos trechos com parede de travamento nas duas pontas (α_h = 1,0); o trecho com uma ponta
+      // em abertura ou livre fica com h_e = h (a norma não define painel com aberturas).
+      const trav = P.alturaEfetivaLateral === false ? 0 : [p.a, p.b].filter(u => pontaTravada(p.l, u, h * 100)).length;
+      const he: number = trav === 2 ? alturaEfetiva(h * 100, {alfaV: 1, alfaH: 1, l: p.L * 100}) / 100 : h;
+      const lam = he / t, R = 1 - Math.pow(lam / 40, 3);
       // casa térrea com alvenaria de 9 cm: γm = 3,0 e λ ≤ 30 (NBR 16868-1; manual, item 3.1)
       const terrea9 = nPav === 1 && t <= 0.095, gmW = terrea9 ? 3.0 : gm, lamMax = terrea9 ? 30 : 24;
-      Object.assign(r, {h, lam, R, gmW, checks: []});
+      Object.assign(r, {h, lam, R, gmW, checks: [], ...(he < h - 1e-9 ? {he, travadas: trav} : {})});
       const nd1 = g * (nG + nQ), nd2 = g * nG + g * 0.5 * nQ;
       r.sd = nd1 / t / 1000;
       let fpkReq = r.sd * gmW / (0.7 * R), fpkReqG = fpkReq;
       // K da flexão fora do plano com o trecho totalmente grauteado (11.5.2); a 0.11.0 usava 1,5 sempre
       const KG = P.flexoArmada === false ? 1.5 : 2.0;
-      r.checks.push({k: 'esbeltez', ok: lam <= lamMax + 1e-9, txt: `λ = ${fmt(h * 100)}/${fmt(t * 100)} = ${fmt(lam)} ≤ ${lamMax}${terrea9 ? ' (casa térrea, alvenaria de 9 cm, γ_m = 3,0)' : ''}`});
+      r.checks.push({k: 'esbeltez', ok: lam <= lamMax + 1e-9, txt: `λ = ${he < h - 1e-9 ? `h_e/t, h_e = 0,7·√(${fmt(h * 100)}·1,0·${fmt(p.L * 100)}) = ${fmt(he * 100)}` : fmt(h * 100)}/${fmt(t * 100)} = ${fmt(lam)} ≤ ${lamMax}${terrea9 ? ' (casa térrea, alvenaria de 9 cm, γ_m = 3,0)' : ''}`});
       if (nPav > 2 && t < 0.14 - 1e-6) r.checks.push({k: 'espessura efetiva', ok: false, txt: `t = ${fmt(t * 100)} cm < 14 cm (mínimo para edificações com mais de 2 pavimentos)`});
       r.fora = null;
       if (P.vento && p.ext) {
@@ -657,7 +696,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
             // NBR 16868-1, 11.5.3 e 11.5.4: faixa de 1 m, integral das tensões de tração com f_s = 0,5·f_yd, na combinação
             // 0,9·G + 1,4·W (a que dá tração), com M_2d = N·h_e²/(3600·t) da mesma combinação quando λ > 16; mínima do 12.2.
             // Com λ ≤ 24, mais força normal reduz a tração (h_e²/(600·t²) < 1), então a combinação de N mínimo governa.
-            const M2 = momentoSegundaOrdem(0.9 * nG, h * 100, t * 100);
+            const M2 = momentoSegundaOrdem(0.9 * nG, he * 100, t * 100);
             AsNec = armaduraTracaoFlexao(0.9 * nG, g * Mk * 100 + M2, 100, t * 100).As;
             AsM = armaduraParedeArmada(AsNec, t * 100 * 100);
           }
@@ -1024,6 +1063,8 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
     }
     for (const [txt, ondes] of falhas) W(`Detalhamento (NBR 16868-1): ${txt}, em ${ondes.length > 3 ? `${ondes.length} peças (${ondes.slice(0, 3).join('; ')}…)` : ondes.join('; ')}.`);
   }
+  // altura efetiva (9.4.1): parede transversal que travaria pela geometria, mas sem laje nem viga de respaldo no topo
+  for (const k of semTravamentoNoTopo) { const [o, l] = k.split('|'); W(`${o} não trava ${l} na altura efetiva (NBR 16868-1, 9.4.1): ${o} não tem laje nem viga de respaldo no topo. A parede ${l} foi verificada sem esse travamento lateral.`); }
   // canaletas armadas ao cisalhamento ainda não lançadas: aviso só da última passada das verificações de cada nível
   // (verify pode rodar duas vezes quando a faixa da argamassa muda com o f_a especificado)
   for (const Lv of out.levels) for (const r of Lv.rows) {

@@ -26,3 +26,21 @@ export function prismaNecessario(sigmaD: MPa, p: ParametrosParede): MPa {
   return sigmaD * gamaM / (0.7 * redutorEsbeltez(p.hef, p.tef));
 }
 export type {M};
+
+/**
+ * Altura efetiva de parede (NBR 16868-1:2020, 9.4.1):
+ * a) sem travamento lateral transversal: h_e = α_v·h (α_v = 1,0 com as duas extremidades superior e inferior travadas,
+ *    2,0 com uma extremidade livre);
+ * b) com travamento lateral transversal: h_e = min(α_v·h; 0,7·√(α_v·h·α_h·ℓ)), α_v e α_h = 1,0 (as duas extremidades
+ *    travadas) ou 2,5 (uma só), ℓ = largura do painel.
+ * As paredes de travamento precisam de comprimento (descontada a espessura da parede travada) ≥ h/5 e ≥ t, e de
+ * travamento em cima e embaixo (verificado por quem chama).
+ */
+export function alturaEfetiva(h: Cm, o: {alfaV: number; alfaH?: number | null; l?: Cm | null}): Cm {
+  const a = o.alfaV * h;
+  if (!o.alfaH || !o.l || o.l <= 0) return a;
+  return Math.min(a, 0.7 * Math.sqrt(o.alfaV * h * o.alfaH * o.l));
+}
+
+/** comprimento mínimo da parede de travamento (9.4.1): h/5, e pelo menos a espessura da parede travada */
+export const comprimentoMinimoTravamento = (h: Cm, t: Cm): Cm => Math.max(h / 5, t);
