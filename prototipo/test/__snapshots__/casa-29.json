@@ -32,20 +32,20 @@
     ],
     "cargaBase_kN": 314.38,
     "vergas": [
-      "J 121×120 · P1 x=97: 2 fiada(s), M_d 3.22, ok",
-      "J 106×120 · P1 x=412: 1 fiada(s), M_d 2.11, ok",
-      "J 91×120 · P2 x=82: 1 fiada(s), M_d 1.4, ok",
-      "P 91×220 · P3 x=97: 1 fiada(s), M_d 0.9, ok",
-      "J 121×120 · P3 x=397: 2 fiada(s), M_d 2.84, ok",
-      "J 121×120 · P4 x=142: 2 fiada(s), M_d 3.55, ok",
-      "P 91×220 · P5 x=52: 2 fiada(s), M_d 2.74, ok",
-      "P 76×220 · P6 x=157: 1 fiada(s), M_d 1.66, ok"
+      "J 121×120 · P1 x=97: 2 fiada(s), M_d 3.61, ok",
+      "J 106×120 · P1 x=412: 2 fiada(s), M_d 2.92, ok",
+      "J 91×120 · P2 x=82: 1 fiada(s), M_d 1.75, ok",
+      "P 91×220 · P3 x=97: 1 fiada(s), M_d 1.24, ok",
+      "J 121×120 · P3 x=397: 2 fiada(s), M_d 3.19, ok",
+      "J 121×120 · P4 x=142: 2 fiada(s), M_d 3.87, ok",
+      "P 91×220 · P5 x=52: 2 fiada(s), M_d 2.89, ok",
+      "P 76×220 · P6 x=157: 1 fiada(s), M_d 1.85, ok"
     ],
     "avisos": [
       "P1: parede de 6 m num mesmo plano, acima do espaçamento máximo de 4,9 m entre juntas verticais de controle (NBR 16868-1, Tabela 10: concreto não curado a vapor, externa, t ≥ 14 cm, armadura horizontal < 0,04 %, com abertura). Prever junta de controle, armar a parede na horizontal com taxa ≥ 0,04 % (cintas corridas; o limite passa a 6,3 m) ou justificar com avaliação específica.",
       "P3: parede de 6 m num mesmo plano, acima do espaçamento máximo de 4,9 m entre juntas verticais de controle (NBR 16868-1, Tabela 10: concreto não curado a vapor, externa, t ≥ 14 cm, armadura horizontal < 0,04 %, com abertura). Prever junta de controle, armar a parede na horizontal com taxa ≥ 0,04 % (cintas corridas; o limite passa a 6,3 m) ou justificar com avaliação específica.",
-      "Detalhamento (NBR 16868-1): cobrimento no graute = 4 − 0,5 − 2,5 (parede do bloco) = 1 cm < 1,5 cm (12.1), em 5 peças (verga J 121×120 · P1 x=97; verga J 106×120 · P1 x=412; verga J 121×120 · P3 x=397…).",
-      "Detalhamento (NBR 16868-1): cobrimento no graute = 4 − 0,4 − 2,5 (parede do bloco) = 1,1 cm < 1,5 cm (12.1), em 8 peças (verga J 91×120 · P2 x=82; verga P 91×220 · P3 x=97; verga P 76×220 · P6 x=157…)."
+      "Detalhamento (NBR 16868-1): cobrimento no graute = 4 − 0,5 − 2,5 (parede do bloco) = 1 cm < 1,5 cm (12.1), em 7 peças (verga J 121×120 · P1 x=97; verga J 106×120 · P1 x=412; verga J 91×120 · P2 x=82…).",
+      "Detalhamento (NBR 16868-1): cobrimento no graute = 4 − 0,4 − 2,5 (parede do bloco) = 1,1 cm < 1,5 cm (12.1), em 6 peças (verga P 91×220 · P3 x=97; contraverga J 121×120 · P1 x=97; contraverga J 106×120 · P1 x=412…)."
     ]
   },
   "concreto": {

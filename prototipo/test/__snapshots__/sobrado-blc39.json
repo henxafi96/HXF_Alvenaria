@@ -68,18 +68,17 @@
     ],
     "cargaBase_kN": 1236.94,
     "vergas": [
-      "J 121×120 · P1 x=87: 2 fiada(s), M_d 4.58, ok",
-      "P 81×220 · P3 x=107: 1 fiada(s), M_d 2.05, ok",
-      "J 121×120 · P1 x=87: 2 fiada(s), M_d 4.58, ok",
-      "P 81×220 · P3 x=107: 1 fiada(s), M_d 2.05, ok"
+      "J 121×120 · P1 x=87: 2 fiada(s), M_d 5.95, ok",
+      "P 81×220 · P3 x=107: 2 fiada(s), M_d 3.48, ok",
+      "J 121×120 · P1 x=87: 2 fiada(s), M_d 5.89, ok",
+      "P 81×220 · P3 x=107: 2 fiada(s), M_d 3.43, ok"
     ],
     "avisos": [
       "Térreo · P1: parede de 5,95 m num mesmo plano, acima do espaçamento máximo de 4,9 m entre juntas verticais de controle (NBR 16868-1, Tabela 10: concreto não curado a vapor, externa, t ≥ 14 cm, armadura horizontal < 0,04 %, com abertura). Prever junta de controle, armar a parede na horizontal com taxa ≥ 0,04 % (cintas corridas; o limite passa a 6,3 m) ou justificar com avaliação específica.",
       "Térreo · P3: parede de 5,95 m num mesmo plano, acima do espaçamento máximo de 4,9 m entre juntas verticais de controle (NBR 16868-1, Tabela 10: concreto não curado a vapor, externa, t ≥ 14 cm, armadura horizontal < 0,04 %, com abertura). Prever junta de controle, armar a parede na horizontal com taxa ≥ 0,04 % (cintas corridas; o limite passa a 6,3 m) ou justificar com avaliação específica.",
       "Tipo · P1: parede de 5,95 m num mesmo plano, acima do espaçamento máximo de 4,9 m entre juntas verticais de controle (NBR 16868-1, Tabela 10: concreto não curado a vapor, externa, t ≥ 14 cm, armadura horizontal < 0,04 %, com abertura). Prever junta de controle, armar a parede na horizontal com taxa ≥ 0,04 % (cintas corridas; o limite passa a 6,3 m) ou justificar com avaliação específica.",
       "Tipo · P3: parede de 5,95 m num mesmo plano, acima do espaçamento máximo de 4,9 m entre juntas verticais de controle (NBR 16868-1, Tabela 10: concreto não curado a vapor, externa, t ≥ 14 cm, armadura horizontal < 0,04 %, com abertura). Prever junta de controle, armar a parede na horizontal com taxa ≥ 0,04 % (cintas corridas; o limite passa a 6,3 m) ou justificar com avaliação específica.",
-      "Detalhamento (NBR 16868-1): cobrimento no graute = 4 − 0,5 − 2,5 (parede do bloco) = 1 cm < 1,5 cm (12.1), em Térreo · verga J 121×120 · P1 x=87; Tipo · verga J 121×120 · P1 x=87.",
-      "Detalhamento (NBR 16868-1): cobrimento no graute = 4 − 0,63 − 2,5 (parede do bloco) = 0,88 cm < 1,5 cm (12.1), em Térreo · verga P 81×220 · P3 x=107; Tipo · verga P 81×220 · P3 x=107.",
+      "Detalhamento (NBR 16868-1): cobrimento no graute = 4 − 0,5 − 2,5 (parede do bloco) = 1 cm < 1,5 cm (12.1), em 4 peças (Térreo · verga J 121×120 · P1 x=87; Térreo · verga P 81×220 · P3 x=107; Tipo · verga J 121×120 · P1 x=87…).",
       "Detalhamento (NBR 16868-1): cobrimento no graute = 4 − 0,4 − 2,5 (parede do bloco) = 1,1 cm < 1,5 cm (12.1), em Térreo · contraverga J 121×120 · P1 x=87; Tipo · contraverga J 121×120 · P1 x=87."
     ]
   },

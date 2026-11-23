@@ -91,7 +91,7 @@ export function PaginaAlvenaria({A, S, trocar, irPara, aoParede}: PropsPagina) {
     {t: 'q_d (kN/m)', v: v => f2(v.rec.qd), num: true, ess: false},
     {t: 'M_d (kN·m)', v: v => f2(v.rec.Md / 100), num: true},
     {t: 'V_d (kN)', v: v => f2(v.rec.Vd), num: true, ess: false},
-    {t: 'Armadura', v: v => { const b = v.rec.r.ok ? v.rec.r : v.rec.alt?.ok ? v.rec.alt : null; return v.concreto ? 'etapa de concreto' : b ? b.sol!.txt + ('est' in b && b.est ? ' + ' + b.est.txt : '') : '—'; }},
+    {t: 'Armadura', v: v => { const b = v.rec.r.ok ? v.rec.r : v.rec.alt?.ok ? v.rec.alt : null; return v.concreto ? 'etapa de concreto' : b ? b.sol!.txt + ('est' in b && b.est ? ' + ' + b.est.txt : '') + (v.rec.vento?.sup.modo === 'barra' ? ' + ' + v.rec.vento.sup.txt : '') : '—'; }},
     {t: 'Situação', v: v => v.viaViga ? <Situacao tom="info">viga de concreto</Situacao> : v.canaleta ? <Situacao tom="info">concreto na canaleta</Situacao> : v.o.verga === 'concreto' ? <Situacao tom="info">concreto</Situacao> : v.sugereConcreto ? <Situacao tom="nok">usar concreto</Situacao> : (v.o.vergaN || 1) < v.nSug ? <Situacao tom="arm">aplicar {v.nSug} fiadas</Situacao> : <Situacao tom="ok">OK</Situacao>}
   ];
   const lm: NivelMeta[] = R.levelsMeta ?? [];
@@ -237,6 +237,7 @@ function MemoVerga({v, R, apoio}: {v: VergaAlvenaria; R: ResultadoAlvenaria; apo
     <div className="memo">
       <div><b>{v.name}</b>: {v.viaViga ? `a verga é a própria viga de concreto ${v.viaViga}` : `verga com ${r.n} fiada(s), b = ${f2(v.l.t)} cm, h = ${f2(r.hv)} cm, d = ${f2(r.hv - R.P.cob)} cm`}.</div>
       <div>Cargas (kN/m): peso próprio {f2(r.qSelf)}; parede acima {f2(r.qWall)}{r.arch ? ' (efeito arco)' : ''}; laje {f2(r.qSlab)}. <code>q_d = {f2(r.qd)} kN/m</code>, <code>ℓ_ef = {f2(r.lef)} m</code>, <code>M_d = {f2(r.Md / 100)} kN·m</code>, <code>V_d = {f2(r.Vd)} kN</code>.</div>
+      {!v.viaViga && r.vento && <div>Vento (pórtico equivalente): na faixa sobre a abertura <code>M_k = {f2(r.vento.M)} kN·m</code>, <code>V_k = {f2(r.vento.V)} kN</code>, já somados a <code>M_d</code> e <code>V_d</code> (combinações com ψ0); momento negativo nas pontas <code>{f2(r.vento.Msup / 100)} kN·m</code>: {r.vento.sup.txt}.</div>}
       {!v.viaViga && best.x != null && <div>Flexão: <code>f_d = {f3(best.fd! * 10)} MPa</code>; <code>M_Rd,máx = {f2(best.Mmax! / 100)} kN·m</code>; <code>A_s = {f3(best.AsCalc)} cm²</code> (mín. {f3(best.AsMin)}).</div>}
       {!v.viaViga && best.tau != null && !best.cis && <div>Cisalhamento: <code>τ_vd = {f3(best.tau)} ≤ f_vd = {f3(best.fvd)} MPa</code>.</div>}
       {!v.viaViga && best.cis && <div>Cisalhamento (2 ou mais fiadas, estribo obrigatório, NBR 16868-1, 11.4.3): <code>τ_vd = {f3(best.tau)} MPa</code>, <code>f_vd = {f3(best.fvd)} MPa</code>; <code>V_a = {f2(best.cis.Va)} kN</code>, <code>V_s = {f2(best.cis.Vs)} kN</code> (máx. {f2(best.cis.VsMax)}); <code>A_sw/s = {(best.est?.aswNec ?? best.cis.asw).toFixed(4).replace('.', ',')} cm²/cm</code> (mín. {best.cis.aswMin.toFixed(4).replace('.', ',')}), <code>s ≤ {f2(best.cis.sMax)} cm</code>{best.est ? <> → <b>{best.est.txt}</b> ({best.est.aco})</> : null}.</div>}
