@@ -21,7 +21,7 @@ interface NivelEspec { name: string; spec?: {fbk?: number; fa?: number; fgk?: nu
  * Notas de projeto, na ordem: concreto, graute, blocos e argamassa, normas, agressividade e cobrimentos, aço,
  * base do radier (quando há) e as notas adicionais do modelo de exportação.
  */
-export function notasDeProjeto(S: {config: {system?: string}; conc?: Partial<ParamConc>; fund?: {cob?: number; tipo?: string; fck?: number; els?: {radiers?: unknown[]} | null}}, alv: {levels?: NivelEspec[]} | null, adicionais = ''): string[] {
+export function notasDeProjeto(S: {config: {system?: string}; calc?: {armPref?: string; cob?: number}; conc?: Partial<ParamConc>; fund?: {cob?: number; tipo?: string; fck?: number; els?: {radiers?: unknown[]} | null}}, alv: {levels?: NivelEspec[]} | null, adicionais = ''): string[] {
   const conc = S.conc ?? {}, fund = S.fund ?? {}, caa = (conc.caa ?? 'II') as ClasseAgressividade, D = DURABILIDADE[caa] ?? DURABILIDADE.II;
   const out: string[] = [];
   out.push(`O concreto deve ter resistência característica à compressão (f_ck) mínima de ${fmt(conc.fck ?? 25)} MPa (C${fmt(conc.fck ?? 25)}), relação água/cimento máxima de ${fmt(D.ac)} e consumo mínimo de cimento de ${D.consumo} kg/m³ (classe de agressividade ${caa}: NBR 6118, Tabela 7.1, e NBR 12655).`
@@ -34,6 +34,12 @@ export function notasDeProjeto(S: {config: {system?: string}; conc?: Partial<Par
     const porNivel = niveis.map(n => `${n.name}: f_bk ≥ ${fmt(n.spec!.fbk ?? 0)} MPa${n.spec!.fa ? `, argamassa f_a ≥ ${fmt(n.spec!.fa)} MPa` : ''}`);
     const iguais = new Set(porNivel.map(s => s.split(': ')[1])).size === 1;
     out.push(`A alvenaria deve ser executada com ${tipo}, resistência característica à compressão na área bruta ${iguais ? porNivel[0]!.split(': ')[1] : `por pavimento — ${porNivel.join('; ')}`}. Materiais e execução conforme a NBR 16868-2.`);
+  }
+  if (niveis.length) {
+    // NBR 16868-1, 10.2.1: cortes previstos no projeto e condutores de fluidos fora das paredes estruturais
+    out.push('Não fazer cortes nem rasgos nas paredes estruturais além dos previstos neste projeto, e não embutir tubulações de fluidos nessas paredes, exceto quando a manutenção não exigir corte (NBR 16868-1, 10.2.1).');
+    // NBR 16868-1, 12.1 e 12.4: armadura nas juntas de assentamento (treliças das vergas e contravergas)
+    if (S.calc?.armPref === 'trelica') out.push(`As treliças nas juntas de assentamento devem ter diâmetro até 6,3 mm e proteção contra corrosão (galvanização, aço inoxidável ou equivalente)${(S.conc?.caa ?? 'II') === 'I' ? '; em classe de agressividade I, admite-se aço convencional totalmente envolvido pela argamassa, com cobrimento mínimo de 15 mm da face externa' : ''} (NBR 16868-1, 12.1 e 12.4).`);
   }
   const normas = ['NBR 16868-1 (alvenaria estrutural: projeto)', 'NBR 6118:2023 (estruturas de concreto)', 'NBR 6120:2019 (ações)', 'NBR 8681:2003 (ações e segurança)', 'NBR 6123:2023 (vento)'];
   if (fund.tipo && fund.tipo !== 'nenhuma') normas.push('NBR 6122:2019 (fundações)');

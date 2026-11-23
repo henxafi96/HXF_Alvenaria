@@ -10,8 +10,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {fmt} from '../unidades';
 import {FBK_COMERCIAIS, TABELA_3_2, especificacao, faixaArgamassa} from '../alvenaria/materiais';
+import {paredeDoBloco, areaBarra, areaGrauteCanaleta, areaGrauteFuro, verificarAncoragemApoio, verificarArmaduraMaxima, verificarArmaduraMinimaParede, verificarCobrimento, verificarDiametro, verificarEspacoEntreBarras, type VerifDetalhe} from '../alvenaria/detalhamento';
+import {DILATACAO_MAXIMA, espacamentoMaximoJuntaControle, lerBarraTexto, taxaArmaduraHorizontal} from '../alvenaria/juntas';
 import {armaduraCisalhamento, escolherArmaduraHorizontal, escolherEstribo, fiadasCisalhamento, fiadasSemCanaleta, type EstriboAlvenaria, type ResultadoCisalhamento} from '../alvenaria/cisalhamento';
-import {floorHeight, inRect, lineAt, onLine, stairInfo, type AberturaLinha, type InfoEscada, type Linha} from './paginacao';
+import {FAMILIES, floorHeight, inRect, lineAt, onLine, stairInfo, type AberturaLinha, type InfoEscada, type Linha} from './paginacao';
 import type {Escada, Pavimento, Viga} from '../tipos';
 
 /** Linha (parede) produzida pela paginação. */
@@ -139,6 +141,11 @@ export interface ParamCalc {
    * paredes de contraventamento. Ausente = ligado; false só reproduz o critério da 0.11.0 (testes de equivalência).
    */
   cisalhamentoArmado?: boolean;
+  /**
+   * avisos de disposições construtivas da NBR 16868-1 (juntas de controle e de dilatação, detalhamento da seção 12).
+   * Ausente = ligado; false só reproduz os avisos da 0.11.0 (testes de equivalência).
+   */
+  avisosConstrutivos?: boolean;
   [k: string]: unknown;
 }
 /** nome usado pelo módulo de concreto */
@@ -851,6 +858,70 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
     }
   }
   out.vergas = [...vmap.values()]; out.contra = [...cmap.values()]; out.coxins = [...xmap.values()];
+  // juntas de controle e de dilatação (NBR 16868-1, 10.2.2 e 10.2.3, Tabela 10): avisos, sem mudar o dimensionamento.
+  // Cada linha de paredes estruturais (paredes alinhadas e contínuas, como a paginação as junta) é um painel num plano.
+  // Material: cerâmico pela NBR; os demais blocos com a coluna do concreto.
+  // Armadura horizontal: cintas corridas (bandas da paginação de ponta a ponta) e o respaldo, com a barra de cinta.
+  // tijolo ecológico: fora destas verificações (decisão do revisor, 22/11/2026: caso à parte, a tratar depois)
+  if (P.avisosConstrutivos !== false && !eco) {
+    const cinta = lerBarraTexto(String((C as {barraCinta?: string}).barraCinta ?? '1Ø10'))?.A ?? 0;
+    const material = C.system === 'ceramico' ? 'ceramico' as const : 'concreto' as const, curadoVapor = !!(C as {curadoVapor?: boolean}).curadoVapor;
+    const vistos = new Set<string>(), extensao = new Map<string, {x0: number; x1: number; y0: number; y1: number; nome: string}>();
+    for (const Lv of out.levels) for (const r of Lv.rows) {
+      const l = r.p.l, k = Lv.f.id + '|' + l.key, ext = Lv.rows.some(x => x.p.l === l && x.p.ext);
+      const e = extensao.get(Lv.f.id) ?? {x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, nome: Lv.f.name};
+      extensao.set(Lv.f.id, {x0: Math.min(e.x0, l.x1, l.x2), x1: Math.max(e.x1, l.x1, l.x2), y0: Math.min(e.y0, l.y1, l.y2), y1: Math.max(e.y1, l.y1, l.y2), nome: e.nome});
+      if (vistos.has(k)) continue; vistos.add(k);
+      const corridas = new Set(l.bands.filter(b => b.a <= 1 && b.b >= l.L - 1).map(b => b.k));
+      if (C.respaldo) corridas.add(l.nC - 1);
+      const taxa = taxaArmaduraHorizontal(corridas.size * cinta, l.top, l.t);
+      const lim = espacamentoMaximoJuntaControle({material, externa: ext, t: l.t, taxaHorizontal: taxa, abertura: l.ops.length > 0, curadoVapor});
+      if (l.L / 100 > lim + 1e-9) {
+        const comArm = taxa < 0.0004 ? espacamentoMaximoJuntaControle({material, externa: ext, t: l.t, taxaHorizontal: 0.0004, abertura: l.ops.length > 0, curadoVapor}) : lim;
+        W(`${S.floors.length > 1 ? Lv.f.name + ' · ' : ''}${l.label}: parede de ${fmt(l.L / 100)} m num mesmo plano, acima do espaçamento máximo de ${fmt(lim)} m entre juntas verticais de controle (NBR 16868-1, Tabela 10: ${material === 'ceramico' ? 'cerâmico' : 'concreto'}${material === 'concreto' && !curadoVapor ? ' não curado a vapor' : ''}, ${ext ? 'externa' : 'interna'}, t ${l.t >= 14 ? '≥' : '<'} 14 cm, armadura horizontal ${taxa >= 0.0004 ? '≥' : '<'} 0,04 %${l.ops.length ? ', com abertura' : ''}). Prever junta de controle${comArm > lim + 1e-9 && l.L / 100 <= comArm + 1e-9 ? `, armar a parede na horizontal com taxa ≥ 0,04 % (cintas corridas; o limite passa a ${fmt(comArm)} m)` : ''} ou justificar com avaliação específica.`);
+      }
+    }
+    for (const e of extensao.values()) {
+      const dim = Math.max(e.x1 - e.x0, e.y1 - e.y0) / 100;
+      if (dim > DILATACAO_MAXIMA + 1e-9) W(`${S.floors.length > 1 ? e.nome + ': ' : ''}edificação com ${fmt(dim)} m em planta. A NBR 16868-1 (10.2.2) recomenda juntas de dilatação no máximo a cada ${DILATACAO_MAXIMA} m, salvo avaliação dos efeitos de temperatura e retração.`);
+    }
+  }
+  // detalhamento (NBR 16868-1, seção 12): avisos das verificações que falham, sem mudar o dimensionamento
+  if (P.avisosConstrutivos !== false && !eco) {
+    const parede = paredeDoBloco(C as {paredeBloco?: unknown}, FAMILIES[C.family]);
+    const pre = (f?: {name: string} | null) => (S.floors.length > 1 && f ? f.name + ' · ' : '');
+    // a mesma falha (mesmo texto) em várias peças sai num aviso só, com a lista das peças
+    const falhas = new Map<string, string[]>();
+    const avisar = (onde: string, vs: VerifDetalhe[]) => { for (const v of vs) if (!v.ok) { const l = falhas.get(v.txt) ?? []; if (!l.includes(onde)) l.push(onde); falhas.set(v.txt, l); } };
+    const phiDe = (txt: string) => { const m = /Ø\s*([\d]+(?:[.,]\d+)?)/.exec(txt); return m ? parseFloat(m[1]!.replace(',', '.')) : null; };
+    // vergas e contravergas de alvenaria armada: barras na canaleta, ou treliça na junta
+    const horizontais: {nome: string; floor: Pav; t: number; r: ArmaduraVerga | ResVergaArmada | null | undefined}[] = [
+      ...out.vergas.filter(v => !v.concreto && !v.viaViga && !v.canaleta).map(v => ({nome: 'verga ' + v.name, floor: v.floor, t: v.l.t, r: v.rec.r.ok ? v.rec.r : v.rec.alt?.ok ? v.rec.alt : null})),
+      ...out.contra.map(c => ({nome: 'contraverga ' + c.name, floor: c.floor, t: c.l.t, r: c.rec.r}))];
+    for (const h of horizontais) {
+      const txt = h.r?.sol?.txt ?? ''; if (!h.r?.ok || !txt) continue;
+      const onde = pre(h.floor) + h.nome;
+      if (/treliça/.test(txt)) { const phi = phiDe(txt); if (phi) avisar(onde, [verificarDiametro(phi, true)]); continue; }
+      const b = lerBarraTexto(txt); if (!b) continue;
+      avisar(onde, [verificarCobrimento(P.cob, b.phi, parede), verificarDiametro(b.phi, false), verificarEspacoEntreBarras(b.n, b.phi, h.t, parede),
+        verificarArmaduraMaxima(b.A, areaGrauteCanaleta(h.t, C.bh, P.aliq), 'canaleta'), verificarAncoragemApoio(C.apoio, b.phi)]);
+    }
+    // barras verticais nos furos: 8 % do furo contando o traspasse (o dobro das barras) e o espaço entre elas
+    const linhasVistas = new Set<string>();
+    for (const Lv of out.levels) for (const r of Lv.rows) {
+      const l = r.p.l, k = Lv.f.id + '|' + l.key;
+      if (!linhasVistas.has(k)) {
+        linhasVistas.add(k);
+        const specs = new Set(l.pts.filter(pt => !pt.dup && pt.bar).map(pt => pt.bar!));
+        for (const sp of specs) { const b = lerBarraTexto(sp); if (!b) continue;
+          avisar(pre(Lv.f) + l.label + ` (${sp} no furo)`, [verificarDiametro(b.phi, false), verificarEspacoEntreBarras(b.n, b.phi, l.t, parede),
+            verificarArmaduraMaxima(2 * b.A, areaGrauteFuro(l.t, C.grid, P.aliq), 'furo com traspasse')]); }
+      }
+      // armadura vertical mínima da parede armada fora do plano (12.2)
+      if (r.fora && r.fora.sp && r.foraBar) { const phi = phiDe(r.foraBar); if (phi) avisar(pre(Lv.f) + r.p.name + ' (vento fora do plano)', [verificarArmaduraMinimaParede(areaBarra(phi) / r.fora.sp * 100, r.fora.AsM, r.p.t * 100)]); }
+    }
+    for (const [txt, ondes] of falhas) W(`Detalhamento (NBR 16868-1): ${txt}, em ${ondes.length > 3 ? `${ondes.length} peças (${ondes.slice(0, 3).join('; ')}…)` : ondes.join('; ')}.`);
+  }
   // canaletas armadas ao cisalhamento ainda não lançadas: aviso só da última passada das verificações de cada nível
   // (verify pode rodar duas vezes quando a faixa da argamassa muda com o f_a especificado)
   for (const Lv of out.levels) for (const r of Lv.rows) {

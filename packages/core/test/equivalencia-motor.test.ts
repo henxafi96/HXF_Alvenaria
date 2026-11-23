@@ -12,10 +12,11 @@ import * as N0 from '../src/motor/index';
  * Cisalhamento armado (S.calc.cisalhamentoArmado, PR do lote 1 do plano Bastos, 22/11/2026): estribos nas vergas de
  * 2 fiadas, A_s maior na verga de 1 fiada no lugar de subir para 2, e armadura horizontal nas paredes de
  * contraventamento são mudanças intencionais, testadas em bastos-exemplos.test.ts e cisalhamento-motor.test.ts; com a
- * chave desligada o resultado continua idêntico ao do original.
+ * chave desligada o resultado continua idêntico ao do original. O mesmo para os avisos de disposições construtivas
+ * (S.calc.avisosConstrutivos, lote 2: juntas de controle e de dilatação e detalhamento da seção 12 da NBR 16868-1).
  */
 const N: typeof N0 = {...N0,
-  calcStructure: ((S: any, RES: any) => { const r: any = N0.calcStructure({...S, calc: {...(S.calc || {}), cisalhamentoArmado: false}}, RES); if (r?.P) delete r.P.cisalhamentoArmado; return r; }) as typeof N0.calcStructure,
+  calcStructure: ((S: any, RES: any) => { const r: any = N0.calcStructure({...S, calc: {...(S.calc || {}), cisalhamentoArmado: false, avisosConstrutivos: false}}, RES); if (r?.P) { delete r.P.cisalhamentoArmado; delete r.P.avisosConstrutivos; } return r; }) as typeof N0.calcStructure,
   migrate: (S: any) => { const r = N0.migrate(S); if (r?.config) delete r.config.jotas; return r; },
   defaultConfig: (f?: string) => { const c = N0.defaultConfig(f); delete c.jotas; return c; }};
 const O = legado();
