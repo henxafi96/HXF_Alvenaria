@@ -3,7 +3,7 @@ import {describe, expect, it} from 'vitest';
 import {
   lerBarra, barrasDaParede, materiaisDaParede, desenhoModulacao, eixosDaPlanta, leituraDaPlanta, fiadaDeCanaleta, desenhoFiada, lajeNoTopo,
   novaParede, novaLaje, novaAbertura, pavimentoVazio, ESPERA_PADRAO_PHI, premissa, padraoDe, type Primitiva,
-  trechosDeCanaleta, acoDasParedes, BARRA_CINTA_PADRAO, desenhoSecaoCanaleta, desenhosDoProjeto, modeloPadrao, secoesDeCanaleta, atualizarCriterios, SCHEMA_VERSION
+  trechosDeCanaleta, acoDasParedes, blocosTransversais, BARRA_CINTA_PADRAO, desenhoSecaoCanaleta, desenhosDoProjeto, modeloPadrao, secoesDeCanaleta, atualizarCriterios, SCHEMA_VERSION
 } from '../src';
 import {defaultConfig, migrate, paginate, floorView, calcStructure} from '../src/motor';
 
@@ -62,6 +62,21 @@ describe('desenho da modulação', () => {
     for (const s of ['Elevação', 'Fiada 1', 'Fiada 2', 'Lista de materiais - PAR001', 'Relação do aço', 'LAJE L001']) expect(t).toContain(s);
     expect(t.some(s => /^\d+x\d+x\d+$/.test(s))).toBe(true); // janela: largura x altura x peitoril
     expect(textos(d.prims).find(x => x.s === '1 (N1)')!.rot).toBe(90);
+  });
+});
+
+describe('blocos das paredes adjacentes na modulação (pedido do dono, 23/11/2026)', () => {
+  it('cada bloco de outra parede que passa no encontro aparece com retângulo e X, como na elevação da tela', () => {
+    const {R} = casa(), l = R.lines.find(x => x.label === 'PAR001')!, aco = barrasDaParede(l, 'PAR001', {temAcima: true});
+    const tr = blocosTransversais(l);
+    expect(tr.length).toBeGreaterThan(0);   // cantos e o T com a parede do meio, nas fiadas em que elas passam
+    const d = desenhoModulacao(l, R, {bh: 19, sistema: 'bloco', junta: 1, titulo: 'M', el: 'PAR001', aco});
+    const ref = d.prims.filter(p => p.c === 'referencia');
+    // por bloco: o retângulo (poli fechada) e as duas diagonais
+    expect(ref.filter(p => p.t === 'poli').length).toBe(tr.length);
+    expect(ref.filter(p => p.t === 'linha').length).toBe(2 * tr.length);
+    const b = tr[0]!, z0 = b.k * R.ch;
+    expect(ref.some(p => p.t === 'linha' && p.x1 === b.u0 && p.y1 === z0 && p.x2 === b.u1 && p.y2 === z0 + 19)).toBe(true);
   });
 });
 

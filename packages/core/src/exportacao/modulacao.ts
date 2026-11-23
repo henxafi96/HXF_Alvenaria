@@ -31,7 +31,7 @@ import {holeCenters, type Linha, type Peca, type ResultadoPaginacao} from '../mo
 import {barRow, type LinhaFerro} from '../motor/norma';
 import type {ContravergaAlvenaria, VergaAlvenaria} from '../motor/alvenaria';
 import {nomePeca} from '../resultados/quantitativo';
-import {CORES, limitesDe, type CamadaId, type Cor, type Desenho, type Primitiva} from './desenho';
+import {blocosTransversais, CORES, limitesDe, type CamadaId, type Cor, type Desenho, type Primitiva} from './desenho';
 
 /** espera padrão das barras verticais, em φ (projeto de referência do escritório: Ø10 → 55 cm) */
 export const ESPERA_PADRAO_PHI = 55;
@@ -254,6 +254,11 @@ export function desenhoModulacao(l: Linha, R: Pick<ResultadoPaginacao, 'ch'>, op
       else if (!p.grf && (opc.medidas || p.kind !== 'inteiro') && L >= 6) prims.push(T(p.x0 + 1.5, z0 + 1.5, 4.5, fmt(p.L, 0), 'esq', false, undefined, 'cota'));
     }
   });
+  // blocos das paredes adjacentes que passam por esta parede no encontro: retângulo com X, como na elevação da tela
+  for (const b of blocosTransversais(l)) {
+    const z0 = b.k * ch, z1 = z0 + bh;
+    prims.push(ret('referencia', b.u0, z0, b.u1, z1, CORES.transversal), {t: 'linha', c: 'referencia', x1: b.u0, y1: z0, x2: b.u1, y2: z1}, {t: 'linha', c: 'referencia', x1: b.u0, y1: z1, x2: b.u1, y2: z0});
+  }
   for (const b of l.cbeams) for (const [a, c] of b.segs) { prims.push(ret('concreto', a, b.y0, c, b.y1, CORES.concreto)); prims.push(T(a + 4, b.y1 - 9, 6, b.name, 'esq', true)); }
   for (const o of l.ops) {
     prims.push(ret('vao', o.pos, o.sill, o.pos + o.w, o.sill + o.h, CORES.vao));
