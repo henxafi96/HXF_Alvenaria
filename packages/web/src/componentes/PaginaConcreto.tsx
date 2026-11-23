@@ -8,7 +8,7 @@ import {CAA, combTxt, type Cinta, type ResultadoEscada, type ResultadoLaje, type
 import {Cartoes, Conclusao, MemoChecks, PremissasUsadas, QuadroFerros, Tabela, f2, situacaoPadrao, type Coluna} from './ResultadoComum';
 import type {PropsPagina} from './PaginaAlvenaria';
 
-const TIPO: Record<string, string> = {macica: 'Maciça', tre1: 'Treliçada 1D', tre2: 'Treliçada 2D', prelaje: 'Pré-laje', alveolar: 'Painel alveolar', premoldada: 'Treliçada 1D'};
+const TIPO: Record<string, string> = {macica: 'Maciça', tre1: 'Treliçada 1D', tre2: 'Treliçada 2D', prelaje: 'Laje painel', alveolar: 'Painel alveolar', premoldada: 'Treliçada 1D'};
 const precisa = (r: {ok?: boolean; pend?: boolean}) => !r.ok || !!r.pend;
 
 export function PaginaConcreto({A, S, irPara}: PropsPagina) {

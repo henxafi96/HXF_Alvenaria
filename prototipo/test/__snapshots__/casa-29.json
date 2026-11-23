@@ -24,13 +24,13 @@
       {
         "nivel": "Térreo",
         "fbk": 4,
-        "governa": "P3·2",
+        "governa": "P1·2",
         "grauteTrechos": 0,
-        "sigmaMax": 0.16,
+        "sigmaMax": 0.18,
         "naoAtende": []
       }
     ],
-    "cargaBase_kN": 314.38,
+    "cargaBase_kN": 341.54,
     "vergas": [
       "J 121×120 · P1 x=97: 2 fiada(s), M_d 3.22, ok",
       "J 106×120 · P1 x=412: 1 fiada(s), M_d 2.11, ok",
@@ -63,20 +63,20 @@
   },
   "fundacao": {
     "tipo": "estaca",
-    "cargaParedes_kN": 316.27,
+    "cargaParedes_kN": 342.32,
     "semFundacao": 0,
     "blocos": [
-      "B1: 24.77 kN, 1 estaca(s) ok",
-      "B2: 21.34 kN, 1 estaca(s) ok",
-      "B3: 47.69 kN, 1 estaca(s) ok",
-      "B4: 20.52 kN, 1 estaca(s) ok",
-      "B5: 39.16 kN, 1 estaca(s) ok",
-      "B6: 28.42 kN, 1 estaca(s) ok",
-      "B7: 52.78 kN, 1 estaca(s) ok",
-      "B8: 11.52 kN, 1 estaca(s) ok",
-      "B9: 40.3 kN, 1 estaca(s) ok",
-      "B10: 36.08 kN, 1 estaca(s) ok",
-      "B11: 28.11 kN, 1 estaca(s) ok"
+      "B1: 26.87 kN, 1 estaca(s) ok",
+      "B2: 23.77 kN, 1 estaca(s) ok",
+      "B3: 52.24 kN, 1 estaca(s) ok",
+      "B4: 22.21 kN, 1 estaca(s) ok",
+      "B5: 42.47 kN, 1 estaca(s) ok",
+      "B6: 30.35 kN, 1 estaca(s) ok",
+      "B7: 56.13 kN, 1 estaca(s) ok",
+      "B8: 11.76 kN, 1 estaca(s) ok",
+      "B9: 42.91 kN, 1 estaca(s) ok",
+      "B10: 37.89 kN, 1 estaca(s) ok",
+      "B11: 30.14 kN, 1 estaca(s) ok"
     ],
     "sapatas": [],
     "baldrames": [

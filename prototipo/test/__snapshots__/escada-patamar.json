@@ -29,7 +29,7 @@
         "naoAtende": []
       }
     ],
-    "cargaBase_kN": 315.21,
+    "cargaBase_kN": 327.5,
     "vergas": [],
     "avisos": [
       "P1: parede de 6 m num mesmo plano, acima do espaçamento máximo de 5,6 m entre juntas verticais de controle (NBR 16868-1, Tabela 10: concreto não curado a vapor, externa, t ≥ 14 cm, armadura horizontal < 0,04 %). Prever junta de controle, armar a parede na horizontal com taxa ≥ 0,04 % (cintas corridas; o limite passa a 7,2 m) ou justificar com avaliação específica.",
@@ -54,15 +54,15 @@
   },
   "fundacao": {
     "tipo": "radier",
-    "cargaParedes_kN": 306.79,
+    "cargaParedes_kN": 318.75,
     "semFundacao": 2,
     "blocos": [],
     "sapatas": [],
     "baldrames": [],
     "radiers": [
-      "R1: h 12, σ_méd 16.96 ok",
-      "R2: h 12, σ_méd 17.93 ok"
+      "R1: h 12, σ_méd 17.36 ok",
+      "R2: h 12, σ_méd 18.33 ok"
     ],
-    "acoKg": 229.17
+    "acoKg": 245.03
   }
 }

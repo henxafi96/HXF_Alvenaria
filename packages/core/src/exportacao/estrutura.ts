@@ -157,7 +157,12 @@ export function desenhoArmacaoLajes(R: ResultadoPaginacao, lajes: readonly Resul
         const negs = linhasDe(rows, el).filter(q => q.obs.startsWith(`negativa sobre o engaste ${d.dd}`) || q.obs.startsWith(`negativa de borda ${d.dd}`));
         negs.forEach((q, j) => prims.push(txt(cx, (d.dd === 'x' ? cy - o : cy) - 16 - 11 * (j + i), 8, `${chamada(q, '')} — ${q.obs}`, 'centro', false, 'armadura', 'neg')));
       });
-      if (r.travamento) prims.push(txt(cx, y1 + 14, 8, `prever ${r.travamento === 2 ? 'duas nervuras transversais' : 'uma nervura transversal'} de travamento`, 'centro', false));
+      // nervuras transversais: linha na posição (a partir da borda inicial do painel) com a chamada da armadura inferior
+      if (r.nervTrans) for (const u of r.nervTrans.pos) {
+        const q = linhasDe(rows, el).find(x => x.obs.startsWith(`nervura transversal ${r.nervTrans!.dd}, inferior`)), rot = `NT ${fmt(r.nervTrans.b)}×${fmt(r.nervTrans.h)}: ${chamada(q, '') || r.nervTrans.inf.txt}`;
+        if (r.nervTrans.dd === 'x') { const y = y2 - u; prims.push({t: 'linha', c: 'armadura', arm: 'pos', x1: x1 + 4, y1: y, x2: x2 - 4, y2: y}, txt(cx, y + 3, 8, rot, 'centro', false, 'armadura', 'pos')); }
+        else { const x = x1 + u; prims.push({t: 'linha', c: 'armadura', arm: 'pos', x1: x, y1: y1 + 4, x2: x, y2: y2 - 4}, txt(x + 3, cy + 30, 8, rot, 'esq', false, 'armadura', 'pos')); }
+      }
       continue;
     }
     for (const d of r.dirs) {

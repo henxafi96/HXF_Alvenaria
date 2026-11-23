@@ -213,7 +213,7 @@ function PainelLaje(p: P) {
         <Campo rotulo="Nível (face inferior)" sufixo="cm" valor={s.level} faixa="level" aoMudar={v => set('level', v)} />
       </Dois>
       <NivelDoElemento p={p} lista="slabs" tipo="laje" o={s} />
-      <Escolha rotulo="Tipo" valor={s.tipo || 'macica'} opcoes={[['macica', 'Maciça de concreto armado'], ['tre1', 'Treliçada unidirecional'], ['tre2', 'Treliçada bidirecional'], ['prelaje', 'Pré-laje'], ['alveolar', 'Painel alveolar protendido']]} aoMudar={v => set('tipo', v)} />
+      <Escolha rotulo="Tipo" valor={s.tipo || 'macica'} opcoes={[['macica', 'Maciça de concreto armado'], ['tre1', 'Treliçada unidirecional'], ['tre2', 'Treliçada bidirecional'], ['prelaje', 'Laje painel (pré-laje treliçada maciça)'], ...(s.tipo === 'alveolar' ? [['alveolar', 'Painel alveolar protendido (projetos antigos)'] as [string, string]] : [])]} aoMudar={v => set('tipo', v)} />
       <Escolha rotulo="Armação" valor={s.dir || 'bi'} opcoes={[['bi', 'Em cruz (4 bordas)'], ['x', 'Unidirecional, vence em X'], ['y', 'Unidirecional, vence em Y']]} aoMudar={v => set('dir', v)} />
       {(s.dir === 'x' || s.dir === 'y' || ['tre1', 'prelaje', 'alveolar', 'premoldada'].includes(s.tipo)) && (() => {
         const ex = s.dir === 'x' || (s.dir !== 'y' && Math.abs(dx) <= Math.abs(dy)), b0 = ex ? `x = ${fmt(s.x1)}` : `y = ${fmt(s.y1)}`, b1 = ex ? `x = ${fmt(s.x2)}` : `y = ${fmt(s.y2)}`;

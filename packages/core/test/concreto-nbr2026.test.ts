@@ -46,6 +46,17 @@ describe('lajes', () => {
     expect(d.Vd).toBeCloseTo(0.625 * d.qd * d.Ls, 9);
     expect(K.bars.some((b: any) => b.obs.startsWith('negativa sobre o engaste'))).toBe(true);
   });
+  it('laje painel (pré-laje maciça) com borda engastada: engaste no vão, M+ = p·ℓ²/14,22 e negativa no quadro', () => {
+    const laje = (eng?: string) => projeto(S => Object.assign(S.floors[0].slabs[0], {tipo: 'prelaje', dir: 'y', esp: 12, ...(eng ? {engaste: eng} : {})})).K;
+    const A = laje(), B = laje('ini');
+    const pa = A.slabs.find((r: any) => Math.abs(r.p.y1) < 1), pb = B.slabs.find((r: any) => r.p.name === pa.p.name);
+    const dy = (r: any) => r.dirs.find((d: any) => d.dd === 'y' && !d.dist);
+    expect(dy(pb).nn).toBe(dy(pa).nn + 1);
+    expect(dy(pb).Mp).toBeCloseTo(dy(pb).k * pb.pd * dy(pb).Ls ** 2 / [8, 14.22, 24][dy(pb).nn]! * 100, 9);
+    expect(pb.engLados).toEqual(['B']);
+    expect((pb.bordasNeg ?? []).some((x: any) => x.lado === 'B')).toBe(false);
+    expect(B.bars.some((x: any) => x.el.endsWith(pb.p.name) && x.obs.startsWith('negativa y sobre a parede'))).toBe(true);
+  });
   it('nervurada (13.2.4.2): mesa ≥ ℓ_o/15 e nervura ≥ 5 cm', () => {
     // intereixo 80, b_w 9: ℓ_o = 71 cm, ℓ_o/15 = 4,73 cm > capa de 4 cm → não atende
     const {K} = projeto(S => Object.assign(S.floors[0].slabs[0], {tipo: 'tre1', dir: 'y', esp: 16, ie: 80, capa: 4}));
@@ -59,11 +70,25 @@ describe('lajes', () => {
     const {K} = projeto(S => { const f = S.floors[0], fora = ['w4', 'w5', 'w6']; f.walls = f.walls.filter((w: any) => !fora.includes(w.id)); f.openings = f.openings.filter((o: any) => !fora.includes(o.wallId)); f.beams = []; Object.assign(f.slabs[0], {tipo: 'tre1', dir: 'y', esp: 16}); });
     const r = K.slabs.find((x: any) => x.travamento);
     expect(r).toBeDefined(); expect(r.p.Ly).toBe(450); expect(r.travamento).toBe(1);
-    expect(r.checks.find((c: any) => c.k === 'nervuras de travamento').txt).toMatch(/uma nervura transversal/);
+    expect(r.checks.find((c: any) => c.k === 'nervuras de travamento').txt).toMatch(/uma nervura transversal, no meio do vão/);
+    // posicionada e dimensionada (revisor, 23/11/2026): no meio de 450 cm; 10 × 16 cm, ρ_mín·b·h = 0,24 cm² < 2Ø6,3 = 0,62
+    expect(r.nervTrans.pos).toEqual([225]); expect(r.nervTrans.dd).toBe('x');
+    expect(r.nervTrans.As).toBeCloseTo(2 * Math.PI * 6.3 ** 2 / 400, 9); expect(r.nervTrans.inf.txt).toBe('2Ø6,3');
+    expect(K.bars.filter((b: any) => b.obs.startsWith('nervura transversal')).map((b: any) => [b.phi, b.n])).toEqual([[6.3, 2], [6.3, 1]]);
   });
 });
 
 describe('verga de concreto com o vento do pórtico', () => {
+  it('cortante com ψ0 (revisor, 23/11/2026): máx(1,4·(G + Q) + 1,4·0,6·V_w; 1,4·(G + 0,5·Q) + 1,4·V_w)', () => {
+    // vão 150 cm, g = 0,08 e q = 0,04 kN/cm: R_g = 6, R_q = 3 kN; V_w = 4 kN
+    // Q principal: 1,4·9 + 1,4·0,6·4 = 12,6 + 3,36 = 15,96; vento principal: 1,4·(6 + 0,5·3) + 1,4·4 = 10,5 + 5,6 = 16,10
+    const Pc = {fck: 25, fyk: 500, caa: 'II', grupo: 'res', cLaje: 2.5, cViga: 3, alphaF: 1.32, contMacica: true}, M = mat(Pc);
+    const base = {name: 'V', L: 150, b: 14, h: 40, wg: 0.08, wq: 0.04, wSelf: 0.014, pts: [], hasWalls: true, apoio: 20};
+    expect(designRCBeam(base, Pc, M).Vd).toBeCloseTo(12.6, 9);
+    expect(designRCBeam({...base, vento: {M: 5, V: 4}}, Pc, M).Vd).toBeCloseTo(16.1, 9);
+    // vento pequeno: a combinação com Q principal governa (V_w = 1: 12,6 + 0,84 = 13,44 contra 10,5 + 1,4 = 11,9)
+    expect(designRCBeam({...base, vento: {M: 1, V: 1}}, Pc, M).Vd).toBeCloseTo(13.44, 9);
+  });
   it('A_s,w = 1,4·M_w/(f_yd·0,9·d) em cima e embaixo; V_d soma 1,4·V_w', () => {
     // b = 14, h = 40, c = 3: d = 40 − 3 − 0,5 − 0,6 = 35,9 cm; M_w = 5 kN·m: A_s,w = 700/(43,478·0,9·35,9) = 0,4983 cm²
     const Pc = {fck: 25, fyk: 500, caa: 'II', grupo: 'res', cLaje: 2.5, cViga: 3, alphaF: 1.32, contMacica: true}, M = mat(Pc);

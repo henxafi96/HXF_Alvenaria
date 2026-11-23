@@ -216,6 +216,12 @@ export interface ParamCalc {
    * é verificado (f_vk = 0,60 MPa). Ausente = ligado; false reproduz a 0.11.0.
    */
   gruposNbr?: boolean;
+  /**
+   * peso do graute somado ao das paredes (NBR 6120:2019, Tabela 2, nota; revisor, 23/11/2026): furos e canaletas
+   * grauteados da paginação e, por rodadas, o grauteamento para compressão. Ausente = ligado; false reproduz a 0.11.0
+   */
+  pesoGraute?: boolean;
+  /** uso interno: graute para compressão por trecho ("nível|trecho") da rodada anterior, para o peso */ _grautePeso?: Record<string, number>;
   /** aberturas pequenas desconsideradas na interação dos grupos (NBR 16868-1, 9.6). Ausente = ligado */ aberturasPequenas?: boolean;
   /**
    * taxa de interação entre grupos ligados por aberturas (Bastos 11.4.3), de 0 (grupos isolados, padrão) a 1: fração da
@@ -376,7 +382,7 @@ export interface EscadaCargas {
 }
 interface Lateral { B: number; ps: PainelCalc[]; sumI?: number; }
 export interface PavimentoPreparado {
-  f: Pav; res: any; lines: LinhaPag[]; Hf: number; own: Map<LinhaPag, Faixas & {Wl: Float64Array; n: number}>;
+  f: Pav; res: any; lines: LinhaPag[]; Hf: number; own: Map<LinhaPag, Faixas & {Wl: Float64Array; n: number; /** parcela do graute em Wl (kN por faixa) */ Wg?: Float64Array}>;
   pts: {l: LinhaPag; d: number; G: number; Q: number; beam: any; b: number}[];
   allP: PainelCalc[]; groups: GrupoParedes[]; lat: {x: Lateral; y: Lateral}; Gself: number; sup: ApoioLaje[];
 }
@@ -415,6 +421,7 @@ export type ArmaduraVerga = ResVergaArmada | ArmaduraSimples;
 /** tentativa de verga com n fiadas (n = 0: viga de concreto do respaldo ou intermediária) */
 export interface TentativaVerga {
   n: number; hv: number; lef: number; qd: number; qWall: number; qSlab: number; qSelf: number; arch: boolean; Md: number; Vd: number;
+  /** cargas características separadas (kN/m): permanente e variável, para a verga de concreto (NBR 6118) */ qG?: number; qQ?: number;
   r: ArmaduraVerga; alt: ResVergaArmada | null; tipo: string; gUp: number;
   /**
    * vento no pórtico equivalente (item 13): esforços característicos na faixa sobre a abertura (M em kN·m, V em kN), os de
@@ -626,8 +633,25 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
         const o = l.ops.find((o: any) => c >= o.pos && c < o.pos + o.w);
         Wl[i] = P.pPar * (o ? Math.max(0, Hf - o.h) : Hf) / 100 * BIN / 100;
       }
+      // peso do graute (NBR 6120:2019, Tabela 2: os pesos de alvenaria são sem preenchimento de vazios; revisor,
+      // 23/11/2026): furos grauteados da paginação (pontos de armadura, coxins, grauteamento integral) com a área útil do
+      // furo e canaletas (cintas, vergas, contravergas) com (1 − área líquida)·t·altura da fiada, γ = P.gGraute
+      let Wg: Float64Array | undefined;
+      if (P.pesoGraute !== false && !eco) {
+        Wg = new Float64Array(n);
+        const soma = (x0: number, x1: number, kN: number) => {   // distribui kN de x0 a x1 (cm ao longo da linha) pelas faixas
+          if (!(kN > 0) || x1 <= x0) return;
+          for (let i = 0; i < n; i++) { const a = i * BIN - l.t / 2, b = a + BIN, ov = Math.min(b, x1) - Math.max(a, x0); if (ov > 0) Wg![i]! += kN * ov / (x1 - x0); }
+        };
+        for (const cr of l.courses ?? []) for (const pc of cr.pieces) {
+          if (pc.grf) continue;
+          if (pc.can) soma(pc.x0, pc.x1, P.gGraute * areaGrauteCanaleta(l.t, C.bh, P.aliq) * pc.L / 1e6);
+          else if (pc.gc?.length && pc.cells > 0) soma(pc.x0, pc.x1, P.gGraute * pc.gc.length * Math.max(0, l.t - 5) * Math.max(0, pc.L / pc.cells - 4) * C.bh / 1e6);
+        }
+        for (let i = 0; i < n; i++) Wl[i]! += Wg[i]!;
+      }
       for (const p of pts.filter(p => p.l === l)) { const i = Math.max(0, Math.min(n - 1, Math.floor((p.d + l.t / 2) / BIN))); G[i]! += p.G; Q[i]! += p.Q; }
-      own.set(l, {G, Q, Wl, n});
+      own.set(l, {G, Q, Wl, n, ...(Wg ? {Wg} : {})});
       // painéis (trechos entre aberturas)
       const ops = [...l.ops].sort((a: any, b: any) => a.pos - b.pos), bounds: [number, number][] = []; let cur = -l.t / 2;
       for (const o of ops) { if (o.pos > cur + 1) bounds.push([cur, o.pos]); cur = Math.max(cur, o.pos + o.w); }
@@ -924,6 +948,13 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
         const adj = p.l.cpanels!.filter((q: PainelCalc) => Math.abs(q.b - o.pos) < 1 || Math.abs(q.a - (o.pos + o.w)) < 1);
         if (!adj.includes(p)) continue;
         NG += binsIn(p.l, o.pos, o.pos + o.w, t.G) / adj.length; NQ += binsIn(p.l, o.pos, o.pos + o.w, t.Q) / adj.length;
+      }
+      // graute para compressão da rodada anterior (peso do graute, revisor, 23/11/2026): fração g dos furos do trecho
+      // com (1 − área líquida)·t·L·H, descontado o graute que a paginação já pôs no trecho (furos e canaletas)
+      const gP = P._grautePeso?.[`${li}|${p.key}`];
+      if (gP && !eco) {
+        const o = F.own.get(p.l), ja = o?.Wg ? binsIn(p.l, p.a, p.b, o.Wg) : 0;
+        NG += Math.max(0, P.gGraute * (1 - P.aliq) * p.t * p.L * gP * F.Hf / 100 - ja);
       }
       rows.push({p, NG, NQ, checks: []});
     }
@@ -1241,7 +1272,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
           if (P.arco && wallAbove >= 0.866 * lef) { qWall = P.pPar * 0.433 * lef * (8 / 6); qSlab = 0; arch = true; }
           const qSelf = P.gConc * (l.t / 100) * (hv / 100), qd = P.combinacoesNbr === false ? g * (qSelf + qWall + qSlab) : fd(qSelf + qWall + (qSlab ? gSl + gUp : 0), qSlab ? qSl + qUp : 0);
           const Md = qd * lef * lef / 8 * 100, Vd = qd * Math.max(0, wcl / 2 - (hv - P.cob) / 200);
-          const rec = {n: 0, hv, lef, qd, qWall, qSlab, qSelf, arch, Md, Vd, r: {ok: true, As: 0, AsMin: 0, sol: {txt: 'viga de concreto'}}, alt: null, tipo: 'concreto', gUp: gUp + qUp};
+          const rec = {n: 0, hv, lef, qd, qG: qSelf + qWall + (qSlab ? gSl + gUp : 0), qQ: qSlab ? qSl + qUp : 0, qWall, qSlab, qSelf, arch, Md, Vd, r: {ok: true, As: 0, AsMin: 0, sol: {txt: 'viga de concreto'}}, alt: null, tipo: 'concreto', gUp: gUp + qUp};
           const name = `${o.type === 'porta' ? 'P' : 'J'} ${fmt(o.w)}×${fmt(o.h)} · ${o.vBeam}`;
           const item = {o, l, floor: L.f, name, trial: [rec], rec, ok: true, concreto: true, viaViga: o.vBeam, sugereConcreto: false, nSug: 0};
           const key = L.f.id + o.id, prev = vmap.get(key);
@@ -1261,6 +1292,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
           if (P.arco && wallAbove >= 0.866 * lef) { qWall = P.pPar * 0.433 * lef * (8 / 6); qSlab = 0; arch = true; }
           const qSelf = (concreto ? P.gConc : P.gGraute) * (l.t / 100) * (hv / 100);
           const qd = P.combinacoesNbr === false ? g * (qSelf + qWall + qSlab) : fd(qSelf + qWall + (qSlab ? gSl + gUp : 0), qSlab ? qSl + qUp : 0);
+          const qGk = qSelf + qWall + (qSlab ? gSl + gUp : 0), qQk = qSlab ? qSl + qUp : 0;
           const dcm = hv - P.cob, vaoV: VaoViga | undefined = P.vigasParede === false ? undefined : {lef: lef * 100, vao: o.w, fiada: ch};
           let Md = qd * lef * lef / 8 * 100, Vd = qd * Math.max(0, wcl / 2 - dcm / 200), vento: TentativaVerga['vento'];
           const vw = concreto ? undefined : porVerga.get(`${li}|${o.id}`);
@@ -1294,7 +1326,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
             else { const rs = designBeam(Msup, 0, l.t, hv, fdG, 'barras', P.cob, arg, undefined, vaoV); sup = {modo: 'barra', txt: rs.sol ? `${rs.sol.txt} superior` : 'não atende', ...(rs.sol ? {A: rs.sol.A} : {})}; }
             vento = {M: vw.M, V: vw.V, Msup, sup, faixa: hf, T, y, ...(vpF ? {vigaParede: {z, yMax, juntas: armaduraJuntasVigaParede(l.t, d, vaoV!.lef, ch)}} : {})};
           }
-          if (concreto) return {n, hv, lef, qd, qWall, qSlab, qSelf, arch, Md, Vd, r: {ok: true, As: 0, AsMin: 0, sol: {txt: 'viga de concreto'}}, alt: null, tipo: 'concreto', gUp: gUp + qUp};
+          if (concreto) return {n, hv, lef, qd, qG: qGk, qQ: qQk, qWall, qSlab, qSelf, arch, Md, Vd, r: {ok: true, As: 0, AsMin: 0, sol: {txt: 'viga de concreto'}}, alt: null, tipo: 'concreto', gUp: gUp + qUp};
           const tipo = P.armPref === 'trelica' ? 'trelica' : 'barras';
           // tirante do vento na faixa (ver acima): A_s ≥ max(A_s,flexão + T_A/f_yd; A_s,flexão·M_B/M_A + T_B/f_yd; A_s,mín)
           const reforcar = (x: ResVergaArmada): ResVergaArmada => {
@@ -1441,7 +1473,11 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
   // efetivo dele (E = 800·f_pk, NBR 16868-1, Tabela 1: só a proporção importa) e as vigas com o prisma cheio do nível (a
   // verga e a cinta são grauteadas: viga mais rígida, a favor da segurança das vergas). Se o graute mudar na segunda
   // rodada, outra, até o máximo de rodadas do usuário (padrão 3, decisão do revisor de 23/11/2026); se ainda mudar, aviso.
-  if (P.porticos !== false && P._Eporticos == null && porTrecho.size) {
+  // rodadas: rigidez de cada trecho no pórtico (item 13) e peso do graute para compressão (revisor, 23/11/2026). Sem
+  // pórtico, as rodadas servem só ao peso do graute; o mapa de rigidez continua sendo o detector de mudança do graute
+  const porPortico = P.porticos !== false && porTrecho.size > 0, pesoG = P.pesoGraute !== false && !eco;
+  if (P._Eporticos == null && P._grautePeso == null && (porPortico || (pesoG && out.levels.some(lv => lv.rows.some(r => r.graute))))) {
+    const nomeR = porPortico ? 'Pórtico equivalente' : 'Peso do graute';
     // rigidez bruta (f_pk efetivo de cada trecho e prisma cheio das vigas por nível) e normalizada pela maior
     const bruto = (R: ResultadoAlvenaria) => {
       const E: Record<string, number> = {}, Ev: Record<number, number> = {};
@@ -1472,12 +1508,13 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
       const ultima = ciclo || rodadas + 1 === maxR, base = hist.slice(ciclo ? -2 : -1);
       const usado = ultima ? (() => { const b = base.map(bruto); return normal({E: maior(b.map(x => x.E)), Ev: maior(b.map(x => x.Ev))}); })() : m;
       const gMin = ultima ? maior(base.map(grauteDe)) : undefined;
-      R2 = calcStructure({...S, calc: {...(S.calc || {}), _Eporticos: usado.E, _EvigaNivel: usado.Ev, _EscalaPortico: usado.mx, ...(gMin ? {_grauteMin: gMin} : {})}}, RESALL); rodadas++; hist.push(R2);
+      const gPeso = pesoG ? (gMin ?? grauteDe(hist[hist.length - 1]!)) : undefined;
+      R2 = calcStructure({...S, calc: {...(S.calc || {}), _Eporticos: usado.E, _EvigaNivel: usado.Ev, _EscalaPortico: usado.mx, ...(gMin ? {_grauteMin: gMin} : {}), ...(gPeso ? {_grautePeso: gPeso} : {})}}, RESALL); rodadas++; hist.push(R2);
       const m2 = mapa(R2);
       if (ultima) {
         const mant = R2.levels.flatMap(lv => lv.rows.filter(r => r.grauteMantido).map(r => (R2.levels.length > 1 ? lv.name + ' · ' : '') + r.p.name));
-        if (mant.length) R2.warnings.push(`Pórtico equivalente: na última rodada (${rodadas}) o graute da rodada anterior foi mantido em ${mant.length} trecho(s) que a compressão já dispensaria (${mant.slice(0, 6).join(', ')}${mant.length > 6 ? ', …' : ''})${ciclo ? ', porque o graute alternava entre duas soluções' : ''}.`);
-        if (!igual(usado.E, m2.E)) R2.warnings.push(`Pórtico equivalente: o graute dos trechos ainda mudou na rodada ${rodadas} (máximo das premissas: ${maxR}) da rigidez das paredes, mesmo mantendo o graute da anterior (${trechosQueMudam(usado.E, m2.E)}); os esforços são os da última rodada. Conferir os trechos grauteados ou aumentar o número de rodadas.`);
+        if (mant.length) R2.warnings.push(`${nomeR}: na última rodada (${rodadas}) o graute da rodada anterior foi mantido em ${mant.length} trecho(s) que a compressão já dispensaria (${mant.slice(0, 6).join(', ')}${mant.length > 6 ? ', …' : ''})${ciclo ? ', porque o graute alternava entre duas soluções' : ''}.`);
+        if (!igual(usado.E, m2.E)) R2.warnings.push(`${nomeR}: o graute dos trechos ainda mudou na rodada ${rodadas} (máximo das premissas: ${maxR}) da rigidez das paredes, mesmo mantendo o graute da anterior (${trechosQueMudam(usado.E, m2.E)}); os esforços são os da última rodada. Conferir os trechos grauteados ou aumentar o número de rodadas.`);
         break;
       }
       if (igual(m.E, m2.E)) break;
@@ -1486,7 +1523,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
       if (ant && igual(ant.E, m2.E)) ciclo = true;
       ant = m; m = m2;
     }
-    delete R2.P._Eporticos; delete R2.P._EvigaNivel; delete R2.P._EscalaPortico;
+    delete R2.P._Eporticos; delete R2.P._EvigaNivel; delete R2.P._EscalaPortico; delete R2.P._grauteMin; delete R2.P._grautePeso;
     R2.rodadasPortico = rodadas;
     return R2;
   }
