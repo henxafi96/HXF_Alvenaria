@@ -182,3 +182,6 @@ export function resolverPorticosTorcao(planos: PlanoOrientado[], centros: {x: nu
   }));
   return {U, planos: res};
 }
+
+/** rodadas máximas do pórtico equivalente com a rigidez de cada trecho (decisão do revisor, 23/11/2026: padrão 3, o usuário pode mudar entre 2 e 10) */
+export const RODADAS_PORTICO_PADRAO = 3;

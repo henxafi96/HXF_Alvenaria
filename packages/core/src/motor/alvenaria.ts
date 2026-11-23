@@ -13,7 +13,7 @@ import {FBK_COMERCIAIS, TABELA_3_2, especificacao, faixaArgamassa} from '../alve
 import {armaduraParedeArmada, armaduraTracaoFlexao, balancoAba, fatorK, momentoSegundaOrdem, secaoComAbas, type Aba} from '../alvenaria/flexocompressao';
 import {verificarCargaConcentrada} from '../alvenaria/concentradas';
 import {coeficientes, tipoDeEdificacao, type Coeficientes} from '../alvenaria/combinacoes';
-import {resolverPorticos, resolverPorticosTorcao, type BarraPortico, type CasoTorcao, type EsforcosBarra, type NoPortico, type PlanoPortico} from '../alvenaria/portico';
+import {RODADAS_PORTICO_PADRAO, resolverPorticos, resolverPorticosTorcao, type BarraPortico, type CasoTorcao, type EsforcosBarra, type NoPortico, type PlanoPortico} from '../alvenaria/portico';
 import {alturaEfetiva, comprimentoMinimoTravamento} from '../alvenaria/compressao';
 import {paredeDoBloco, areaBarra, areaGrauteCanaleta, areaGrauteFuro, verificarAncoragemApoio, verificarArmaduraMaxima, verificarArmaduraMinimaParede, verificarCobrimento, verificarDiametro, verificarEspacoEntreBarras, type VerifDetalhe} from '../alvenaria/detalhamento';
 import {DILATACAO_MAXIMA, espacamentoMaximoJuntaControle, lerBarraTexto, taxaArmaduraHorizontal} from '../alvenaria/juntas';
@@ -186,7 +186,8 @@ export interface ParamCalc {
    */
   porticos?: boolean;
   /** uso interno: rigidez relativa por trecho ("nível|trecho") e das vigas por nível, da rodada anterior do pórtico */ _Eporticos?: Record<string, number>; _EvigaNivel?: Record<number, number>; _EscalaPortico?: number;
-  /** efeitos de vizinhança no vento (NBR 6123): excentricidade 0,15 em vez de 0,075 da dimensão perpendicular ao vento */ vizinhancaVento?: boolean;
+  /** número máximo de rodadas do pórtico equivalente (decisão do revisor, 23/11/2026: o usuário escolhe; padrão 3, entre 2 e 10) */ rodadasPorticoMax?: number;
+  /** efeitos de vizinhança no vento (NBR 6123:2023, 6.1.4): excentricidade 0,15 em vez de 0,075 da dimensão perpendicular ao vento */ vizinhancaVento?: boolean;
   [k: string]: unknown;
 }
 /** nome usado pelo módulo de concreto */
@@ -639,7 +640,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
   /**
    * contraventamento (itens 13 e 14): pórticos equivalentes das duas direções ligados pelo diafragma rígido de cada nível,
    * com translação e rotação (contraventamento assimétrico, Bastos 12.5). A força de cada nível entra com a excentricidade
-   * da NBR 6123 (0,075 da dimensão perpendicular ao vento; 0,15 com efeitos de vizinhança), nos dois sentidos, e sem ela.
+   * da NBR 6123:2023, 6.1.4 (0,075 da dimensão perpendicular ao vento; 0,15 com efeitos de vizinhança), nos dois sentidos, e sem ela.
    * Envoltória dos casos por trecho e por verga. Sem paredes nas duas direções, cada direção sozinha, sem rotação.
    * Na segunda rodada (rigidez absoluta de cada trecho), o γz de cada direção (NBR 16868-1, 9.1.3, pela NBR 6118), com a
    * rigidez reduzida de 9.1.4 (paredes 0,8·EI, vigas 0,4·EI).
@@ -1317,7 +1318,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
   // paredes; com o graute e o bloco de cada nível já escolhidos, o pórtico é refeito com a rigidez de cada trecho pelo prisma
   // efetivo dele (E = 800·f_pk, NBR 16868-1, Tabela 1: só a proporção importa) e as vigas com o prisma cheio do nível (a
   // verga e a cinta são grauteadas: viga mais rígida, a favor da segurança das vergas). Se o graute mudar na segunda
-  // rodada, uma terceira; se ainda mudar, aviso.
+  // rodada, outra, até o máximo de rodadas do usuário (padrão 3, decisão do revisor de 23/11/2026); se ainda mudar, aviso.
   if (P.porticos !== false && P._Eporticos == null && porTrecho.size) {
     const mapa = (R: ResultadoAlvenaria) => {
       const E: Record<string, number> = {}, Ev: Record<number, number> = {};
@@ -1327,11 +1328,16 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
       return {E, Ev, mx};
     };
     const igual = (a: Record<string, number>, b: Record<string, number>) => Object.keys(a).every(k => Math.abs(a[k]! - (b[k] ?? NaN)) < 1e-9);
-    let m = mapa(out), R2 = out, rodadas = 1;
-    for (; rodadas < 3; ) {
+    const maxR = Math.min(10, Math.max(2, Math.round(P.rodadasPorticoMax ?? RODADAS_PORTICO_PADRAO)));
+    let m = mapa(out), ant: typeof m | null = null, R2 = out, rodadas = 1;
+    for (; rodadas < maxR; ) {
       R2 = calcStructure({...S, calc: {...(S.calc || {}), _Eporticos: m.E, _EvigaNivel: m.Ev, _EscalaPortico: m.mx}}, RESALL); rodadas++;
-      const m2 = mapa(R2); if (igual(m.E, m2.E)) break; m = m2;
-      if (rodadas === 3) R2.warnings.push('Pórtico equivalente: o graute dos trechos ainda mudou na terceira rodada da rigidez das paredes; os esforços são os da última rodada. Conferir os trechos grauteados.');
+      const m2 = mapa(R2); if (igual(m.E, m2.E)) break;
+      // ciclo: a rigidez volta à de duas rodadas atrás (um trecho ganha graute, atrai esforço de outro, perde; e assim por
+      // diante); mais rodadas não resolvem
+      if (ant && igual(ant.E, m2.E)) { R2.warnings.push(`Pórtico equivalente: o graute dos trechos alterna entre duas soluções a cada rodada (${Object.keys(m2.E).filter(k => Math.abs(m2.E[k]! - (m.E[k] ?? NaN)) >= 1e-9).map(k => k.split('|')[1]).filter((v, i, a) => a.indexOf(v) === i).slice(0, 6).join(', ')}); os esforços são os da última rodada. Conferir os trechos grauteados ou fixar o graute deles.`); break; }
+      ant = m; m = m2;
+      if (rodadas === maxR) R2.warnings.push(`Pórtico equivalente: o graute dos trechos ainda mudou na rodada ${maxR} (máximo das premissas) da rigidez das paredes; os esforços são os da última rodada. Conferir os trechos grauteados ou aumentar o número de rodadas.`);
     }
     delete R2.P._Eporticos; delete R2.P._EvigaNivel; delete R2.P._EscalaPortico;
     R2.rodadasPortico = rodadas;

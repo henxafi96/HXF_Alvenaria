@@ -6,7 +6,7 @@ export const FAIXAS: Readonly<Record<string, readonly [number, number]>> = {
   coximL: [0, 200], coximF: [0, 5], espelho: [14, 20], pilMax: [0, 500], grampoEsp: [0, 200], cola: [0, 5], canalCada: [0, 50], esperaPhi: [20, 100],
   fck: [20, 50], fyk: [250, 600], cLaje: [1.5, 6], cViga: [2, 6], alphaF: [0, 3],
   gRev: [0, 20], qUso: [0, 20], pPar: [0, 10], V0: [25, 55], S1: [0.5, 1.2], S3: [0.8, 1.2], Ca: [0.5, 2.5], cp: [0, 2], cob: [1, 6],
-  gConc: [20, 30], gGraute: [18, 26], fpkEco: [0.5, 10], vergaMax: [1, 6], qEscada: [0, 10], aliq: [0.3, 1],
+  gConc: [20, 30], gGraute: [18, 26], fpkEco: [0.5, 10], vergaMax: [1, 6], qEscada: [0, 10], aliq: [0.3, 1], rodadasPorticoMax: [2, 10],
   esp: [5, 40], level: [20, 2000], b: [10, 100], h: [10, 300], top: [20, 2000], base: [0, 2000], L: [1, 120], w: [10, 1000], sill: [0, 300],
   sigma: [20, 2000], bB: [10, 60], hB: [20, 200], sapHmin: [20, 150], radH: [8, 80], radBb: [10, 80], radHb: [10, 200], radBal: [0, 200],
   estSmax: [60, 1000], sapSmax: [60, 1000], Es: [0.5, 500], nu: [0.1, 0.5], kv: [100, 500000], wlim: [5, 100], blim: [100, 1000], D: [15, 120], Padm: [1, 10000]

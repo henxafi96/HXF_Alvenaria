@@ -62,3 +62,26 @@ describe('segunda rodada com a rigidez de cada trecho (revisor, 22/11/2026)', ()
     const ef = C.levels[0].rows.map((r: any) => r.fpkEf); expect(Math.max(...ef)).toBeGreaterThan(Math.min(...ef));
   });
 });
+
+describe('número máximo de rodadas (revisor, 23/11/2026)', () => {
+  const alto = (calc: Record<string, unknown>, rep: number): any => {
+    const S: any = N.migrate(JSON.parse(readFileSync(new URL('../../../prototipo/test/fixtures/sobrado-blc39.json', import.meta.url), 'utf8')));
+    S.calc = {...S.calc, vento: true, V0: 45, ...calc};
+    S.floors[S.floors.length - 1].repeat = rep;
+    const RES: any = {}; for (const f of S.floors) RES[f.id] = N.paginate(N.floorView(S, f));
+    return (N as any).calcStructure(S, RES);
+  };
+  it('padrão 3; o usuário escolhe entre 2 e 10; aviso com o máximo escolhido quando o graute ainda muda', () => {
+    const r6 = alto({}, 10);   // 11 pavimentos: converge na 4ª rodada
+    expect(r6.rodadasPortico).toBe(3);
+    expect(r6.warnings.some((w: string) => /ainda mudou na rodada 3 \(máximo das premissas\)/.test(w))).toBe(true);
+    const r10 = alto({rodadasPorticoMax: 10}, 10);
+    expect(r10.rodadasPortico).toBe(4); expect(r10.warnings.some((w: string) => /rodada/.test(w))).toBe(false);
+    expect(alto({rodadasPorticoMax: 1}, 10).rodadasPortico).toBe(2);   // mínimo 2
+  });
+  it('graute que alterna entre duas soluções: para no ciclo, com aviso', () => {
+    const r = alto({rodadasPorticoMax: 10}, 14);
+    expect(r.rodadasPortico).toBeLessThan(10);
+    expect(r.warnings.some((w: string) => /alterna entre duas soluções/.test(w))).toBe(true);
+  });
+});
