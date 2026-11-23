@@ -1,6 +1,6 @@
 [package]
 name = "hxf-alvenaria"
-version = "0.1.0"
+version = "0.12.0"
 description = "HXF Alvenaria: paginação, dimensionamento e detalhamento de alvenaria estrutural"
 license = "GPL-3.0-or-later"
 edition = "2021"
