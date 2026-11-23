@@ -391,9 +391,16 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
       const sj = o.o === 'H' ? X - o.x1 : Y - o.y1;
       const esq = Math.max(-o.t / 2, ...o.ops.filter(op => op.pos + op.w <= sj + 1).map(op => op.pos + op.w));
       const dir = Math.min(o.L + o.t / 2, ...o.ops.filter(op => op.pos >= sj - 1).map(op => op.pos));
-      return Math.max(sj - esq, dir - sj) - l.t / 2 >= min - 1e-9;
+      if (Math.max(sj - esq, dir - sj) - l.t / 2 < min - 1e-9) return false;
+      // a parede de travamento precisa estar travada em cima e embaixo (9.4.1): embaixo, a fundação ou a laje do
+      // pavimento; em cima, laje apoiada no topo ou viga de respaldo. Sem isso, não trava, e sai um aviso.
+      const topo = o.sup.some(x => Math.abs(x.s.level - o.top) <= 1) || o.cbeams.some(cb => cb.tipo === 'resp');
+      if (!topo) semTravamentoNoTopo.add(`${o.label}|${l.label}`);
+      return topo;
     });
   };
+  /** paredes que travariam outra pela geometria mas não têm travamento no topo (pares "travamento|travada") */
+  const semTravamentoNoTopo = new Set<string>();
   const out: ResultadoAlvenaria = {P, levels: [], floors: [], panels: [], vergas: [], contra: [], coxins: [], warnings: [], infl: {}, prep: {}, found: null, stairs: []};
   const W = (msg: string) => { if (!out.warnings.includes(msg)) out.warnings.push(msg); };
   const somaFaixas = (arr: Float64Array, Lm: number): [number, number] => { let t = 0, m = 0; arr.forEach((v, i) => { t += v; m += v * (i + 0.5) * BIN / 100; }); return [t - m / Lm, m / Lm]; };
@@ -1055,6 +1062,8 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
     }
     for (const [txt, ondes] of falhas) W(`Detalhamento (NBR 16868-1): ${txt}, em ${ondes.length > 3 ? `${ondes.length} peças (${ondes.slice(0, 3).join('; ')}…)` : ondes.join('; ')}.`);
   }
+  // altura efetiva (9.4.1): parede transversal que travaria pela geometria, mas sem laje nem viga de respaldo no topo
+  for (const k of semTravamentoNoTopo) { const [o, l] = k.split('|'); W(`${o} não trava ${l} na altura efetiva (NBR 16868-1, 9.4.1): ${o} não tem laje nem viga de respaldo no topo. A parede ${l} foi verificada sem esse travamento lateral.`); }
   // canaletas armadas ao cisalhamento ainda não lançadas: aviso só da última passada das verificações de cada nível
   // (verify pode rodar duas vezes quando a faixa da argamassa muda com o f_a especificado)
   for (const Lv of out.levels) for (const r of Lv.rows) {

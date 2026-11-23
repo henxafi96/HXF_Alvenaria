@@ -36,3 +36,15 @@ describe('no motor (sobrado-blc39, térreo)', () => {
     a.forEach((L: any, i: number) => L.rows.forEach((r: any, j: number) => { expect(b[i].rows[j].fpkReq).toBeLessThanOrEqual(r.fpkReq + 1e-9); expect(r.he).toBeUndefined(); }));
   });
 });
+
+describe('travamento da parede de travamento (9.4.1, revisor 22/11/2026)', () => {
+  it('escada-patamar: P2 sem laje nem viga de respaldo no topo não trava P1 e P3, com aviso', () => {
+    const S: any = N.migrate(JSON.parse(readFileSync(new URL('../../../prototipo/test/fixtures/escada-patamar.json', import.meta.url), 'utf8')));
+    const RES: any = {}; for (const f of S.floors) RES[f.id] = N.paginate(N.floorView(S, f));
+    const C: any = (N as any).calcStructure(S, RES);
+    const av = C.warnings.filter((w: string) => /não trava .* na altura efetiva/.test(w));
+    expect(av).toHaveLength(2); expect(av[0]).toMatch(/^P2 não trava P1/);
+    const p2 = RES[S.floors[0].id].lines.find((l: any) => l.label === 'P2');
+    expect(p2.sup.some((x: any) => Math.abs(x.s.level - p2.top) <= 1)).toBe(false);
+  });
+});
