@@ -31,6 +31,11 @@ describe('no motor (sobrado-blc39, térreo)', () => {
     expect(p2.checks.find((c: any) => c.k === 'esbeltez').txt).toMatch(/h_e = 0,7·√/);
     const livre = L.rows.find((r: any) => r.p.name === 'P1·2'); expect(livre.he).toBeUndefined(); expect(livre.lam).toBeCloseTo(20, 9);
   });
+  it('hipótese conservadora (revisor, 22/11/2026): trecho com uma ponta em abertura fica com h_e = h', () => {
+    const L = rodar().levels[0];
+    for (const r of L.rows) if (r.he != null) expect(r.travadas).toBe(2);
+    const umaPonta = L.rows.find((r: any) => r.p.name === 'P1·1'); expect(umaPonta.he).toBeUndefined(); expect(umaPonta.lam).toBeCloseTo(20, 9);
+  });
   it('f_pk necessário nunca aumenta; desligado volta a h_e = h', () => {
     const a = rodar({alturaEfetivaLateral: false}).levels, b = rodar().levels;
     a.forEach((L: any, i: number) => L.rows.forEach((r: any, j: number) => { expect(b[i].rows[j].fpkReq).toBeLessThanOrEqual(r.fpkReq + 1e-9); expect(r.he).toBeUndefined(); }));

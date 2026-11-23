@@ -664,10 +664,11 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
       // parede; a altura efetiva do trecho de baixo vai até essa laje e o trecho acima é verificado como balanço
       const plat = alturaPlatibanda(p.l);
       const h: number = (plat ? plat.laje : p.l.top) / 100;
-      // NBR 16868-1, 9.4.1 b: com parede de travamento numa ponta do trecho (α_h = 2,5) ou nas duas (α_h = 1,0), h_e pode
-      // cair abaixo de h; ℓ = comprimento do trecho. A ponta numa abertura ou livre não trava.
+      // NBR 16868-1, 9.4.1 b: h_e = min(h; 0,7·√(h·α_h·ℓ)), ℓ = comprimento do trecho. Decisão do revisor (22/11/2026),
+      // hipótese conservadora: só nos trechos com parede de travamento nas duas pontas (α_h = 1,0); o trecho com uma ponta
+      // em abertura ou livre fica com h_e = h (a norma não define painel com aberturas).
       const trav = P.alturaEfetivaLateral === false ? 0 : [p.a, p.b].filter(u => pontaTravada(p.l, u, h * 100)).length;
-      const he: number = trav ? alturaEfetiva(h * 100, {alfaV: 1, alfaH: trav === 2 ? 1 : 2.5, l: p.L * 100}) / 100 : h;
+      const he: number = trav === 2 ? alturaEfetiva(h * 100, {alfaV: 1, alfaH: 1, l: p.L * 100}) / 100 : h;
       const lam = he / t, R = 1 - Math.pow(lam / 40, 3);
       // casa térrea com alvenaria de 9 cm: γm = 3,0 e λ ≤ 30 (NBR 16868-1; manual, item 3.1)
       const terrea9 = nPav === 1 && t <= 0.095, gmW = terrea9 ? 3.0 : gm, lamMax = terrea9 ? 30 : 24;
@@ -677,7 +678,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
       let fpkReq = r.sd * gmW / (0.7 * R), fpkReqG = fpkReq;
       // K da flexão fora do plano com o trecho totalmente grauteado (11.5.2); a 0.11.0 usava 1,5 sempre
       const KG = P.flexoArmada === false ? 1.5 : 2.0;
-      r.checks.push({k: 'esbeltez', ok: lam <= lamMax + 1e-9, txt: `λ = ${he < h - 1e-9 ? `h_e/t, h_e = 0,7·√(${fmt(h * 100)}·${trav === 2 ? '1,0' : '2,5'}·${fmt(p.L * 100)}) = ${fmt(he * 100)}` : fmt(h * 100)}/${fmt(t * 100)} = ${fmt(lam)} ≤ ${lamMax}${terrea9 ? ' (casa térrea, alvenaria de 9 cm, γ_m = 3,0)' : ''}`});
+      r.checks.push({k: 'esbeltez', ok: lam <= lamMax + 1e-9, txt: `λ = ${he < h - 1e-9 ? `h_e/t, h_e = 0,7·√(${fmt(h * 100)}·1,0·${fmt(p.L * 100)}) = ${fmt(he * 100)}` : fmt(h * 100)}/${fmt(t * 100)} = ${fmt(lam)} ≤ ${lamMax}${terrea9 ? ' (casa térrea, alvenaria de 9 cm, γ_m = 3,0)' : ''}`});
       if (nPav > 2 && t < 0.14 - 1e-6) r.checks.push({k: 'espessura efetiva', ok: false, txt: `t = ${fmt(t * 100)} cm < 14 cm (mínimo para edificações com mais de 2 pavimentos)`});
       r.fora = null;
       if (P.vento && p.ext) {
