@@ -49,9 +49,18 @@ describe('platibanda acima da laje', () => {
     expect(r.plat.tens).toBeCloseTo((1.4 * (wk / 2) / (0.14 ** 2 / 6) - 0.9 * Pc.pPar * 1 / 0.14) / 1000, 12);
     expect(r.checks.some((c: any) => c.k === 'platibanda: vento (balanço)')).toBe(true);
   });
-  it('platibanda alta demais reprova na esbeltez: 2·170/14 = 24,3 > 24', () => {
+  it('platibanda de 170 cm armada no balanço: 2·170/14 = 24,3 ≤ 30 (alvenaria armada; revisor, 23/11/2026); com a chave desligada, > 24 reprova', () => {
     const r = linha(calcular(450).A, 'P1');
     expect(r.plat.lam).toBeCloseTo(340 / 14, 12);
+    expect(r.checks.some((c: any) => c.k === 'platibanda: vento (balanço)' && c.arm)).toBe(true);
+    expect(r.checks.find((c: any) => c.k === 'platibanda: esbeltez').ok).toBe(true);
+    const {S} = calcular(450); S.calc = {...S.calc, esbeltezArmada: false};
+    const r0 = linha(N.calcStructure(S, {F1: N.paginate(N.floorView(S, S.floors[0]))}) as any, 'P1');
+    expect(r0.checks.find((c: any) => c.k === 'platibanda: esbeltez').ok).toBe(false);
+  });
+  it('platibanda alta demais reprova na esbeltez mesmo armada: 2·220/14 = 31,4 > 30', () => {
+    const r = linha(calcular(500).A, 'P1');
+    expect(r.plat.lam).toBeCloseTo(440 / 14, 12);
     expect(r.checks.find((c: any) => c.k === 'platibanda: esbeltez').ok).toBe(false);
   });
 });

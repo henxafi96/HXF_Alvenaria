@@ -79,4 +79,7 @@ export function verificarArmaduraMinimaParede(AsDisp: Cm2, AsNec: Cm2, t: Cm): V
   return {k: 'armadura mínima da parede', ok, txt: `A_s,disp = ${f(AsDisp)} cm²/m ${AsDisp >= min - 1e-9 ? '≥' : '<'} 0,10 %·t = ${f(min)} cm²/m${AsDisp >= min - 1e-9 ? '' : ` e ${ok ? '≥' : '<'} 1,4·A_s,nec = ${f(1.4 * AsNec)} cm²/m (M_Rd ≥ 1,4·M_Sd)`} (12.2)`};
 }
 
+/** 12.2: área mínima de armadura vertical da parede armada por metro (cm²/m): 0,10 %·t·100 cm. t = 14 cm → 1,40 cm²/m. */
+export const armaduraMinimaParede = (t: Cm): Cm2 => 0.001 * t * 100;
+
 export {areaBarra};

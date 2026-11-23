@@ -119,7 +119,7 @@ export function levantarPendencias(S: any, pag: Record<string, ResultadoPaginaca
       if (!lv) continue;
       const falha = lv.rows.filter((r) => !r.ok), armar = lv.rows.filter((r) => r.ok && r.checks.some((c) => c.arm));
       if (falha.length) out.push({id: `alv-falha-${lv.i}`, gravidade: 'bloqueia', etapa: 'alvenaria', titulo: `${falha.length} trecho(s) de parede não atendem (${lv.name})`, itens: falha.map((r) => ({rotulo: r.p.name, valor: r.checks.filter((c) => !c.ok).map((c) => c.k).join(', ')}))});
-      if (armar.length) out.push({id: `alv-arm-${lv.i}`, gravidade: 'decisao', etapa: 'alvenaria', titulo: `${armar.length} trecho(s) pedem armadura vertical (${lv.name})`, detalhe: 'Tração por vento ou no plano acima de f_td: o detalhamento inclui a armadura indicada.', itens: armar.map((r) => ({rotulo: r.p.name, valor: r.foraBar ?? (r.plano?.As ? `A_s = ${fmt(r.plano.As)} cm²` : '')}))});
+      if (armar.length) out.push({id: `alv-arm-${lv.i}`, gravidade: 'decisao', etapa: 'alvenaria', titulo: `${armar.length} trecho(s) pedem armadura vertical (${lv.name})`, detalhe: 'Tração por vento ou no plano acima de f_td, ou esbeltez entre 24 e 30 (armadura mínima do 12.2): o detalhamento inclui a armadura indicada.', itens: armar.map((r) => ({rotulo: r.p.name, valor: r.foraBar ?? (r.plano?.As ? `A_s = ${fmt(r.plano.As)} cm²` : '')}))});
       const mat = (lv.matChecks ?? []).filter((c) => !c.ok && !c.warnOnly);
       if (mat.length) out.push({id: `alv-mat-${lv.i}`, gravidade: 'bloqueia', etapa: 'alvenaria', titulo: `Especificação de materiais fora dos limites (${lv.name})`, itens: mat.map((c) => ({rotulo: c.k, valor: c.txt}))});
     }

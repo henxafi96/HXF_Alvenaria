@@ -15,6 +15,15 @@ export interface ParametrosParede {
 export function coeficientesParede(p: ParametrosParede): {gamaM: number; lambdaMax: number} {
   return p.terrea9 ? {gamaM: 3.0, lambdaMax: 30} : {gamaM: 2.0, lambdaMax: 24};
 }
+/**
+ * Esbeltez máxima λ = h_ef/t_ef (NBR 16868-1:2020; Bastos, Tabela 20): 24 na alvenaria não armada e 30 na armada.
+ * Na casa térrea com bloco de 9 cm, 30 (γm = 3,0; manual, item 3.1). Decisão do revisor (23/11/2026): o limite de
+ * 30 vale para o trecho detalhado com armadura vertical de cálculo (flexão fora do plano, tração no plano ou balanço
+ * da platibanda); graute sem barra e armadura só horizontal não tornam o trecho armado para a esbeltez.
+ */
+export function esbeltezMaxima(o: {terrea9?: boolean; armada?: boolean}): number {
+  return o.terrea9 || o.armada ? 30 : 24;
+}
 /** Carga característica máxima por metro de parede (kN/m) para um f_pk, com γf = 1,4. */
 export function cargaMaximaPorMetro(fpk: MPa, p: ParametrosParede): KN {
   const {gamaM} = coeficientesParede(p), R = redutorEsbeltez(p.hef, p.tef);
