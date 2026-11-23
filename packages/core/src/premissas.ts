@@ -13,6 +13,7 @@ import {FAIXAS, dentroDaFaixa} from './validacao';
 import {fmt} from './unidades';
 import {defaultConfig, FAMILIES, SYSTEMS} from './motor/paginacao';
 import {paredeDoBloco} from './alvenaria/detalhamento';
+import {RODADAS_PORTICO_PADRAO} from './alvenaria/portico';
 import {defaultCalc, ARG, FBK_LIST} from './motor/alvenaria';
 import {CONC_DEF} from './motor/concreto';
 import {FUND_DEF} from './motor/fundacoes';
@@ -112,6 +113,8 @@ export const PREMISSAS: Premissa[] = [
   num('calc.cp', 'vento', 'Coeficiente de pressão na parede', {norma: 'NBR 6123', quando: comVento}),
   bool('calc.desaprumo', 'vento', 'Desaprumo θ = 1/(100√H)', {norma: 'NBR 16868-1 (imperfeições geométricas)'}),
   // alvenaria
+  bool('calc.vizinhancaVento', 'vento', 'Efeitos de vizinhança no vento (excentricidade)', {ajuda: 'Excentricidade da força do vento em cada nível, para a torção em planta: 0,075 da dimensão perpendicular ao vento, ou 0,15 com efeitos de vizinhança.', norma: 'NBR 6123:2023, 6.1.4'}),
+  num('calc.rodadasPorticoMax', 'alvenaria', 'Rodadas máximas do pórtico equivalente', {ajuda: 'A primeira rodada usa a mesma rigidez em todas as paredes; as seguintes, a rigidez de cada trecho pelo bloco e graute escolhidos. Se o graute ainda mudar na última rodada, o programa avisa. Padrão: 3.', quando: S => S.calc.porticos !== false}),
   opc('calc.tipoEdificacao', 'alvenaria', 'Tipo da edificação (coeficientes de ponderação)', [['auto', 'Automático (tipo 1 com carga acidental acima de 5 kN/m²)'], ['2', 'Tipo 2: γ_g = γ_q = 1,40'], ['1', 'Tipo 1: γ_g = 1,35 e γ_q = 1,50']], {norma: 'NBR 16868-1, Tabela 7'}),
   opc('calc.fbkMin', 'alvenaria', 'f_bk mínimo do bloco', FBK_LIST.map(f => [String(f), `${fmt(f)} MPa`] as [string, string]), {essencial: true, norma: 'NBR 16868-1; NBR 6136 (bloco de concreto)', quando: S => !eco(S)}),
   num('calc.fpkEco', 'alvenaria', 'f_pk do prisma (ensaio)', {unidade: 'MPa', essencial: true, ajuda: 'Tijolo de solo-cimento: resistência de prisma obtida em ensaio.', quando: eco}),
@@ -179,6 +182,8 @@ export function padraoDe(S: ProjetoPremissas, p: Premissa): Valor {
     return base[p.chave] ?? null;
   }
   if (p.chave === 'tipoEdificacao') return 'auto';
+  if (p.chave === 'vizinhancaVento') return false;
+  if (p.chave === 'rodadasPorticoMax') return RODADAS_PORTICO_PADRAO;
   if (p.origem === 'calc') return (defaultCalc(sys) as unknown as Record<string, Valor>)[p.chave] ?? null;
   if (p.origem === 'conc') return (CONC_DEF as unknown as Record<string, Valor>)[p.chave] ?? null;
   if (p.chave === 'fck') return valorDe(S, premissa('conc.fck')!);
