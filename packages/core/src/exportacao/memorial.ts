@@ -154,6 +154,14 @@ export function memorialDeCalculo(E: EntradaEntregaveis, D: DadosProjeto, M: Pic
   if (vergas.length) B.push(p(`Vergas em alvenaria armada: flexão com f_d da alvenaria grauteada e A_s ≥ A_s,mín; cisalhamento com f_vk = 0,35 + 17,5·ρ ≤ 0,7 MPa, e, nas vergas de 2 ou mais fiadas, estribos de um ramo nos furos com V_s = 0,75·f_yd·(A_sw/s)·d ≥ V_d − f_vd·b·d, V_s ≤ 0,4·b·d·√f_pk/γ_m, s ≤ 0,5·d e taxa mínima de 0,07 % a 0,14 %·b conforme o f_gk (NBR 16868-1, 11.4.3); apoio mínimo de ${fmt(S.config.apoio ?? 20)} cm de cada lado do vão.`));
   const contras = alv?.contra ?? [];
   tabela(['Contraverga', 'Comprimento (m)', 'Situação'], contras.map(c => [pre(c.floor) + c.name, f2(c.comp), c.ok === false ? 'não atende' : 'atende']), [5, 2, 2]);
+  // apoios de vigas aéreas (coxins): NBR 16868-1, 11.2.4
+  const coxins = alv?.coxins ?? [];
+  if (coxins.length) {
+    B.push(p(coxins.some(c => c.k != null)
+      ? 'Apoios de vigas aéreas sobre coxins grauteados (NBR 16868-1, 11.2.4): σ_d, a tensão de contato somada à tensão já aplicada à parede, ≤ 1,2·k·f_pk*/γ_m, com k = √(A2/A1) ≤ 2,0 quando a tensão de contato é pelo menos 80 % de σ_d; A2 cresce ao longo da parede até o espraiamento a 45° na altura do coxim, o comprimento grauteado e a ponta da parede ou a abertura.'
+      : 'Apoios de vigas aéreas sobre coxins grauteados: tensão de contato ≤ 1,2·f_pk*/γ_m.'));
+    tabela(['Viga', 'Parede', 'R_d (kN)', 'σ_d (MPa)', 'k', 'Limite (MPa)', 'Situação'], coxins.map(c => [c.floor && multi ? `${c.floor} · ${c.beam}` : c.beam, c.line, f2(c.Rd), fmt(c.sd, 3), c.k != null ? f2(c.k) : '1', fmt(c.lim, 3), c.ok ? 'atende' : 'não atende']), [2, 1.6, 1.4, 1.4, 1, 1.6, 1.6]);
+  }
 
   // 8 lajes
   h1('8 LAJES');
