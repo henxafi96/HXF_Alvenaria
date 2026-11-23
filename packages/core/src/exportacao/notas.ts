@@ -21,7 +21,7 @@ interface NivelEspec { name: string; spec?: {fbk?: number; fa?: number; fgk?: nu
  * Notas de projeto, na ordem: concreto, graute, blocos e argamassa, normas, agressividade e cobrimentos, aço,
  * base do radier (quando há) e as notas adicionais do modelo de exportação.
  */
-export function notasDeProjeto(S: {config: {system?: string}; calc?: {armPref?: string; cob?: number}; conc?: Partial<ParamConc>; fund?: {cob?: number; tipo?: string; fck?: number; els?: {radiers?: unknown[]} | null}}, alv: {levels?: NivelEspec[]} | null, adicionais = ''): string[] {
+export function notasDeProjeto(S: {config: {system?: string}; calc?: {armPref?: string; cob?: number}; conc?: Partial<ParamConc> & {nbr2026?: unknown}; fund?: {cob?: number; tipo?: string; fck?: number; els?: {radiers?: unknown[]; blocos?: unknown[]; sapatas?: unknown[]; baldrames?: unknown[]} | null}}, alv: {levels?: NivelEspec[]} | null, adicionais = ''): string[] {
   const conc = S.conc ?? {}, fund = S.fund ?? {}, caa = (conc.caa ?? 'II') as ClasseAgressividade, D = DURABILIDADE[caa] ?? DURABILIDADE.II;
   const out: string[] = [];
   out.push(`O concreto deve ter resistência característica à compressão (f_ck) mínima de ${fmt(conc.fck ?? 25)} MPa (C${fmt(conc.fck ?? 25)}), relação água/cimento máxima de ${fmt(D.ac)} e consumo mínimo de cimento de ${D.consumo} kg/m³ (classe de agressividade ${caa}: NBR 6118, Tabela 7.1, e NBR 12655).`
@@ -42,12 +42,20 @@ export function notasDeProjeto(S: {config: {system?: string}; calc?: {armPref?: 
     if (S.calc?.armPref === 'trelica') out.push(`As treliças nas juntas de assentamento devem ter diâmetro até 6,3 mm e proteção contra corrosão (galvanização, aço inoxidável ou equivalente)${(S.conc?.caa ?? 'II') === 'I' ? '; em classe de agressividade I, admite-se aço convencional totalmente envolvido pela argamassa, com cobrimento mínimo de 15 mm da face externa' : ''} (NBR 16868-1, 12.1 e 12.4).`);
   }
   const normas = ['NBR 16868-1 (alvenaria estrutural: projeto)', 'NBR 6118:2026 (estruturas de concreto)', 'NBR 6120:2019 (ações)', 'NBR 8681:2003 (ações e segurança)', 'NBR 6123:2023 (vento)'];
-  if (fund.tipo && fund.tipo !== 'nenhuma') normas.push('NBR 6122:2019 (fundações)');
+  const n22 = S.conc?.nbr2026 !== false;
+  if (fund.tipo && fund.tipo !== 'nenhuma') normas.push(n22 ? 'NBR 6122:2022 (fundações)' : 'NBR 6122:2019 (fundações)');
   out.push(`O dimensionamento e o detalhamento seguem as normas da ABNT: ${normas.join(', ')}.`);
   out.push(`Classe de agressividade ambiental ${caa} (NBR 6118, Tabela 6.1). Cobrimentos nominais adotados: ${mm(fund.cob ?? 3)} mm na fundação, ${mm(conc.cViga ?? 3)} mm em vigas e pilares e ${mm(conc.cLaje ?? 2.5)} mm em lajes e escadas.`);
   out.push('Aço CA-50 (barras) e CA-60 (fios). As barras devem ser armazenadas em local limpo, afastadas do solo e protegidas da chuva. Corte e dobra conforme os detalhes, sem emendas além das indicadas e com os pinos de dobramento da tabela.');
   if ((fund.els?.radiers ?? []).length || fund.tipo === 'radier')
     out.push('Base do radier: remover a camada vegetal e o material inadequado, compactar o solo de apoio, colocar a lona plástica, lançar e nivelar o lastro de brita e só então montar a armadura com os espaçadores, testar as instalações embutidas e concretar.');
+  // NBR 6122:2022, 7.7.2, 7.7.3 e 8.5.5 e Tabela 4 (conferência de 23/11/2026, revisor: profundidade nas divisas como nota)
+  const blocos = (fund.els?.blocos ?? []).length > 0 || fund.tipo === 'estaca', diretas = (fund.els?.sapatas ?? []).length > 0 || fund.tipo === 'sapata' || (fund.els?.baldrames ?? []).some(b => (b as {corrida?: boolean}).corrida);
+  if (n22 && (blocos || diretas)) {
+    out.push('Sob blocos e sapatas, executar lastro de concreto magro com espessura mínima de 5 cm sobre toda a superfície de contato com o solo (NBR 6122, 7.7.3 e 8.5.5).');
+    if (diretas) out.push('Nas divisas com terrenos vizinhos, salvo fundação sobre rocha, a profundidade de apoio das sapatas não pode ser inferior a 1,5 m; em obras com sapatas, em sua maioria, menores que 1,0 m, essa profundidade pode ser reduzida (NBR 6122, 7.7.2).');
+    if (blocos) out.push('Estacas moldadas in loco: armadura de ligação com o bloco conforme o quadro de ferros (0,4 % da seção, NBR 6122, Tabela 4), cabeça da estaca 5 cm acima do lastro, embutida no bloco; concreto da estaca na classe mínima da Tabela 4 para o tipo de estaca.');
+  }
   for (const l of adicionais.split('\n').map(s => s.trim()).filter(Boolean)) out.push(l);
   return out;
 }
