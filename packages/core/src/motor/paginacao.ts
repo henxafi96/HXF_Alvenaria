@@ -37,6 +37,7 @@ export interface ConfigPag {
   system: string; family: string; joint: number; t: number; bh: number; wallH: number; grid: number;
   respaldoL: boolean; cintasCorridas: boolean; pilMax: number; grampoEsp: number; cola: number; canalCada: number;
   /** pilaretes mínimos em cada canto ou encontro de paredes (tijolo ecológico: 2; 0 ou 1 = só o do encontro) */ pilEncontro?: number;
+  /** regras de amarração do revisor (23/11/2026): peça de T obrigatória no T e peças de encontro só como último recurso, a partir das pontas; ausente = regra da 0.11.0 */ amarracaoT?: boolean;
   /** vão (cm) acima do qual a verga sem escolha do usuário tem 2 fiadas (tijolo ecológico: 100; 0 = sempre 1) */ vergaVao2?: number;
   respaldo: boolean; apoio: number; flip: boolean; folgaVed: number; apoioViga: number; coximL: number; coximF: number;
   autoGraute: boolean; barra: string; espelho: number;
@@ -61,6 +62,7 @@ export interface VigaParede { tipo: 'resp' | 'int'; k0: number; k1: number; y0: 
 export interface Peca {
   x0: number; x1: number; L: number; kind: string; name: string; uso: string | null; can: boolean; lb: boolean; flange: number; cells: number;
   gc: number[]; gall: boolean; cox: boolean; endA: string | null; endB: string | null; grf?: boolean; semJ?: boolean;
+  /** junta vertical depois da peça quando o trecho fechou com junta ajustada (regra do revisor, 0,8 a 1,2 cm) */ junta?: number;
   /** bloco J comercial adotado ("29/19", "31/19", "19/9"); sem ele, J sem altura comercial que sirva */ jTipo?: string;
 }
 /** junta: [posição, peso, tipo] */
@@ -190,6 +192,33 @@ export const COMP_COST = 30;
 export const PONTA_PEN = 2;
 /** canto em que a parede passa sem a peça de canto do catálogo (14×34): pesa mais que um compensador + especial no meio */
 export const CANTO_L_PEN = 10;
+/**
+ * Regras de amarração do revisor (23/11/2026, com config.amarracaoT):
+ * - no encontro em T em que a parede passa, a peça de T do catálogo (14×44, 14×54, 19×59) é obrigatória, centrada no
+ *   nó (centro da peça a até 0,5 cm do eixo do nó): peça comum ou junta sobre o nó paga T_PEN; a peça de canto
+ *   (14×34) no canto passa a ter o mesmo peso;
+ * - peças de T e de L fora da função ficam como último recurso: mais caras que o meio bloco e o compensador, mais
+ *   baratas que uma junta a prumo e que o preenchimento com graute; quando entram, vão para a extremidade do trecho
+ *   (primeira/última peça, ou colada na peça de canto): "a partir da extremidade da parede", não para o meio;
+ * - na família 39 comercial o compensador é de 9 cm: trecho com resto de 5 cm só fecha com número ímpar de peças de
+ *   35/55 (14×34, 14×54), e aí a peça de encontro fora da função entra na ponta em vez do graute puro.
+ */
+/** peça de T ou de canto faltando no encontro, com a regra do revisor ("nos encontros é obrigado a ter"): acima de tudo */
+export const T_PEN = 300;
+export const USO_FORA_REGRA = 12;
+/** peça de encontro fora da função longe da ponta do trecho: só entra a partir da extremidade */
+export const FORA_MEIO = 15;
+/** junta a prumo (|Δ| < 2 cm da junta da fiada vizinha) com a regra do revisor: depois do graute puro (30 + 3/cm) */
+export const PRUMO_DURO = 250;
+/**
+ * Ordem de preferência do revisor (23/11/2026) para fechar um trecho, com config.amarracaoT:
+ *   0 meio bloco e compensador → 1 ajuste da junta vertical (0,8 a 1,2 cm) → 2 peça de encontro fora da função →
+ *   3 ajuste da junta + peça de encontro → 4 graute puro → 5 junta a prumo.
+ * O DP (fillBase) resolve os níveis 0, 2, 4 e 5 pelos custos (meio 1,5 < compensador 8 < encontro fora 16 <
+ * graute 30 + 3/cm < prumo 250); o ajuste de junta é tentado por fill quando o resultado precisa de nível ≥ 2, e a
+ * escolha final é lexicográfica: menor nível, depois menor custo.
+ */
+export const NIVEL = {base: 0, junta: 1, encontro: 2, juntaEncontro: 3, graute: 4, prumo: 5} as const;
 /** pontas de trecho que são encontro de paredes (canto, parede que encosta, nó de outra parede, ligação por tela) */
 const JUNCAO = new Set(['canto', 'enc', 'no', 'tela']);
 export const GROUT_PEN = 5;
@@ -213,7 +242,7 @@ export function defaultConfig(fam?: string): ConfigPag {
     ...SYS_DEFAULTS[F.sys]!,
     respaldo: true, apoio: 30, flip: false,
     folgaVed: 1, apoioViga: 20, coximL: 45, coximF: 1,
-    autoGraute: true, barra: '1Ø10', espelho: 17.5,
+    autoGraute: true, barra: '1Ø10', espelho: 17.5, amarracaoT: true,
     blocks: F.blocks.map(b => ({...b, active: true})),
     lines: F.lines ? Object.fromEntries(Object.entries(F.lines).map(([t, bs]) => [t, bs.map(b => ({...b, active: true}))])) : null,
     alt9: F.alt9 ? F.alt9.map(b => ({...b})) : null, jotas: F.jotas ? F.jotas.map(b => ({...b})) : null};
@@ -434,8 +463,10 @@ export function stairInfo(st: Seg & {dir: string; top: number; base: number}, C:
 // ---------------------------------------------------------------------------------------------------------------
 // programação dinâmica: melhor combinação de blocos num trecho de comprimento R
 
-export interface PecaFill { x0: number; x1: number; L: number; kind: string; name: string; uso?: string | null; }
-export interface EspecTrecho { nodes?: number[]; t?: number; canal?: [number, number][] | null; canalFull?: boolean; jreq?: boolean; }
+export interface PecaFill { x0: number; x1: number; L: number; kind: string; name: string; uso?: string | null;
+  /** junta vertical depois desta peça quando o trecho fechou com junta ajustada (0,8 a 1,2 cm) */ junta?: number; }
+export interface EspecTrecho { nodes?: number[]; t?: number; canal?: [number, number][] | null; canalFull?: boolean; jreq?: boolean;
+  /** nós em T com parede do mesmo tipo em que esta parede passa: pedem a peça de T centrada (regra amarracaoT) */ nodesT?: number[]; amarracaoT?: boolean; }
 interface Cand { Lu: number; b: Bloco; c: number; holes: number[]; }
 type Via = Cand | {Lu: number; comp: true};
 /**
@@ -444,10 +475,13 @@ type Via = Cand | {Lu: number; comp: true};
  * ponto de graute (pts), blocos de encontro fora da função, canaletas sem equivalente no catálogo.
  * Trabalha em meios centímetros. Onde nenhuma peça encaixa, preenche com graute nas pontas.
  */
-export function fill(R: number, blocks: Bloco[], j: number, below: (number | [number, number])[], pts?: number[] | null, ends?: (string | null)[] | null, spec?: EspecTrecho | null): PecaFill[] {
+function fillBase(R: number, blocks: Bloco[], j: number, below: (number | [number, number])[], pts?: number[] | null, ends?: (string | null)[] | null, spec?: EspecTrecho | null): {sol: PecaFill[]; custo: number} {
   const eo = ends || [], sp = spec || {}, nodesU = (sp.nodes || []).map(g => g * 2), tU = (sp.t || 14) * 2;
   const U = 2, Ru = Math.round(R * U), ju = Math.round(j * U);
-  if (Ru <= 0) return [];
+  if (Ru <= 0) return {sol: [], custo: 0};
+  // regra do T (amarracaoT): nós em que a peça de T é obrigatória (fora das faixas de canaleta, onde ela não existe)
+  const regraT = !!sp.amarracaoT && !sp.canalFull && blocks.some(b => b.uso === 'T' && Math.round(b.L * U) <= Ru);
+  const nodesTU = regraT ? (sp.nodesT || []).filter(g => !(sp.canal || []).some(([u, v]) => g >= u && g <= v)).map(g => g * U) : [];
   const gp = (pts || []).map(g => g * U);
   const cands: Cand[] = blocks.map(b => {
     const Lu = Math.round(b.L * U);
@@ -457,13 +491,18 @@ export function fill(R: number, blocks: Bloco[], j: number, below: (number | [nu
   const minLu = Math.min(...cands.map(c => c.Lu));
   const cost = new Float64Array(Ru + 1).fill(Infinity), prev = new Int32Array(Ru + 1).fill(-1), via = new Array<Via>(Ru + 1);
   const jp = new Float64Array(Ru + 1);
+  // com a regra do revisor, junta a prumo (|Δ| < 2 cm de junta real da fiada vizinha, peso 1) é a última coisa a aceitar:
+  // pesa mais que o graute puro. Juntas indicativas (batente de vão 0,15, junta esperada da peça de encontro 0,6) seguem 6 × peso
+  const duro = sp.amarracaoT && ju > 0 ? PRUMO_DURO : 6; // no tijolo ecológico (junta 0) vale o critério da 0.16.0
   // penalidade de junta a prumo: só nas vizinhanças (±9 cm) das juntas das fiadas vizinhas
   for (const q of below) {
     const qp = Array.isArray(q) ? q[0] : q, w = Array.isArray(q) ? q[1] : 1;
     const e0 = Math.max(1, Math.floor((qp - 9) * U - ju / 2)), e1 = Math.min(Ru - 1, Math.ceil((qp + 9) * U - ju / 2));
-    for (let e = e0; e <= e1; e++) { const d = Math.abs((e + ju / 2) / U - qp), v = (d < 2 ? 6 : d < 5 ? 2 : d < 9 ? 0.4 : 0) * w; if (v > jp[e]!) jp[e] = v; }
+    for (let e = e0; e <= e1; e++) { const d = Math.abs((e + ju / 2) / U - qp), v = d < 2 && w >= 1 ? duro : (d < 2 ? 6 : d < 5 ? 2 : d < 9 ? 0.4 : 0) * w; if (v > jp[e]!) jp[e] = v; }
   }
   for (const g of gp) { const e0 = Math.max(1, Math.floor(g - ju / 2 - 3 * U)), e1 = Math.min(Ru - 1, Math.ceil(g - ju / 2 + 3 * U)); for (let e = e0; e <= e1; e++) if (Math.abs(e + ju / 2 - g) < 3 * U) jp[e]! += GROUT_PEN; }
+  // junta dentro da espessura da parede do T: o T não tem a peça centrada
+  for (const g of nodesTU) for (let e = Math.max(1, Math.floor(g - tU / 2 - ju)); e <= Math.min(Ru - 1, Math.ceil(g + tU / 2)); e++) jp[e]! += T_PEN;
   const gpen = (x: number, cd: Cand) => {
     let pen = 0;
     for (const g of gp) {
@@ -478,22 +517,33 @@ export function fill(R: number, blocks: Bloco[], j: number, below: (number | [nu
   // canto em que a parede passa: com peça de canto no catálogo (ex.: 14×34), ela é a primeira/última peça (preferência
   // forte: cede só para evitar junta a prumo, ex.: sob a fiada de respaldo toda de blocos J de 19)
   const bL = cands.find(c => c.b.uso === 'L');
+  const penCanto = sp.amarracaoT ? T_PEN : CANTO_L_PEN;
   const cantoA = !!bL && !sp.canalFull && eo[0] === 'canto' && bL.Lu <= Ru, cantoB = !!bL && !sp.canalFull && eo[1] === 'canto' && bL.Lu <= Ru;
   // só na alvenaria de blocos (com junta) e fora da fiada de respaldo: no tijolo ecológico (junta 0) o meio tijolo na
   // ponta é a própria amarração; no respaldo (canaleta/J em toda a fiada) a peça de 19 é o J, não ajuste
   const regraCantos = ju > 0 && !sp.canalFull;
   const jA = regraCantos && JUNCAO.has(eo[0] ?? ''), jB = regraCantos && JUNCAO.has(eo[1] ?? '');
   // custo de posição de uma peça de ajuste: máximo encostada no encontro, zero no meio do trecho (ou longe dele)
+  // com a regra do T, o nó em T também é encontro: o ajuste vai para o meio de cada lado do T, não para junto dele
+  const juncoes = regraT ? [...(jA ? [0] : []), ...nodesTU, ...(jB ? [Ru] : [])].sort((p, q) => p - q) : null;
   const pontaPen = (x: number, Lu: number) => {
+    const c = x + Lu / 2;
+    if (juncoes && juncoes.length) {
+      // intervalo entre as junções vizinhas (ou a ponta livre do trecho): distância à junção mais perto / meio do intervalo
+      let a = -Infinity, b = Infinity; for (const g of juncoes) { if (g <= c) a = g; else { b = g; break; } }
+      const ja = Number.isFinite(a), jb = Number.isFinite(b), d = Math.min(ja ? c - a : Infinity, jb ? b - c : Infinity);
+      const meio = (ja && jb ? (b - a) / 2 : ja ? Ru - a : b) || 1;
+      return PONTA_PEN * Math.max(0, 1 - d / meio);
+    }
     if (!jA && !jB) return 0;
-    const c = x + Lu / 2, d = Math.min(jA ? c : Infinity, jB ? Ru - c : Infinity), meio = (jA && jB ? Ru / 2 : Ru) || 1;
+    const d = Math.min(jA ? c : Infinity, jB ? Ru - c : Infinity), meio = (jA && jB ? Ru / 2 : Ru) || 1;
     return PONTA_PEN * Math.max(0, 1 - d / meio);
   };
   const edge = (x: number, Lu: number, c: number, v: Via) => {
     const e = x + Lu; if (e > Ru) return;
     let pl = 0;
-    if (x === 0 && cantoA && v !== bL) pl += CANTO_L_PEN;
-    if (e === Ru && cantoB && v !== bL) pl += CANTO_L_PEN;
+    if (x === 0 && cantoA && v !== bL) pl += penCanto;
+    if (e === Ru && cantoB && v !== bL) pl += penCanto;
     const cc = cost[x]! + c + pl;
     if (e === Ru) { if (cc < best - 1e-9) { best = cc; bx = x; bv = v; } return; }
     const nx = e + ju; if (nx >= Ru) return;
@@ -504,8 +554,14 @@ export function fill(R: number, blocks: Bloco[], j: number, below: (number | [nu
     if (cost[x] === Infinity) continue;
     for (const cd of cands) {
       let bonus = 0, uc = 0;
-      if (cd.b.uso === 'T') uc = (nodesU.some(g => g > x + tU / 2 + 1 && g < x + cd.Lu - tU / 2 - 1) ? USO_COST.ok : USO_COST.fora) - cd.c;
-      else if (cd.b.uso === 'L') uc = ((x === 0 && eo[0] === 'canto') || (x + cd.Lu === Ru && eo[1] === 'canto') ? USO_COST.ok : USO_COST.fora) - cd.c;
+      let fora = false;
+      // com a regra do T, a peça de T só cumpre a função em T de paredes do mesmo tipo (na vedação a estrutural passa)
+      if (cd.b.uso === 'T') { const ok = sp.amarracaoT ? (sp.nodesT || []).some(g => Math.abs(x + (cd.Lu - ju) / 2 - g * U) <= U) : nodesU.some(g => g > x + tU / 2 + 1 && g < x + cd.Lu - tU / 2 - 1); fora = !ok; uc = (ok ? USO_COST.ok : USO_COST.fora) - cd.c; }
+      else if (cd.b.uso === 'L') { const ok = (x === 0 && eo[0] === 'canto') || (x + cd.Lu === Ru && eo[1] === 'canto'); fora = !ok; uc = (ok ? USO_COST.ok : USO_COST.fora) - cd.c; }
+      // regra do T: peça comum sobre o nó; peça de encontro fora da função só como último recurso, junto das pontas
+      if (nodesTU.length && cd.b.uso !== 'T' && nodesTU.some(g => g > x && g < x + cd.Lu)) uc += T_PEN;
+      // "a partir da extremidade": primeira/última peça do trecho ou logo depois da peça de canto
+      if (sp.amarracaoT && fora) uc += USO_FORA_REGRA + (x === 0 || x + cd.Lu === Ru || (cantoA && x === bL!.Lu + ju) || (cantoB && x + cd.Lu + ju === Ru - bL!.Lu) ? 0 : FORA_MEIO);
       if (sp.canal) {
         const ov = sp.canal.some(([u, v]) => x < v * 2 && x + cd.Lu > u * 2);
         const cp = sp.canalFull ? 12 : 6; if (ov && sp.jreq && !cd.b.j) uc += cp; else if (ov && !cd.b.can && !(sp.jreq && cd.b.j)) uc += cp;
@@ -516,7 +572,9 @@ export function fill(R: number, blocks: Bloco[], j: number, below: (number | [nu
         if (x === 0 && !jA) bonus = eo[0] === 'ab' ? 0.5 : 0.1;
         else if (x + cd.Lu === Ru && !jB) bonus = eo[1] === 'ab' ? 0.5 : 0.1;
       }
-      const ajuste = cd.b.kind !== 'inteiro' && !(cd.b.uso === 'L' && uc + cd.c === USO_COST.ok) && !(cd.b.uso === 'T' && uc + cd.c === USO_COST.ok);
+      // sem a regra do revisor, o critério da 0.16.0 (peça de encontro na função e sem custo extra não é ajuste)
+      const ajuste = sp.amarracaoT ? cd.b.kind !== 'inteiro' && !cd.b.uso
+        : cd.b.kind !== 'inteiro' && !(cd.b.uso === 'L' && uc + cd.c === USO_COST.ok) && !(cd.b.uso === 'T' && uc + cd.c === USO_COST.ok);
       edge(x, cd.Lu, cd.c + uc - bonus + (gp.length ? gpen(x, cd) : 0) + (ajuste ? pontaPen(x, cd.Lu) : 0), cd);
     }
     // preenchimento com graute (nenhuma peça encaixa): o menor possível. Em trecho que encosta em canto ou encontro, ele
@@ -528,10 +586,88 @@ export function fill(R: number, blocks: Bloco[], j: number, below: (number | [nu
   }
   const mk = (xu: number, v: Via): PecaFill => ({x0: xu / U, x1: (xu + v.Lu) / U, L: v.Lu / U,
     kind: 'comp' in v ? 'comp' : v.b.kind, name: 'comp' in v ? 'graute' : v.b.name, uso: 'comp' in v ? null : (v.b.uso || null)});
-  if (bx < 0) return [{x0: 0, x1: R, L: R, kind: 'comp', name: 'graute'}];
+  if (bx < 0) return {sol: [{x0: 0, x1: R, L: R, kind: 'comp', name: 'graute'}], custo: Infinity};
   const out = [mk(bx, bv!)]; let x: number = bx;
   while (x > 0) { const v = via[x]!, x2 = prev[x]!; out.push(mk(x2, v)); x = x2; }
-  return out.reverse();
+  return {sol: out.reverse(), custo: best};
+}
+
+/** juntas internas de uma solução (cm, centro da junta), com a junta de cada encaixe */
+const juntasSol = (sol: PecaFill[]) => sol.slice(1).map((p, i) => (sol[i]!.x1 + p.x0) / 2);
+
+/**
+ * Nível de preferência (NIVEL) de uma solução de trecho com a regra do revisor: junta a prumo (|Δ| < 2 cm de junta real,
+ * peso 1, da fiada vizinha), graute puro, peça de encontro fora da função (T não centrado num nó em T, L fora do canto).
+ */
+function nivelSol(sol: PecaFill[], R: number, below: (number | [number, number])[], ends: (string | null)[], nodesT: number[], aj: boolean): number {
+  const viz = below.filter(q => !Array.isArray(q) || q[1] >= 1).map(q => Array.isArray(q) ? q[0] : q);
+  if (juntasSol(sol).some(p => viz.some(q => Math.abs(p - q) < 2))) return NIVEL.prumo;
+  if (sol.some(p => p.kind === 'comp')) return NIVEL.graute;
+  const fora = sol.some(p => p.uso === 'T' ? !nodesT.some(g => Math.abs((p.x0 + p.x1) / 2 - g) <= 0.75)
+    : p.uso === 'L' ? !((p.x0 < 1e-6 && ends[0] === 'canto') || (Math.abs(p.x1 - R) < 1e-6 && ends[1] === 'canto')) : false);
+  return fora ? (aj ? NIVEL.juntaEncontro : NIVEL.encontro) : aj ? NIVEL.junta : NIVEL.base;
+}
+
+/**
+ * Leva a solução do comprimento virtual R·f para o real R: a primeira peça encosta em 0, a última em R e cada peça de T
+ * que cobre um nó em T fica exatamente centrada nele; entre essas âncoras a sobra é repartida igualmente pelas juntas.
+ * Devolve null se alguma junta sair da faixa usual (JUNTA_USUAL).
+ */
+function reposiciona(sv: PecaFill[], R: number, f: number, nodesT: number[], j: number): PecaFill[] | null {
+  const N = sv.length, x0: (number | null)[] = sv.map(() => null);
+  x0[0] = 0;
+  sv.forEach((p, i) => { if (p.uso !== 'T') return; const g = nodesT.find(n => Math.abs((p.x0 + p.x1) / 2 - n * f) <= 0.75); if (g != null && i > 0) x0[i] = g - p.L / 2; });
+  const ancoras = x0.map((v, i) => v == null ? -1 : i).filter(i => i >= 0);
+  const gap: number[] = new Array(N).fill(j);
+  for (let a = 0; a < ancoras.length; a++) {
+    const i = ancoras[a]!, k = a + 1 < ancoras.length ? ancoras[a + 1]! : N;
+    let soma = 0; for (let m = i; m < k; m++) soma += sv[m]!.L;
+    const fim = k < N ? x0[k]! : R, nj = k < N ? k - i : k - i - 1;
+    const sobra = fim - x0[i]! - soma;
+    if (nj === 0) { if (Math.abs(sobra) > 1e-6) return null; continue; }
+    const g = sobra / nj;
+    if (g < JUNTA_USUAL[0] - 1e-9 || g > JUNTA_USUAL[1] + 1e-9) return null;
+    for (let m = i; m < k; m++) { gap[m] = g; if (m > i) x0[m] = x0[m - 1]! + sv[m - 1]!.L + g; }
+  }
+  const rnd = (v: number) => Math.round(v * 1e6) / 1e6;
+  return sv.map((p, i) => ({...p, x0: rnd(x0[i]!), x1: rnd(x0[i]! + p.L), junta: rnd(gap[i]!)}));
+}
+
+/** custo do ajuste da junta vertical num trecho: acima do compensador (8), abaixo da peça de encontro fora da função (16) */
+export const AJ_JUNTA = 12;
+
+/**
+ * Escolhe as peças de um trecho (ver fillBase). Com a regra do revisor (spec.amarracaoT), quando o trecho só fecha
+ * com peça de encontro fora da função, graute puro ou junta a prumo, tenta também fechar variando a junta vertical
+ * dentro da faixa usual de 0,8 a 1,2 cm (JUNTA_USUAL; NBR 16868-2 adota 1 cm nominal): o trecho é resolvido com
+ * comprimento virtual R + δ e junta nominal, e a diferença δ é repartida igualmente pelas n juntas internas
+ * (junta real j − δ/n). Fica a solução de menor nível (NIVEL) e, no empate, a de menor custo. Peças com junta
+ * ajustada levam o campo junta.
+ */
+export function fill(R: number, blocks: Bloco[], j: number, below: (number | [number, number])[], pts?: number[] | null, ends?: (string | null)[] | null, spec?: EspecTrecho | null): PecaFill[] {
+  const base = fillBase(R, blocks, j, below, pts, ends, spec);
+  const sp = spec || {}, eo = ends || [];
+  if (!sp.amarracaoT || !(j > 0) || j < JUNTA_USUAL[0] - 1e-9 || j > JUNTA_USUAL[1] + 1e-9 || !base.sol.length) return base.sol;
+  const nodesT = sp.nodesT || [];
+  let melhor = {sol: base.sol, nivel: nivelSol(base.sol, R, below, eo, nodesT, false), custo: base.custo, d: 0};
+  if (melhor.nivel < NIVEL.encontro) return base.sol;
+  // folga máxima: 0,2 cm por junta, com a junta mais curta possível (peças maiores) estimada pelo maior bloco
+  const Lmax = Math.max(...blocks.filter(b => b.active !== false).map(b => b.L));
+  const nMax = Math.ceil((R + 1) / (Lmax + JUNTA_USUAL[0])) + 2;
+  const dMax = Math.floor(Math.max(j - JUNTA_USUAL[0], JUNTA_USUAL[1] - j) * nMax * 2) / 2;
+  for (let d = -dMax; d <= dMax + 1e-9; d += 0.5) {
+    if (Math.abs(d) < 1e-9 || R + d <= 0) continue;
+    const f = (R + d) / R, esc = (v: number) => v * f;
+    const vb = below.map(q => Array.isArray(q) ? [esc(q[0]), q[1]] as [number, number] : esc(q));
+    const r = fillBase(R + d, blocks, j, vb, pts?.map(esc), ends, {...sp, nodes: sp.nodes?.map(esc), nodesT: sp.nodesT?.map(esc),
+      canal: sp.canal?.map(([u, v]) => [esc(u), esc(v)] as [number, number])});
+    if (r.sol.length < 2 || !Number.isFinite(r.custo)) continue;
+    const sol = reposiciona(r.sol, R, f, nodesT, j);
+    if (!sol) continue;
+    const nivel = nivelSol(sol, R, below, eo, nodesT, true), custo = r.custo + AJ_JUNTA;
+    if (nivel < melhor.nivel || (nivel === melhor.nivel && custo < melhor.custo - 1e-9)) melhor = {sol, nivel, custo, d};
+  }
+  return melhor.sol;
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -871,16 +1007,19 @@ export function paginate(S: any): ResultadoPaginacao {
         if (b - a <= 0.01 || !blocks.length) continue;
         const pts = l.pts.map(p => p.d - a).filter(g => g > 0.5 && g < b - a - 0.5);
         const nodesRel = l.nodes.map(n => n.d - a).filter(g => g > 0 && g < b - a);
+        // T com parede do mesmo tipo (estrutural com estrutural): a peça de T é obrigatória (regra amarracaoT)
+        const nodesT = C.amarracaoT ? l.nodes.filter(n => n.others.some(o => o.kind === l.kind)).map(n => n.d - a).filter(g => g > 0 && g < b - a) : undefined;
         // trechos que precisam de canaleta (vergas, cintas, respaldo) e de bloco J (respaldo com laje de um lado só)
         const canal: [number, number][] = respaldo ? [[0, b - a]] : bands.map(r => [Math.max(0, r.a - a), Math.min(b - a, r.b - a)] as [number, number]).filter(([u, v]) => v > u);
         let jreq = false;
         if (respaldo && hasJ && C.respaldoL) { const mid = (a + b) / 2, off = l.t / 2 + 2; const plus = topSlabs.some(sl => inRect(sl, ...lineAt(l, mid, off))), minus = topSlabs.some(sl => inRect(sl, ...lineAt(l, mid, -off))); jreq = plus !== minus; }
-        const sol = fill(b - a, blocks, j, nbJ.map(([p, w]) => [p - a, w] as [number, number]), pts, segEnds[si], {nodes: nodesRel, t: l.t, canal: catFlags ? canal : null, canalFull: respaldo, jreq});
+        const sol = fill(b - a, blocks, j, nbJ.map(([p, w]) => [p - a, w] as [number, number]), pts, segEnds[si], {nodes: nodesRel, t: l.t, canal: catFlags ? canal : null, canalFull: respaldo, jreq, ...(C.amarracaoT ? {nodesT, amarracaoT: true} : {})});
         for (const p of sol) {
           const x0 = a + p.x0, x1 = a + p.x1;
           const pc: Peca = {x0, x1, L: p.L, kind: p.kind, name: p.name, uso: p.uso ?? null, can: false, lb: false, flange: 0, cells: p.kind === 'comp' ? 0 : cellsOf(p.L), gc: [], gall: false, cox: false,
             endA: Math.abs(p.x0) < 1e-6 ? segEnds[si]![0] : null, endB: Math.abs(p.x1 - (b - a)) < 1e-6 ? segEnds[si]![1] : null};
           if (p.uso === undefined) delete (pc as Partial<Peca>).uso; // preenchimento sem peças: o original não tinha o campo
+          if (p.junta != null) pc.junta = p.junta;
           if (p.kind !== 'comp') {
             if (respaldo) {
               pc.can = true;
@@ -917,7 +1056,8 @@ export function paginate(S: any): ResultadoPaginacao {
         }
       }
       const joints: number[] = [];
-      for (let i = 1; i < pieces.length; i++) if (Math.abs(pieces[i]!.x0 - pieces[i - 1]!.x1 - j) < 1e-6) joints.push(pieces[i]!.x0 - j / 2);
+      // junta entre peças: a nominal ou a ajustada pela regra do revisor (faixa de 0,8 a 1,2 cm)
+      for (let i = 1; i < pieces.length; i++) { const g = pieces[i]!.x0 - pieces[i - 1]!.x1; if (Math.abs(g - j) < 1e-6 || (pieces[i - 1]!.junta != null && Math.abs(g - pieces[i - 1]!.junta!) < 1e-6)) joints.push(pieces[i]!.x0 - g / 2); }
       return {pieces, joints, allJ: [...joints.map((p): Junta => [p, 1, 'j']), ...forced.filter(f => f[2] !== 'tx')], tx: forced.filter(f => f[2] === 'tx')};
     };
     const nb = (R: Montagem[], k: number, up: boolean): [number, number][] => [
@@ -969,6 +1109,10 @@ export function paginate(S: any): ResultadoPaginacao {
       }
       l.courses.push({k, po, s, e, segs, pieces, joints, allJ});
     }
+    // juntas ajustadas (regra do revisor): uma linha por parede com as fiadas e a faixa de juntas adotada
+    { const aj = l.courses.flatMap(c => c.pieces.filter(p => p.junta != null).map(p => ({k: c.k, v: p.junta!})));
+      if (aj.length) { const vs = aj.map(a => a.v), mn = Math.min(...vs), mx = Math.max(...vs);
+        W('warn', l.label, `Juntas verticais ajustadas para ${mn === mx ? `${fmt(mn)} cm` : `${fmt(mn)} a ${fmt(mx)} cm`} nas fiadas ${[...new Set(aj.map(a => a.k + 1))].join(', ')} para fechar a modulação sem peça de encontro fora do encontro, graute ou junta a prumo (faixa usual de ${fmt(JUNTA_USUAL[0])} a ${fmt(JUNTA_USUAL[1])} cm)`); } }
     const prErr = l.prumo.filter(p => p.tipo !== 'semT'), prT = l.prumo.length - prErr.length;
     if (prErr.length) { const ne = prErr.filter(p => p.tipo === 'encontro').length; W('warn', l.label, `${prErr.length} junta(s) a prumo${ne ? ` (${ne} em encontro de paredes)` : ''} nas fiadas ${[...new Set(prErr.map(p => p.k + 1))].join(', ')} — revise posição/largura dos vãos, comprimentos de parede ou ative os blocos especiais/compensadores`); }
     if (prT && C.system !== 'ecologico') W('warn', l.label, `${prT} junta(s) alinhada(s) na face do encontro em T — encontro fora da modulação ou sem bloco de encontro T na linha (${fmt(l.t)} cm); ajuste a posição da parede, ative um bloco T ou preveja grauteamento e armadura no encontro`);

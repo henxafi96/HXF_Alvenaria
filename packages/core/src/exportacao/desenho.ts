@@ -48,7 +48,8 @@ const hex = (h: string): Cor => [parseInt(h.slice(1, 3), 16) / 255, parseInt(h.s
 /** cores da identidade visual (claude/identidade-visual.md) */
 export const CORES = {
   inteiro: hex('#cfd4bf'), meio: hex('#a8d3ba'), especial: hex('#6f9c94'), comp: hex('#d9b45a'), canaleta: hex('#f7a37f'), j: hex('#e98559'),
-  grf: hex('#7c1614'), graute: hex('#065148'), vao: hex('#ffffff'), concreto: hex('#b7beb9'), pilar: hex('#55635e'), fundacao: hex('#f7c9b2'), radier: hex('#d8e6e2')
+  grf: hex('#7c1614'), graute: hex('#065148'), vao: hex('#ffffff'), concreto: hex('#b7beb9'), pilar: hex('#55635e'), fundacao: hex('#f7c9b2'), radier: hex('#d8e6e2'),
+  /** bloco de outra parede que passa no encontro (marcado com X) */ transversal: hex('#e6e9e4')
 };
 export const corPeca = (p: Peca): Cor => p.grf ? CORES.grf : p.lb ? CORES.j : p.can ? CORES.canaleta : ({inteiro: CORES.inteiro, meio: CORES.meio, especial: CORES.especial, compensador: CORES.comp} as Record<string, Cor>)[p.kind] ?? CORES.inteiro;
 export const camadaPeca = (p: Peca): CamadaId => p.grf ? 'graute' : p.can || p.lb ? 'canaleta' : p.kind === 'especial' ? 'especial' : 'bloco';

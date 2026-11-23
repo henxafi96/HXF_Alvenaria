@@ -4,17 +4,22 @@
       "paredes": 5,
       "fiadas": 14,
       "pecas": {
-        "14×14": 50,
-        "14×29": 968,
-        "14×44": 55,
-        "J 14×29": 48,
-        "J 14×44": 4,
-        "U 14×14": 3,
-        "U 14×29": 44,
-        "U 14×44": 4
+        "14×14": 45,
+        "14×29": 1012,
+        "14×4 (pastilha)": 42,
+        "14×44": 13,
+        "14×9 (compensador)": 42,
+        "J 14×29": 52,
+        "J 14×4 (pastilha)": 4,
+        "J 14×9 (compensador)": 4,
+        "U 14×14": 4,
+        "U 14×29": 47,
+        "U 14×4 (pastilha)": 3,
+        "U 14×44": 1,
+        "U 14×9 (compensador)": 3
       },
       "juntasAPrumo": 0,
-      "grauteL": 151.19,
+      "grauteL": 152.9,
       "avisos": 0
     }
   },
@@ -25,11 +30,11 @@
         "fbk": 4,
         "governa": "P1",
         "grauteTrechos": 0,
-        "sigmaMax": 0.12,
+        "sigmaMax": 0.13,
         "naoAtende": []
       }
     ],
-    "cargaBase_kN": 327.5,
+    "cargaBase_kN": 327.54,
     "vergas": [],
     "avisos": [
       "P1: parede de 6 m num mesmo plano, acima do espaçamento máximo de 5,6 m entre juntas verticais de controle (NBR 16868-1, Tabela 10: concreto não curado a vapor, externa, t ≥ 14 cm, armadura horizontal < 0,04 %). Prever junta de controle, armar a parede na horizontal com taxa ≥ 0,04 % (cintas corridas; o limite passa a 7,2 m) ou justificar com avaliação específica.",
@@ -54,13 +59,13 @@
   },
   "fundacao": {
     "tipo": "radier",
-    "cargaParedes_kN": 318.75,
+    "cargaParedes_kN": 318.79,
     "semFundacao": 2,
     "blocos": [],
     "sapatas": [],
     "baldrames": [],
     "radiers": [
-      "R1: h 12, σ_méd 17.36 ok",
+      "R1: h 12, σ_méd 17.37 ok",
       "R2: h 12, σ_méd 18.33 ok"
     ],
     "acoKg": 245.03

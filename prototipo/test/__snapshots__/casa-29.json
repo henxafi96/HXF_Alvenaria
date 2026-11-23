@@ -4,18 +4,23 @@
       "paredes": 7,
       "fiadas": 14,
       "pecas": {
-        "14×14": 123,
-        "14×29": 856,
-        "14×44": 75,
-        "J 14×14": 4,
-        "J 14×29": 59,
-        "J 14×44": 5,
-        "U 14×14": 9,
-        "U 14×29": 96,
-        "U 14×44": 1
+        "14×14": 97,
+        "14×29": 924,
+        "14×4 (pastilha)": 38,
+        "14×44": 26,
+        "14×9 (compensador)": 37,
+        "J 14×14": 7,
+        "J 14×29": 63,
+        "J 14×4 (pastilha)": 1,
+        "J 14×44": 1,
+        "J 14×9 (compensador)": 1,
+        "U 14×14": 16,
+        "U 14×29": 92,
+        "U 14×44": 1,
+        "U 14×9 (compensador)": 1
       },
       "juntasAPrumo": 0,
-      "grauteL": 577.55,
+      "grauteL": 573.16,
       "avisos": 0
     }
   },
@@ -30,7 +35,7 @@
         "naoAtende": []
       }
     ],
-    "cargaBase_kN": 341.54,
+    "cargaBase_kN": 341.4,
     "vergas": [
       "J 121×120 · P1 x=97: 2 fiada(s), M_d 3.22, ok",
       "J 106×120 · P1 x=412: 1 fiada(s), M_d 2.11, ok",
@@ -63,20 +68,20 @@
   },
   "fundacao": {
     "tipo": "estaca",
-    "cargaParedes_kN": 342.32,
+    "cargaParedes_kN": 342.19,
     "semFundacao": 0,
     "blocos": [
-      "B1: 26.87 kN, 1 estaca(s) ok",
-      "B2: 23.77 kN, 1 estaca(s) ok",
-      "B3: 52.24 kN, 1 estaca(s) ok",
-      "B4: 22.21 kN, 1 estaca(s) ok",
-      "B5: 42.47 kN, 1 estaca(s) ok",
-      "B6: 30.35 kN, 1 estaca(s) ok",
-      "B7: 56.13 kN, 1 estaca(s) ok",
+      "B1: 26.86 kN, 1 estaca(s) ok",
+      "B2: 23.75 kN, 1 estaca(s) ok",
+      "B3: 52.23 kN, 1 estaca(s) ok",
+      "B4: 22.2 kN, 1 estaca(s) ok",
+      "B5: 42.46 kN, 1 estaca(s) ok",
+      "B6: 30.34 kN, 1 estaca(s) ok",
+      "B7: 56.1 kN, 1 estaca(s) ok",
       "B8: 11.76 kN, 1 estaca(s) ok",
-      "B9: 42.91 kN, 1 estaca(s) ok",
-      "B10: 37.89 kN, 1 estaca(s) ok",
-      "B11: 30.14 kN, 1 estaca(s) ok"
+      "B9: 42.89 kN, 1 estaca(s) ok",
+      "B10: 37.87 kN, 1 estaca(s) ok",
+      "B11: 30.13 kN, 1 estaca(s) ok"
     ],
     "sapatas": [],
     "baldrames": [

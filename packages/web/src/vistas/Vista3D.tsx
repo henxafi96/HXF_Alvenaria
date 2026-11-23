@@ -101,7 +101,14 @@ export function Vista3D({pavs, C, fund, op, selecionado, aoSelecionar}: {pavs: P
         for (const p of c.pieces) {
           const mid = (p.x0 + p.x1) / 2, cx = H ? l.x1 + mid : l.x1, cz = H ? l.y1 : l.y1 + mid;
           const sx = H ? p.L : l.t, sz = H ? l.t : p.L;
-          (caixas[tipoDe(p)] ??= []).push({m: mat(cx, cy, cz, sx, C.bh, sz), linha: l.key, fiada: fb + k + 1});
+          if (p.lb) {
+            // bloco J: canaleta com a aba alta do lado de fora (sem laje) e a baixa do lado da laje, que apoia nela.
+            // flange = +1: aba alta do lado +y (horizontal) ou +x (vertical); jTipo "alto/baixo" (ex.: 29/19)
+            const [alto, baixo] = (/^(\d+(?:[.,]\d+)?)\/(\d+(?:[.,]\d+)?)$/.exec(p.jTipo ?? '')?.slice(1).map(v => +v.replace(',', '.')) ?? [C.bh + 10, C.bh]) as [number, number];
+            const e = Math.min(2.5, l.t * 0.2), fundo = 3, sgn = p.flange || 1, off = (l.t - e) / 2;
+            const parte = (s0: number, larg: number, h: number) => (caixas.j ??= []).push({m: mat(H ? cx : cx + s0, y0 + h / 2, H ? cz + s0 : cz, H ? p.L : larg, h, H ? larg : p.L), linha: l.key, fiada: fb + k + 1});
+            parte(sgn * off, e, alto); parte(-sgn * off, e, baixo); parte(0, l.t - 2 * e, fundo);
+          } else (caixas[tipoDe(p)] ??= []).push({m: mat(cx, cy, cz, sx, C.bh, sz), linha: l.key, fiada: fb + k + 1});
           box.expandByPoint(new THREE.Vector3(cx, y0 + C.bh, cz));
           if (!p.grf && p.gc.length) for (const gi of p.gc) {
             const h = furos(p.x0, p.L)[gi]; if (h == null) continue;

@@ -18,6 +18,11 @@ const JUNCAO = ['canto', 'enc', 'no'];
 /** peça de ajuste: tudo o que não é bloco inteiro nem a peça de canto no próprio canto (sem encontros em T aqui) */
 const ajuste = (p: any) => p.kind !== 'inteiro' && !(p.uso === 'L' && (p.endA === 'canto' || p.endB === 'canto'));
 /**
+ * Regra do revisor (23/11/2026, config.amarracaoT): peça de T ou de L fora da função só entra quando nenhuma outra
+ * fecha a modulação, e então a partir da extremidade do trecho. O meio bloco e os compensadores continuam no meio.
+ */
+const ajusteMeio = (p: any) => ajuste(p) && !p.uso;
+/**
  * Fiadas sujeitas à regra: abaixo das duas últimas. A de respaldo é toda de canaleta/J de 19 (juntas a cada 20 cm) e
  * fica fora; na de baixo dela um canto pode ceder o 34 para não formar junta a prumo com os J.
  */
@@ -29,7 +34,7 @@ describe('modulação a partir dos cantos', () => {
     let cantos = 0;
     for (const {c} of fiadas(R)) for (const p of c.pieces) {
       if (p.endA === 'canto' || p.endB === 'canto') { cantos++; expect(p.name).toBe('14×34'); }
-      if (JUNCAO.includes(p.endA) || JUNCAO.includes(p.endB)) expect(ajuste(p), `${p.name} encostado no encontro`).toBe(false);
+      if (JUNCAO.includes(p.endA) || JUNCAO.includes(p.endB)) expect(ajusteMeio(p), `${p.name} encostado no encontro`).toBe(false);
     }
     expect(cantos).toBe(4 * 12); // 4 cantos × 12 fiadas: em cada fiada uma das duas paredes passa
     expect(R.lines.reduce((a: number, l: any) => a + l.prumo.filter((p: any) => p.tipo !== 'semT').length, 0)).toBe(0);
@@ -41,12 +46,16 @@ describe('modulação a partir dos cantos', () => {
   });
   it('parede que passa nos dois cantos fora do módulo: 34 nas duas pontas, ajuste no meio (P1, fiada 1, 600 × 400)', () => {
     const f1 = paginar('blc39', 600, 400).lines.find((l: any) => l.label === 'P1').courses[0].pieces;
-    // faces externas: 600 + 14 = 614 = soma das peças + juntas de 1 cm
-    expect(f1.map((p: any) => p.L).reduce((a: number, b: number) => a + b, 0) + (f1.length - 1)).toBe(614);
+    // faces externas: 600 + 14 = 614 = soma das peças + juntas (1 cm nominal, ou ajustadas entre 0,8 e 1,2 cm)
+    expect(f1[f1.length - 1].x1 - f1[0].x0).toBe(614);
+    for (let i = 1; i < f1.length; i++) { const g = f1[i].x0 - f1[i - 1].x1; expect(g).toBeGreaterThanOrEqual(0.8 - 1e-9); expect(g).toBeLessThanOrEqual(1.2 + 1e-9); }
     expect([f1[0].name, f1[f1.length - 1].name]).toEqual(['14×34', '14×34']);
-    const idx = f1.map((p: any, i: number) => (ajuste(p) ? i : -1)).filter((i: number) => i >= 0);
-    expect(idx.length).toBeGreaterThan(0);
+    const idx = f1.map((p: any, i: number) => (ajusteMeio(p) ? i : -1)).filter((i: number) => i >= 0);
     for (const i of idx) { expect(i).toBeGreaterThan(2); expect(i).toBeLessThan(f1.length - 3); }
+    // peça de encontro fora da função: a partir das pontas (regra do revisor)
+    const fora = f1.map((p: any, i: number) => (p.uso && ajuste(p) ? i : -1)).filter((i: number) => i >= 0);
+    for (const i of fora) expect(Math.min(i, f1.length - 1 - i)).toBeLessThanOrEqual(2);
+    expect(idx.length + fora.length + (f1.some((p: any) => p.junta != null) ? 1 : 0)).toBeGreaterThan(0);
   });
   it('linha 19 só com 19×39 e 19×19 (sem compensador), fora do módulo (610 × 550): o vão de 9 cm vira graute no meio da parede, não na quina', () => {
     const R = paginar('blc19', 610, 550, S => { S.config.blocks = S.config.blocks.filter((b: any) => b.name === '19×39' || b.name === '19×19'); });
