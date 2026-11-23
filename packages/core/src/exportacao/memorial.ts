@@ -108,7 +108,10 @@ export function memorialDeCalculo(E: EntradaEntregaveis, D: DadosProjeto, M: Pic
     tabela(['Nível', 'F_x (kN)', 'F_y (kN)'], ms.map(l => [l.name, f2(l.Fx), f2(l.Fy)]), [4, 2, 2]);
   }
   h2(`4.${P.vento ? 3 : 2} Combinações (NBR 8681)`);
-  B.push(p('Estado-limite último, combinação normal: F_d = γ_g·G + γ_q·(Q_1 + Σψ_0·Q_j), com γ_g = γ_q = 1,4. Na alvenaria, as verificações de compressão usam a combinação das cargas verticais e as de tração e cisalhamento a combinação com o vento como ação principal, com redução da carga permanente favorável (γ_g = 0,9).'));
+  const cf = alv?.coef;
+  B.push(p(cf
+    ? `Estado-limite último, combinação normal (NBR 16868-1, 8.9.8, Tabelas 6 e 7): F_d = γ_g·G + γ_q·(Q_1 + Σψ_0·Q_j), edificação tipo ${cf.tipo}${cf.tipo === 1 ? ' (carga acidental acima de 5 kN/m²)' : ''}, com γ_g = ${fmt(cf.gG)} e γ_q = ${fmt(cf.gQ)}, ψ_0 = ${fmt(cf.psiQ)} nas cargas acidentais e ${fmt(cf.psiW)} no vento. Na alvenaria, a compressão usa as cargas verticais com o vento reduzido e o vento principal com as cargas acidentais reduzidas; a tração e o cisalhamento usam o vento principal com a carga permanente favorável (γ_g = ${fmt(cf.gGfav)}).`
+    : 'Estado-limite último, combinação normal: F_d = γ_g·G + γ_q·(Q_1 + Σψ_0·Q_j), com γ_g = γ_q = 1,4. Na alvenaria, as verificações de compressão usam a combinação das cargas verticais e as de tração e cisalhamento a combinação com o vento como ação principal, com redução da carga permanente favorável (γ_g = 0,9).'));
   if (conc?.ps) B.push(p(`Concreto armado (NBR 6118, 11.7): ${conc.ps.nome}; ψ_0 = ${fmt(conc.ps.p0)}, ψ_1 = ${fmt(conc.ps.p1)}, ψ_2 = ${fmt(conc.ps.p2)}. ELS de fissuração na combinação frequente e de deformação na quase permanente, com fluência α_f = ${fmt(Pc.alphaF ?? 1.32)}.`));
 
   // 5 modelo
