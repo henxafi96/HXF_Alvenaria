@@ -74,7 +74,7 @@ export function Entregaveis({A, S, calculando = false, trocar, aoPendencias}: {A
 
   return (
     <div className="resultado entregaveis">
-      <Conclusao tom={bloqueantes.length ? 'arm' : 'ok'}
+      <Conclusao etapa="Etapa 6 de 6 · Entregáveis" tom={bloqueantes.length ? 'arm' : 'ok'}
         titulo={bloqueantes.length ? `${bloqueantes.length} pendência(s) impedem a emissão final` : `${desenhos.length} desenho(s) prontos para o HXF_OPD`}
         texto={bloqueantes.length ? 'Dá para exportar para conferência: o arquivo .hxfd leva as pendências e o HXF_OPD marca as pranchas como PRELIMINAR.'
           : 'As pranchas são montadas no HXF_OPD: exporte o arquivo .hxfd, com os desenhos, as propriedades das peças, o quadro de ferros e as tabelas.'}

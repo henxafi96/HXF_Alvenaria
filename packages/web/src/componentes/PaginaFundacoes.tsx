@@ -11,10 +11,10 @@ import type {PropsPagina} from './PaginaAlvenaria';
 export function PaginaFundacoes({A, S, irPara}: PropsPagina) {
   const K = A.fund;
   const lancar = <button type="button" className="bt-principal" onClick={() => irPara('nivel-fundacao')}>Lançar ou editar no nível Fundação</button>;
-  if (!K) return <div className="resultado"><Conclusao tom="info" titulo="Fundações indisponíveis" texto={A.calculoBloqueado ?? 'Sem cálculo da alvenaria, não há cargas para a fundação.'} /></div>;
+  if (!K) return <div className="resultado"><Conclusao etapa="Etapa 5 de 6 · NBR 6122:2022 e NBR 6118:2026" tom="info" titulo="Fundações indisponíveis" texto={A.calculoBloqueado ?? 'Sem cálculo da alvenaria, não há cargas para a fundação.'} /></div>;
   if (K.empty) return (
     <div className="resultado">
-      <Conclusao tom="nok" titulo="A fundação ainda não foi lançada" acao={lancar}
+      <Conclusao etapa="Etapa 5 de 6 · NBR 6122:2022 e NBR 6118:2026" tom="nok" titulo="A fundação ainda não foi lançada" acao={lancar}
         texto={`${fmt(K.Nwalls ?? 0)} kN das paredes na base do ${S.floors[0].name} ainda não chegam a nenhum elemento. Lance blocos, sapatas, baldrames ou radier, ou gere uma proposta no nível Fundação.`} />
       <PremissasUsadas S={S} ids={['fund.sigma', 'fund.fck', 'fund.cob', 'fund.bB', 'fund.hB', 'fund.Es']} aoEditar={() => irPara('premissas')} />
     </div>
@@ -51,7 +51,7 @@ export function PaginaFundacoes({A, S, irPara}: PropsPagina) {
   ];
   return (
     <div className="resultado">
-      <Conclusao tom={livres.length || falha.length ? 'nok' : 'ok'} titulo={titulo} texto={texto} acao={lancar} />
+      <Conclusao etapa="Etapa 5 de 6 · NBR 6122:2022 e NBR 6118:2026" tom={livres.length || falha.length ? 'nok' : 'ok'} titulo={titulo} texto={texto} acao={lancar} />
       <Cartoes itens={[
         {valor: `${todos.length - falha.length} de ${todos.length}`, rotulo: 'elementos atendem', tom: falha.length ? 'nok' : 'ok'},
         {valor: livres.length, rotulo: 'paredes sem fundação', tom: livres.length ? 'nok' : 'ok'},

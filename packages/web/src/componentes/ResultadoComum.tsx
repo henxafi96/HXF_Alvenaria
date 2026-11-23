@@ -19,11 +19,16 @@ export const Situacao = ({tom, children}: {tom: Tom; children: ReactNode}) => <s
 /** situação padrão dos elementos de concreto e fundação: não atende / conferir / OK */
 export const situacaoPadrao = (r: {ok?: boolean; pend?: boolean}) => !r.ok ? <Situacao tom="nok">não atende</Situacao> : r.pend ? <Situacao tom="arm">conferir</Situacao> : <Situacao tom="ok">OK</Situacao>;
 
-export function Conclusao({tom, titulo, texto, acao}: {tom: Tom; titulo: string; texto?: ReactNode; acao?: ReactNode}) {
+const SITUACAO: Record<Tom, string> = {ok: 'Tudo atende', arm: 'Pede atenção', nok: 'Não atende', info: ''};
+/** abertura da página: etapa e situação, título em linguagem direta, texto e ações à direita */
+export function Conclusao({tom, titulo, texto, acao, etapa}: {tom: Tom; titulo: string; texto?: ReactNode; acao?: ReactNode; etapa?: string}) {
   return (
     <header className={`conclusao ${tom}`}>
-      <div><h1>{comNotacao(titulo)}</h1>{texto && <p>{comNotacao(texto)}</p>}</div>
-      {acao}
+      <div className="min-w-0 flex-[999_1_520px]">
+        {(etapa || SITUACAO[tom]) && <span className="conclusao-etapa">{SITUACAO[tom] && <><i aria-hidden />{SITUACAO[tom]}</>}{etapa && SITUACAO[tom] ? ' · ' : ''}{etapa}</span>}
+        <h1>{comNotacao(titulo)}</h1>{texto && <p>{comNotacao(texto)}</p>}
+      </div>
+      {acao && <div className="flex flex-wrap gap-2">{acao}</div>}
     </header>
   );
 }

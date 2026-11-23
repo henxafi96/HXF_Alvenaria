@@ -13,7 +13,7 @@ const precisa = (r: {ok?: boolean; pend?: boolean}) => !r.ok || !!r.pend;
 
 export function PaginaConcreto({A, S, irPara}: PropsPagina) {
   const K = A.conc;
-  if (!K) return <div className="resultado"><Conclusao tom="info" titulo="Concreto indisponível" texto={A.calculoBloqueado ?? 'Sem cálculo da alvenaria, não há cargas para o concreto.'} /></div>;
+  if (!K) return <div className="resultado"><Conclusao etapa="Etapa 4 de 6 · Concreto armado · NBR 6118:2026" tom="info" titulo="Concreto indisponível" texto={A.calculoBloqueado ?? 'Sem cálculo da alvenaria, não há cargas para o concreto.'} /></div>;
   const multi = S.floors.length > 1, pav = (f: {name: string} | null | undefined) => (multi && f ? `${f.name} · ` : '');
   const todos: {ok?: boolean; pend?: boolean}[] = [...K.slabs, ...K.beams, ...(K.cintas ?? []), ...(K.stairs ?? []), ...K.vergas];
   const falha = todos.filter(r => !r.ok), conferir = todos.filter(r => r.ok && r.pend);
@@ -58,7 +58,7 @@ export function PaginaConcreto({A, S, irPara}: PropsPagina) {
 
   return (
     <div className="resultado">
-      <Conclusao tom={falha.length ? 'nok' : conferir.length ? 'arm' : 'ok'} titulo={titulo} texto={texto} />
+      <Conclusao etapa="Etapa 4 de 6 · Concreto armado · NBR 6118:2026" tom={falha.length ? 'nok' : conferir.length ? 'arm' : 'ok'} titulo={titulo} texto={texto} />
       <Cartoes itens={[
         {valor: `${K.slabs.filter((r) => r.ok).length} de ${K.slabs.length}`, rotulo: 'painéis de laje atendem', tom: K.slabs.some((r) => !r.ok) ? 'nok' : 'ok'},
         {valor: `${[...K.beams, ...(K.cintas ?? [])].filter((r) => r.ok).length} de ${K.beams.length + (K.cintas ?? []).length}`, rotulo: 'vigas atendem', tom: [...K.beams, ...(K.cintas ?? [])].some((r) => !r.ok) ? 'nok' : 'ok'},
