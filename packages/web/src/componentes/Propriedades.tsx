@@ -6,7 +6,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {
   fmt, comprimento, horizontal, ajustarAbertura, ajustarPilar, modulo, novaAbertura, novoPontoGraute,
-  excluirElemento, copiarPavimento, pavimentoVazio, sincronizarAtivo, numerarPavimentos, renomearPorPavimento, nomePorPavimento, vincularNivel, novoNivel, definirAlturaNivel, excluirNivel, alturaFiada,
+  excluirElemento, basesDosPavimentos, copiarPavimento, pavimentoVazio, sincronizarAtivo, numerarPavimentos, renomearPorPavimento, nomePorPavimento, vincularNivel, novoNivel, definirAlturaNivel, excluirNivel, alturaFiada,
   type PavimentoL, type TipoElemento, type ConfigLancamento
 } from '@hxf/core';
 import {vergaNPadrao, USOS, stairInfo, parseFiadas, floorHeight, avisoJunta, alturaPlatibanda, type ResultadoPaginacao} from '@hxf/core/motor';
@@ -26,6 +26,8 @@ interface Props {
   /** nível intermediário ativo (o que for lançado fica nele) */
   nivel: string | null;
   aoNivel: (id: string | null) => void;
+  /** abre a planta da fundação (lista de níveis do edifício) */
+  aoFundacao?: () => void;
   /** no 3D e nas fiadas: volta para o painel da vista */
   aoFechar?: () => void;
   rotuloFechar?: string;
@@ -435,27 +437,31 @@ function SemSelecao(p: Props) {
     ...pav.pillars.map(x => ['pilar', x, `pilar ${fmt(x.bx)}×${fmt(x.by)}`] as [TipoElemento, any, string])
   ];
   const nEst = pav.walls.filter(w => w.kind !== 'vedacao').length;
+  const nv = pav.niveis.find(x => x.id === p.nivel) ?? null;
   return <>
-    <Titulo nome={pav.name} tag={pav.repeat > 1 ? `tipo ×${pav.repeat}` : 'pavimento'} />
-    <div className="form">
+    <Titulo nome={nv ? `${pav.name} ↳ ${nv.name}` : pav.name} tag={nv ? 'nível intermediário' : pav.repeat > 1 ? `tipo ×${pav.repeat}` : 'pavimento'} />
+    <NiveisDoEdificio {...p} />
+    {nv ? <NivelAtivo {...p} /> : <section className="cartao">
+      <div className="rotulo">Pavimento {pav.name}</div>
       <Dois>
         <Campo rotulo="Nome do pavimento" texto valor={pav.name} aoMudar={v => mudarPav('name', v)} />
         <Campo rotulo="Repetições (tipo)" valor={pav.repeat} validar={v => v < 1 ? 'Mínimo 1' : null} aoMudar={v => mudarPav('repeat', v)} />
       </Dois>
       <div className="acoes">
-        <button type="button" className="bt-secundario" onClick={() => novoPav(true)}>+ Acima (cópia deste)</button>
-        <button type="button" className="bt-secundario" onClick={() => novoPav(false)}>+ Acima (vazio)</button>
-        {n > 1 && <button type="button" className="bt-perigo" onClick={excluirPav}>Excluir pavimento</button>}
+        <button type="button" className="bt-secundario" onClick={() => novoPav(true)}>+ Pavimento acima (cópia)</button>
+        <button type="button" className="bt-secundario" onClick={() => novoPav(false)}>+ Pavimento acima (vazio)</button>
+        <button type="button" className="bt-secundario" onClick={() => { const id = novoId(); p.editar(pav.id, f => { f.niveis.push(novoNivel(f, p.C, id)); }); p.aoNivel(id); }}>+ Nível intermediário</button>
       </div>
+      <p className="vazio" style={{margin: 0, fontSize: 13}}>Nível intermediário: patamar de escada, laje rebaixada ou viga a meia altura dentro deste pavimento.</p>
       <div className="acoes">
         <button type="button" className="bt-secundario" onClick={() => { const N = JSON.parse(JSON.stringify(S)); renomearPorPavimento(N.floors[i], i); sincronizarAtivo(N, N.floors[i].id); trocar(N); }}>
           Renomear pelo padrão ({nomePorPavimento([], 'PAR', i)}, {nomePorPavimento([], 'V', i)}, {nomePorPavimento([], 'L', i)}…)
         </button>
+        {n > 1 && <button type="button" className="bt-perigo" onClick={excluirPav}>Excluir pavimento</button>}
       </div>
-      <p className="vazio" style={{margin: 0, fontSize: 13}}>Numera paredes, vigas, lajes, escadas e pilares pela posição, com a centena do pavimento (térreo 00X, superior 10X). Ctrl+Z desfaz.</p>
-    </div>
-    <BaseDoPavimento {...p} />
-    <Niveis {...p} />
+      <p className="vazio" style={{margin: 0, fontSize: 13}}>Renomear numera paredes, vigas, lajes, escadas e pilares pela posição, com a centena do pavimento (térreo 00X, superior 10X). Ctrl+Z desfaz.</p>
+    </section>}
+    {!nv && <BaseDoPavimento {...p} />}
     <section className="cartao">
       <div className="rotulo">Paredes ({nEst} estruturais, {pav.walls.length - nEst} vedação)</div>
       <div className="lista">
@@ -471,33 +477,81 @@ function SemSelecao(p: Props) {
   </>;
 }
 
-/** níveis intermediários do pavimento: patamares de escada, lajes rebaixadas e vigas a meia altura */
-function Niveis(p: Props) {
-  const {pav, C, nivel, aoNivel, editar} = p;
-  const ch = alturaFiada(C), at = pav.niveis.find(n => n.id === nivel) ?? null;
-  const conta = (id: string) => pav.slabs.filter(o => o.nv === id).length + pav.beams.filter(o => o.nv === id).length + pav.walls.filter(o => o.nv === id).length + pav.stairs.filter(o => o.nv === id).length;
+/** elementos lançados num nível: do pavimento (sem nível) ou de um nível intermediário (nv) */
+function contagem(f: PavimentoL, nv: string | null): string[] {
+  const de = <T extends {nv?: string | null}>(xs: T[]) => xs.filter(x => (x.nv ?? null) === nv).length;
+  const nW = de(f.walls as any[]), nL = de(f.slabs as any[]), nB = de(f.beams as any[]), nE = de(f.stairs as any[]), nP = nv ? 0 : f.pillars.length, nA = nv ? 0 : f.openings.length;
+  const t = (k: number, um: string, varios: string) => k ? [`${k} ${k === 1 ? um : varios}`] : [];
+  return [...t(nW, 'parede', 'paredes'), ...t(nA, 'abertura', 'aberturas'), ...t(nL, 'laje', 'lajes'), ...t(nB, 'viga', 'vigas'), ...t(nE, 'escada', 'escadas'), ...t(nP, 'pilar', 'pilares')];
+}
+
+/**
+ * Níveis do edifício, de cima para baixo como num corte: cada pavimento com a cota do piso (e das repetições), os
+ * níveis intermediários dele (+z acima do piso, fiada) e o que está associado a cada um: planta base (DXF) e
+ * elementos lançados. Clique leva ao nível.
+ */
+function NiveisDoEdificio(p: Props) {
+  const {S, A, C, pav, nivel, aoPavimento, aoNivel, aoFundacao} = p;
+  const ch = alturaFiada(C), bases = basesDosPavimentos({S, pag: A.pag});
+  const altura = (f: any) => { const R = A.pag[f.id]; return R && R.lines.length ? floorHeight(R, C) : C.wallH + 10; };
+  const floors: PavimentoL[] = S.floors;
+  const ult = floors[floors.length - 1], topo = ult ? (bases[ult.id] ?? 0) + altura(ult) * (ult.repeat ?? 1) : 0;
+  const cota = (z: number) => `${z >= 0 ? '+' : ''}${fmt(z)}`;
+  const chips = (xs: string[], vazio: string) => <span className="nivel-chips">{xs.length ? xs.map(x => <span key={x} className="nivel-chip">{x}</span>) : <span className="nivel-chip vazio">{vazio}</span>}</span>;
+  const ir = (f: PavimentoL, n: string | null) => { if (f.id !== pav.id) aoPavimento(f.id); aoNivel(n); };
   return (
     <section className="cartao">
-      <div className="rotulo">Níveis intermediários</div>
-      <div className="lista">
-        {pav.niveis.slice().sort((a, b) => b.z - a.z).map(n => (
-          <button key={n.id} type="button" className="item" aria-pressed={n.id === nivel} onClick={() => aoNivel(n.id === nivel ? null : n.id)}>
-            <span>↳ {n.name}</span><small>+{fmt(n.z)} cm · fiada {Math.round(n.z / ch)} · {conta(n.id)} elem.</small>
-          </button>
-        ))}
-        {!pav.niveis.length && <span className="vazio">Nenhum. Use para patamares de escada, lajes rebaixadas e vigas a meia altura.</span>}
+      <div className="rotulo">Níveis do edifício</div>
+      <div className="niveis-edificio" role="list">
+        <div className="nivel-topo"><span>topo</span><span className="num">{cota(topo)} cm</span></div>
+        {floors.slice().reverse().map(f => {
+          const z0 = bases[f.id] ?? 0, h = altura(f), rep = f.repeat ?? 1, base = (f as any).base;
+          const ativoPav = f.id === pav.id && !nivel;
+          return <div key={f.id} role="listitem" className="nivel-grupo">
+            {f.niveis.slice().sort((a, b) => b.z - a.z).map(n => (
+              <button key={n.id} type="button" className="nivel-linha inter" aria-pressed={f.id === pav.id && n.id === nivel} onClick={() => ir(f, n.id)}>
+                <span className="nivel-cab"><span className="nivel-nome">↳ {n.name}</span><span className="num">{cota(z0 + n.z)} cm <small>({z0 ? `+${fmt(n.z)} acima do piso · ` : ''}fiada {Math.round(n.z / ch)})</small></span></span>
+                {chips(contagem(f, n.id), 'nada lançado')}
+              </button>
+            ))}
+            <button type="button" className="nivel-linha" aria-pressed={ativoPav} onClick={() => ir(f, null)}>
+              <span className="nivel-cab">
+                <span className="nivel-nome">{f.name}{rep > 1 && <span className="tag">×{rep}</span>}</span>
+                <span className="num">piso {cota(z0)} cm{rep > 1 ? ` a ${cota(z0 + h * (rep - 1))}` : ''} <small>· pé-direito {fmt(h)}</small></span>
+              </span>
+              <span className={`nivel-desenho${base ? (base.visivel ? '' : ' oculto') : ' vazio'}`} title={base ? (base.visivel ? 'Planta base visível sob o desenho' : 'Planta base oculta') : 'Nenhuma planta base importada'}>
+                {base ? <>Planta base: <b>{base.nome}</b>{base.visivel ? '' : ' (oculta)'}</> : 'Sem planta base (DXF)'}
+              </span>
+              {chips(contagem(f, null), 'nada lançado')}
+            </button>
+          </div>;
+        })}
+        {aoFundacao && <button type="button" className="nivel-linha fundacao" onClick={aoFundacao}>
+          <span className="nivel-cab"><span className="nivel-nome">Fundação</span><span className="num">abaixo do piso do térreo</span></span>
+          <span className="nivel-chips"><span className="nivel-chip">blocos, sapatas, radier e baldrames</span></span>
+        </button>}
       </div>
-      {at && <>
-        <Dois>
-          <Campo rotulo="Nome do nível" texto valor={at.name} aoMudar={v => editar(pav.id, f => { const n = f.niveis.find(x => x.id === at.id); if (n) n.name = v; })} />
-          <Campo rotulo="Altura acima do piso" sufixo="cm" valor={at.z} validar={v => v <= 0 ? 'Maior que zero' : null} aoMudar={v => editar(pav.id, f => definirAlturaNivel(f, C, at.id, v))} />
-        </Dois>
-        <p className="vazio" style={{margin: 0}}>Nível ativo: lajes entram com a face inferior em +{fmt(at.z)} cm, vigas com o topo nessa altura, paredes sobem só até ela e escadas chegam ao piso do patamar. As paredes que passam pelo nível recebem cinta de canaleta sob a laje e nicho com coxim sob as vigas.</p>
-      </>}
+      <p className="vazio" style={{margin: 0, fontSize: 13}}>Clique num nível para lançar nele. Cotas em cm a partir do piso do térreo.</p>
+    </section>
+  );
+}
+
+/** nível intermediário ativo: nome, altura acima do piso e o que muda no lançamento */
+function NivelAtivo(p: Props) {
+  const {pav, C, nivel, aoNivel, editar} = p;
+  const at = pav.niveis.find(n => n.id === nivel);
+  if (!at) return null;
+  return (
+    <section className="cartao">
+      <div className="rotulo">Nível intermediário {at.name} · pavimento {pav.name}</div>
+      <Dois>
+        <Campo rotulo="Nome do nível" texto valor={at.name} aoMudar={v => editar(pav.id, f => { const n = f.niveis.find(x => x.id === at.id); if (n) n.name = v; })} />
+        <Campo rotulo="Altura acima do piso" sufixo="cm" valor={at.z} validar={v => v <= 0 ? 'Maior que zero' : null} aoMudar={v => editar(pav.id, f => definirAlturaNivel(f, C, at.id, v))} />
+      </Dois>
+      <p className="vazio" style={{margin: 0}}>O que for lançado agora fica neste nível: lajes com a face inferior em +{fmt(at.z)} cm, vigas com o topo nessa altura, paredes subindo só até ela e escadas chegando ao piso do patamar. As paredes que passam pelo nível recebem cinta de canaleta sob a laje e nicho com coxim sob as vigas.</p>
       <div className="acoes">
-        <button type="button" className="bt-secundario" onClick={() => { const id = novoId(); editar(pav.id, f => { f.niveis.push(novoNivel(f, C, id)); }); aoNivel(id); }}>+ Nível intermediário</button>
-        {at && <button type="button" className="bt-secundario" onClick={() => aoNivel(null)}>Voltar ao pavimento</button>}
-        {at && <button type="button" className="bt-perigo" onClick={() => { editar(pav.id, f => excluirNivel(f, at.id)); aoNivel(null); }}>Excluir nível</button>}
+        <button type="button" className="bt-secundario" onClick={() => aoNivel(null)}>Voltar ao pavimento {pav.name}</button>
+        <button type="button" className="bt-perigo" onClick={() => { editar(pav.id, f => excluirNivel(f, at.id)); aoNivel(null); }}>Excluir nível</button>
       </div>
     </section>
   );
@@ -511,7 +565,7 @@ function BaseDoPavimento(p: Props) {
   const gravar = (b: any) => editar(pav.id, f => { if (b) (f as any).base = b; else delete (f as any).base; });
   return (
     <section className="cartao">
-      <div className="rotulo">Planta base</div>
+      <div className="rotulo">Planta base (DXF) · {pav.name}</div>
       {base ? <>
         <span className="vazio">{base.nome} · {fmt(base.escala, 4)} cm por unidade</span>
         <label className="check"><input type="checkbox" checked={base.visivel} onChange={e => gravar({...base, visivel: e.target.checked})} />Mostrar sob o desenho</label>

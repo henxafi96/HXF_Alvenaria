@@ -53,12 +53,14 @@ await passo('fundação e nível', async () => {
   await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape');
   await pg.getByRole('button', {name: 'Térreo', exact: true}).click(); await pg.getByRole('heading', {name: 'Térreo'}).waitFor({timeout: 3000});
   await pg.getByRole('button', {name: '+ Nível intermediário'}).click();
+  await pg.locator('.niveis-edificio .nivel-linha.inter[aria-pressed="true"]').waitFor({timeout: 3000}); // lista de níveis do edifício mostra o nível novo, ativo
   await pg.keyboard.press('l'); await clique(300, 240); await clique(600, 450); await pg.getByRole('heading', {name: 'Laje L001'}).waitFor({timeout: 3000});
   if (await pg.getByLabel('Nível (face inferior) (cm)').inputValue() !== '140') throw new Error('laje do patamar fora de +140');
   await pg.keyboard.press('Escape');
 });
 await passo('nomenclatura', async () => {
   await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape');
+  await pg.getByRole('button', {name: 'Voltar ao pavimento Térreo'}).click();
   await pg.getByRole('button', {name: /^Renomear pelo padrão \(PAR001/}).click(); await pg.waitForTimeout(300);
   if (await pg.locator('[aria-label="Parede PAR003"]').count() === 0) throw new Error('paredes não renomeadas pelo padrão');
   await pg.keyboard.press('Control+z'); await pg.waitForTimeout(300);
@@ -84,7 +86,7 @@ await passo('assistente com planta base', async () => {
   await pg.getByRole('button', {name: 'Canto inferior esquerdo'}).click();
   await pg.getByRole('button', {name: 'Avançar →'}).click(); await pg.getByRole('button', {name: 'Avançar →'}).click();
   await pg.getByRole('button', {name: 'Criar projeto'}).click();
-  await pg.getByRole('button', {name: '1º pavimento'}).waitFor({timeout: 5000});
+  await pg.getByRole('group', {name: 'Nível da planta'}).getByRole('button', {name: '1º pavimento'}).waitFor({timeout: 5000});
   await pg.locator('[aria-label="Planta base teste.dxf"]').waitFor({timeout: 3000});
   // parede desenhada pelos vértices da base: de (0, 0) a (600, 0) na planta
   await pg.keyboard.press('w'); await clique(0, 0); await clique(600, 0); await pg.keyboard.press('Escape');
