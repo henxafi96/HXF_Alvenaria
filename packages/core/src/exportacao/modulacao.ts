@@ -98,17 +98,21 @@ export function barrasHorizontais(l: Linha, el: string, opc: {inicio: number; es
     const sup = (item.rec as {vento?: {sup?: {modo: string; txt: string}}} | undefined)?.vento?.sup;
     const bs = sup?.modo === 'barra' ? lerBarra(sup.txt) : null;
     if (bs) { brutas.push({tipo, k, a: o.pos - opc.apoio, b: o.pos + o.w + opc.apoio, extA: 0, extB: 0, n: bs.n, phi: bs.phi, comp: o.w + 2 * opc.apoio}); notas.push(`${nome} em ${fmt(o.pos)}: ${sup!.txt} (momento negativo do vento).`); }
-    // viga-parede (NBR 16868-1, 11.3.6; revisor, 23/11/2026): barras nas juntas horizontais a partir da face inferior da
-    // verga até min(0,5·d; 0,5·ℓ_ef), da verga ou da faixa do vento (a que pede mais juntas), com o comprimento da verga
-    if (tipo === 'verga') {
-      type J = {juntas: number; zona: number; barras: {n: number; phi: number; txt: string} | null};
-      const jv = (item.rec?.r as {vigaParede?: {juntas: J}} | undefined)?.vigaParede?.juntas;
-      const jf = (item.rec as {vento?: {vigaParede?: {juntas: J}}} | undefined)?.vento?.vigaParede?.juntas;
-      const jj = [jv, jf].filter((x): x is J => !!x && x.juntas > 0 && !!x.barras).sort((u, v) => v.juntas - u.juntas)[0];
-      if (jj) {
-        for (let j = 0; j < jj.juntas && k + j < l.courses.length - 1; j++) brutas.push({tipo: 'junta', k: k + j, a: o.pos - opc.apoio, b: o.pos + o.w + opc.apoio, extA: 0, extB: 0, n: jj.barras!.n, phi: jj.barras!.phi, comp: o.w + 2 * opc.apoio});
-        notas.push(`${nome} em ${fmt(o.pos)} (viga-parede): ${jj.barras!.txt} em ${jj.juntas === 1 ? 'uma junta' : jj.juntas + ' juntas'} acima da face inferior, até ${fmt(jj.zona)} cm.`);
-      }
+    // viga-parede (NBR 16868-1, 11.3.6; revisor, 23/11/2026): barras nas juntas horizontais a partir da face tracionada
+    // até min(0,5·d; 0,5·ℓ_ef), com o comprimento da verga. Verga: da face inferior para cima, pela verga ou pela faixa do
+    // vento (a que pede mais juntas). Contraverga (viga invertida, carregada de baixo para cima): a face tracionada é a
+    // de cima, e as juntas vão da canaleta para baixo. Contraverga de 1 fiada só chega a ter junta com fiada menor
+    // que 0,5·d (hoje não acontece: d = 14 cm), mas a regra fica geral.
+    type J = {juntas: number; zona: number; barras: {n: number; phi: number; txt: string} | null};
+    const jv = (item.rec?.r as {vigaParede?: {juntas: J}} | undefined)?.vigaParede?.juntas;
+    const jf = tipo === 'verga' ? (item.rec as {vento?: {vigaParede?: {juntas: J}}} | undefined)?.vento?.vigaParede?.juntas : undefined;
+    const jj = [jv, jf].filter((x): x is J => !!x && x.juntas > 0 && !!x.barras).sort((u, v) => v.juntas - u.juntas)[0];
+    if (jj) {
+      // tipo 'junta' na fiada kj: junta logo acima da fiada kj
+      const fiadas = tipo === 'verga' ? Array.from({length: jj.juntas}, (_, j) => k + j).filter(kj => kj < l.courses.length - 1)
+        : Array.from({length: jj.juntas}, (_, j) => k - 1 - j).filter(kj => kj >= 0);
+      for (const kj of fiadas) brutas.push({tipo: 'junta', k: kj, a: o.pos - opc.apoio, b: o.pos + o.w + opc.apoio, extA: 0, extB: 0, n: jj.barras!.n, phi: jj.barras!.phi, comp: o.w + 2 * opc.apoio});
+      if (fiadas.length) notas.push(`${nome} em ${fmt(o.pos)} (viga-parede): ${jj.barras!.txt} em ${fiadas.length === 1 ? 'uma junta' : fiadas.length + ' juntas'} ${tipo === 'verga' ? 'acima da face inferior' : 'abaixo da face superior'}, até ${fmt(jj.zona)} cm.`);
     }
     // estribos de um ramo da verga de 2 ou mais fiadas (NBR 16868-1, 11.4.3), ao longo do vão livre, dentro dos furos;
     // comprimento: altura da verga menos 2 × 1,5 cm de cobrimento (9.1) mais dois ganchos de max(5 cm, 10φ)

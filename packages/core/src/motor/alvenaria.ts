@@ -1,5 +1,5 @@
 /**
- * Descida de cargas e dimensionamento da alvenaria estrutural (NBR 16868-1:2020, NBR 6120:2019, NBR 6123:1988):
+ * Descida de cargas e dimensionamento da alvenaria estrutural (NBR 16868-1:2020, NBR 6120:2019, NBR 6123:2023):
  * cargas de lajes, escadas e vigas, grupos de paredes, vento e desaprumo, compressão, flexão fora do plano,
  * cisalhamento e tração no plano, especificação de materiais por nível, vergas, contravergas e coxins.
  *
@@ -192,6 +192,11 @@ export interface ParamCalc {
    * Ausente = ligado; false reproduz a 0.11.0.
    */
   vigasParede?: boolean;
+  /**
+   * S2 com o patamar da NBR 6123:2023 (Tabela 3 e 5.3.3): abaixo de 5 m vale o de 5 m, e na categoria V o S2 é constante
+   * até 10 m. Ausente = ligado; false reproduz a 0.11.0 (S2 pela fórmula até 1 m).
+   */
+  s2Nbr2023?: boolean;
   /** uso interno: rigidez relativa por trecho ("nível|trecho") e das vigas por nível, da rodada anterior do pórtico */ _Eporticos?: Record<string, number>; _EvigaNivel?: Record<number, number>; _EscalaPortico?: number;
   /** número máximo de rodadas do pórtico equivalente (decisão do revisor, 23/11/2026: o usuário escolhe; padrão 3, entre 2 e 10) */ rodadasPorticoMax?: number;
   /** efeitos de vizinhança no vento (NBR 6123:2023, 6.1.4): excentricidade 0,15 em vez de 0,075 da dimensão perpendicular ao vento */ vizinhancaVento?: boolean;
@@ -226,9 +231,15 @@ export const fmt3 = (n: number): string => String(Math.round(n * 1000) / 1000).r
 // vento (NBR 6123)
 
 /** pressão dinâmica q(z) em kN/m², com S2 = b·F_r·(z/10)^p */
-export function pressaoDinamica(P: Pick<ParamCalc, 'cat' | 'classe' | 'V0' | 'S1' | 'S3'>): (z: number) => number {
+/**
+ * Pressão dinâmica q = 0,613·V_k² (N/m², devolvida em kN/m²), V_k = V0·S1·S2·S3, S2 = b_m·F_r·(z/10)^p (NBR 6123:2023,
+ * 4.2 e 5.3.3, Tabelas 1 e 2). Altura mínima de S2 (Tabela 3 e 5.3.3): 5 m (linha "< 5" da tabela) e, na categoria V,
+ * S2 constante até 10 m; com s2Nbr2023 = false, a 0.11.0 (sem o patamar, z ≥ 1 m).
+ */
+export function pressaoDinamica(P: Pick<ParamCalc, 'cat' | 'classe' | 'V0' | 'S1' | 'S3'> & {s2Nbr2023?: boolean}): (z: number) => number {
   const [bS2, pS2] = (S2TAB[P.cat] || S2TAB.IV!)[P.classe] || [0.86, 0.12];
-  return zz => { const S2 = bS2 * FR[P.classe]! * Math.pow(Math.max(zz, 1) / 10, pS2); return 0.613 * Math.pow(P.V0 * P.S1 * S2 * P.S3, 2) / 1000; };
+  const zMin = P.s2Nbr2023 === false ? 1 : P.cat === 'V' ? 10 : 5;
+  return zz => { const S2 = bS2 * FR[P.classe]! * Math.pow(Math.max(zz, zMin) / 10, pS2); return 0.613 * Math.pow(P.V0 * P.S1 * S2 * P.S3, 2) / 1000; };
 }
 
 // ---------------------------------------------------------------------------------------------------------------

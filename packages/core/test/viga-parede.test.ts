@@ -105,3 +105,19 @@ describe('juntas da viga-parede na modulação e na relação do aço (revisor, 
   });
 });
 
+describe('juntas da contraverga que é viga-parede (viga invertida)', () => {
+  it('as juntas vão da canaleta para baixo (face tracionada em cima)', async () => {
+    const {barrasHorizontais} = await import('../src/exportacao/modulacao');
+    const curso = (can: boolean) => ({pieces: [{x0: 0, x1: 200, can, kind: 'inteiro'}]});
+    const l: any = {key: 'L1', t: 14, L: 200, o: 'H', startO: [], endO: [], nodes: [], cbeams: [], courses: [curso(false), curso(false), curso(false), curso(true), curso(false)],
+      ops: [{id: 'j1', type: 'janela', pos: 80, w: 40, h: 100, sill: 80, kContra: 3}]};
+    const juntas = {juntas: 2, zona: 40, AsJunta: 0.112, barras: {n: 2, phi: 4.2, A: 0.278, txt: '2Ø4,2 CA-60'}};
+    const contra: any = {o: {id: 'j1'}, rec: {mode: 'invertida', r: {ok: true, sol: {txt: '1Ø10 CA-50'}, vigaParede: {juntas}}}};
+    const H = barrasHorizontais(l, 'L1', {inicio: 1, apoio: 20, vergas: [], contras: [contra]});
+    const js = H.barras.filter(b => b.tipo === 'junta');
+    expect(js.map(b => b.k).sort()).toEqual([1, 2]);   // juntas sobre as fiadas 2 e 3 (k = 1 e 2), abaixo da canaleta (k = 3)
+    expect(js.every(b => b.comp === 80 && b.phi === 4.2 && b.n === 2)).toBe(true);
+    expect(H.notas.some(n => /abaixo da face superior/.test(n))).toBe(true);
+    expect(H.linhas.some(r => /viga-parede/.test(r.obs))).toBe(true);
+  });
+});

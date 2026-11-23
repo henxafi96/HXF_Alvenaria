@@ -100,9 +100,10 @@ export function memorialDeCalculo(E: EntradaEntregaveis, D: DadosProjeto, M: Pic
   ], [5, 3]);
   B.push(p('O peso próprio das paredes é calculado pela geometria (espessura, altura e aberturas) e o das lajes pela espessura e tipo de cada painel.'));
   if (P.vento) {
-    h2('4.2 Vento (NBR 6123)');
+    h2('4.2 Vento (NBR 6123:2023)');
     tabela(['Parâmetro', 'Valor'], [['Velocidade básica V_0', `${fmt(P.V0!)} m/s`], ['Fator topográfico S_1', fmt(P.S1!)], ['Categoria de rugosidade e classe (S_2)', `${P.cat} · ${P.classe}`], ['Fator estatístico S_3', fmt(P.S3!)], ['Coeficiente de arrasto C_a', fmt(P.Ca!)],
       ...(alv?.wind ? [['Altura total considerada', `${fmt(alv.wind.Htot)} m`], ['Pressão dinâmica q (topo)', `${f3(alv.wind.q)} kN/m²`]] : [])], [5, 3]);
+    B.push(p(`Pressão dinâmica q = 0,613·V_k², com V_k = V_0·S_1·S_2·S_3 e S_2 = b_m·F_r·(z/10)^p no topo de cada nível (4.2 e 5.3.3, Tabelas 1 e 2)${P.s2Nbr2023 === false ? '' : `; abaixo de ${P.cat === 'V' ? '10 m (categoria V)' : '5 m'} vale o S_2 dessa altura (Tabela 3 e 5.3.3)`}.`));
     if (P.desaprumo && alv?.wind?.theta) B.push(p(`Desaprumo (NBR 16868-1): θ_a = 1/(100·√H) = ${fmt(alv.wind.theta, 5)} rad, aplicado como força horizontal equivalente e combinado com o vento.`));
     const ms = (alv?.levelsMeta ?? []).filter(l => l.Fx != null);
     tabela(['Nível', 'F_x (kN)', 'F_y (kN)'], ms.map(l => [l.name, f2(l.Fx), f2(l.Fy)]), [4, 2, 2]);

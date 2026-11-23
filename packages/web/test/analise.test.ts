@@ -19,9 +19,13 @@ describe('análise do projeto para a interface', () => {
     expect(A.etapas.map(e => e.resumo).slice(0, 5)).toEqual(['7 paredes · 1 pavimento(s)', '1.228 peças · 0 prumo(s)' /* 0.16.0: modulação pelos cantos (antes 1.227) */, 'f_bk 4 MPa', '4 painéis · 1 viga(s)', 'ainda não lançada']);
     // lote 2 do plano Bastos (22/11/2026): as duas fachadas de 6 m passam do espaçamento entre juntas de controle da
     // NBR 16868-1 (Tabela 10) e viram pendências "conferir" da alvenaria
-    expect(A.pendencias.map(p => [p.gravidade, p.etapa, p.itens?.length])).toEqual([['bloqueia', 'fundacoes', 7], ['decisao', 'alvenaria', 2], ['conferir', 'alvenaria', undefined], ['conferir', 'alvenaria', undefined]]);
+    // S2 da NBR 6123:2023 (23/11/2026): abaixo de 5 m vale o S2 de 5 m (Tabela 3). Na casa térrea (topo a 2,9 m,
+    // categoria IV, classe A) q sobe de 0,413 para 0,470 kN/m², e 10 trechos passam a pedir armadura vertical contra a
+    // flexão fora do plano (antes 2: P2·2 e P3·3, que continuam)
+    expect(A.pendencias.map(p => [p.gravidade, p.etapa, p.itens?.length])).toEqual([['bloqueia', 'fundacoes', 7], ['decisao', 'alvenaria', 10], ['conferir', 'alvenaria', undefined], ['conferir', 'alvenaria', undefined]]);
     expect(A.pendencias.slice(2).every(p => /juntas verticais de controle/.test(p.titulo))).toBe(true);
-    expect(A.pendencias[1]!.itens!.map(i => i.rotulo)).toEqual(['P2·2', 'P3·3']);
+    expect(A.pendencias[1]!.itens!.map(i => i.rotulo)).toEqual(['P1·1', 'P1·2', 'P1·3', 'P2·1', 'P2·2', 'P3·1', 'P3·2', 'P3·3', 'P4·1', 'P4·2']);
+    expect(A.alv!.wind!.q).toBeCloseTo(0.4703, 4);
   });
   it('sem fundação lançada, uma pendência agregada', () => {
     const S = prepararProjeto(casa); S.fund.els = {blocos: [], sapatas: [], baldrames: [], radiers: []};
