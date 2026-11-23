@@ -10,6 +10,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {fmt} from '../unidades';
 import {FBK_COMERCIAIS, TABELA_3_2, especificacao, faixaArgamassa} from '../alvenaria/materiais';
+import {armaduraParedeArmada, armaduraTracaoFlexao, balancoAba, fatorK, momentoSegundaOrdem, secaoComAbas, type Aba} from '../alvenaria/flexocompressao';
 import {paredeDoBloco, areaBarra, areaGrauteCanaleta, areaGrauteFuro, verificarAncoragemApoio, verificarArmaduraMaxima, verificarArmaduraMinimaParede, verificarCobrimento, verificarDiametro, verificarEspacoEntreBarras, type VerifDetalhe} from '../alvenaria/detalhamento';
 import {DILATACAO_MAXIMA, espacamentoMaximoJuntaControle, lerBarraTexto, taxaArmaduraHorizontal} from '../alvenaria/juntas';
 import {armaduraCisalhamento, escolherArmaduraHorizontal, escolherEstribo, fiadasCisalhamento, fiadasSemCanaleta, type EstriboAlvenaria, type ResultadoCisalhamento} from '../alvenaria/cisalhamento';
@@ -146,6 +147,18 @@ export interface ParamCalc {
    * Ausente = ligado; false só reproduz os avisos da 0.11.0 (testes de equivalência).
    */
   avisosConstrutivos?: boolean;
+  /**
+   * flexocompressão pela NBR 16868-1:2020 (lote 3): K·R no plano quando a extremidade não é travada por flange (11.5.2),
+   * armadura com f_s = 0,5·f_yd e 2ª ordem para λ > 16 (11.5.3 e 11.5.4) e armadura mínima de parede armada (12.2).
+   * Ausente = ligado; false só reproduz o critério da 0.11.0 (testes de equivalência).
+   */
+  flexoArmada?: boolean;
+  /**
+   * abas nos painéis de contraventamento (NBR 16868-1, 10.1.3): paredes transversais amarradas nas pontas do trecho
+   * entram na inércia (rateio das ações horizontais) e no módulo resistente, com balanço até 6·t de cada lado.
+   * Ausente = ligado; false só reproduz o critério da 0.11.0 (t·L³/12, testes de equivalência).
+   */
+  abasContraventamento?: boolean;
   [k: string]: unknown;
 }
 /** nome usado pelo módulo de concreto */
@@ -262,6 +275,8 @@ export interface Verif { k: string; ok: boolean; txt: string; arm?: boolean; war
 export interface PainelCalc {
   key: string; l: LinhaPag; a: number; b: number; L: number; t: number; name: string;
   group?: GrupoParedes; ext?: boolean; lat?: {dir: 'x' | 'y'; share: number};
+  /** seção no plano com abas (NBR 16868-1, 10.1.3): inércia (m⁴), menor módulo resistente (m³) e se há abas */
+  secao?: {I: number; W: number; abas: boolean};
 }
 export interface GrupoParedes { name: string; panels: PainelCalc[]; }
 export interface EscadaCargas {
@@ -279,7 +294,9 @@ interface Nivel { i: number; f: Pav; F: PavimentoPreparado; r: number; name: str
 export interface LinhaVerif {
   p: PainelCalc; NG: number; NQ: number; nG?: number; nQ?: number;
   h?: number; lam?: number; R?: number; gmW?: number; checks: Verif[]; sd?: number; fpkReq?: number;
-  fora?: {w: number; Mk: number; sc: number; tens: number; ftd: number; AsM: number; sp: number | null} | null; foraBar?: string;
+  /** f_pk necessário com o trecho totalmente grauteado: K = 2,0 na flexão fora do plano (NBR 16868-1, 11.5.2) */ fpkReqG?: number;
+  fora?: {w: number; Mk: number; sc: number; tens: number; ftd: number; AsM: number; sp: number | null;
+    /** armadura necessária (cm²/m), antes da mínima do 12.2; AsM é a armadura a dispor */ AsNec?: number} | null; foraBar?: string;
   /** platibanda acima da laje que trava a parede: altura (cm), nível da laje (cm), esbeltez e vento em balanço */
   plat?: {hp: number; laje: number; lam: number; w: number; Mk: number; tens: number; ftd: number; AsM: number; sp: number | null} | null; platBar?: string;
   plano?: {V: number; M: number; tau: number; fvd: number; fvk: number; sc: number; st: number; ftd: number; As: number;
@@ -472,7 +489,35 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
     for (const p of allP) { const mid = (p.a + p.b) / 2, off = p.l.t / 2 + 5, inS = (x: number, y: number) => (res.slabs as LajeMotor[]).some(s => inRect(s, x, y)); p.ext = !inS(...(lineAt(p.l, mid, off) as [number, number])) || !inS(...(lineAt(p.l, mid, -off) as [number, number])); }
     const xs: number[] = [], ys: number[] = []; lines.forEach(l => { xs.push(l.x1, l.x2); ys.push(l.y1, l.y2); });
     const Bx = xs.length ? (Math.max(...xs) - Math.min(...xs)) / 100 : 0, By = ys.length ? (Math.max(...ys) - Math.min(...ys)) / 100 : 0;
-    const I = (p: PainelCalc) => p.t * Math.pow(p.L, 3) / 12;
+    // abas (NBR 16868-1, 10.1.3): em cada ponta do trecho travada por parede transversal estrutural (ponta da linha
+    // ou encontro), a aba é a parede transversal, com o balanço disponível de cada lado (até a ponta dela ou a borda de
+    // uma abertura, descontada a meia espessura da alma), limitado a 6·t. Sem abas, a seção retangular t·L.
+    const abasDe = (p: PainelCalc): Aba[] => {
+      const l = p.l, abas: Aba[] = [];
+      if (P.abasContraventamento === false) return abas;
+      for (const u of [p.a, p.b]) {
+        let xs: number | null = null, os: LinhaPag[] = [];
+        if (Math.abs(u + l.t / 2) < 2 && l.startO.length) { xs = 0; os = l.startO; }
+        else if (Math.abs(u - (l.L + l.t / 2)) < 2 && l.endO.length) { xs = l.L; os = l.endO; }
+        else { const nd = l.nodes.find(nd => Math.abs(nd.d - u) <= l.t / 2 + 2); if (nd) { xs = nd.d; os = nd.others; } }
+        if (xs == null) continue;
+        const [X, Y] = lineAt(l, xs, 0);
+        for (const o of os) {
+          if (o.o === l.o || o.kind !== 'estrutural') continue;
+          const sj = o.o === 'H' ? X - o.x1 : Y - o.y1;
+          const esq = Math.max(-o.t / 2, ...o.ops.filter(op => op.pos + op.w <= sj + 1).map(op => op.pos + op.w));
+          const dir = Math.min(o.L + o.t / 2, ...o.ops.filter(op => op.pos >= sj - 1).map(op => op.pos));
+          const bal = balancoAba(sj - esq - l.t / 2, o.t) + balancoAba(dir - sj - l.t / 2, o.t);
+          if (bal > 0) abas.push({x: xs, t: o.t, b: bal});
+        }
+      }
+      return abas;
+    };
+    for (const p of allP) {
+      const sec = secaoComAbas(p.a, p.b, p.l.t, abasDe(p));
+      p.secao = {I: sec.I / 1e8, W: sec.W / 1e6, abas: sec.A > p.l.t * (p.b - p.a) + 1e-9};
+    }
+    const I = (p: PainelCalc) => P.abasContraventamento === false ? p.t * Math.pow(p.L, 3) / 12 : p.secao!.I;
     const lat: PavimentoPreparado['lat'] = {x: {B: By, ps: allP.filter(p => p.l.o === 'H')}, y: {B: Bx, ps: allP.filter(p => p.l.o === 'V')}};
     for (const d of ['x', 'y'] as const) { const ld = lat[d], sumI = ld.sumI = ld.ps.reduce((a, p) => a + I(p), 0); ld.ps.forEach(p => { p.lat = {dir: d, share: sumI ? I(p) / sumI : 0}; }); }
     const Gself = [...own.values()].reduce((a, o) => a + o.G.reduce((x, y) => x + y, 0) + o.Wl.reduce((x, y) => x + y, 0), 0);
@@ -584,7 +629,9 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
       Object.assign(r, {h, lam, R, gmW, checks: []});
       const nd1 = g * (nG + nQ), nd2 = g * nG + g * 0.5 * nQ;
       r.sd = nd1 / t / 1000;
-      let fpkReq = r.sd * gmW / (0.7 * R);
+      let fpkReq = r.sd * gmW / (0.7 * R), fpkReqG = fpkReq;
+      // K da flexão fora do plano com o trecho totalmente grauteado (11.5.2); a 0.11.0 usava 1,5 sempre
+      const KG = P.flexoArmada === false ? 1.5 : 2.0;
       r.checks.push({k: 'esbeltez', ok: lam <= lamMax + 1e-9, txt: `λ = ${fmt(h * 100)}/${fmt(t * 100)} = ${fmt(lam)} ≤ ${lamMax}${terrea9 ? ' (casa térrea, alvenaria de 9 cm, γ_m = 3,0)' : ''}`});
       if (nPav > 2 && t < 0.14 - 1e-6) r.checks.push({k: 'espessura efetiva', ok: false, txt: `t = ${fmt(t * 100)} cm < 14 cm (mínimo para edificações com mais de 2 pavimentos)`});
       r.fora = null;
@@ -593,15 +640,25 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
         const w = qz(L.z1) * P.cp, Mk = w * h * h / 8, Wm = t * t / 6, K = 1.5;
         const comp = (nd: number, md: number) => nd / (t * R) / 1000 + md / (Wm * K) / 1000;
         const sc = Math.max(comp(nd1, g * 0.6 * Mk), comp(nd2, g * Mk));
+        const compG = (nd: number, md: number) => nd / (t * R) / 1000 + md / (Wm * KG) / 1000;
+        fpkReqG = Math.max(fpkReqG, Math.max(compG(nd1, g * 0.6 * Mk), compG(nd2, g * Mk)) * gmW / 0.7);
         const tens = (g * Mk / Wm - 0.9 * nG / t) / 1000, ftd = arg.ftN / gm;
-        let AsM = 0, sp: number | null = null;
+        let AsM = 0, AsNec = 0, sp: number | null = null;
         if (tens > ftd) {
-          AsM = Math.max(0, (g * Mk * 100 / (0.85 * t * 50) - 0.9 * nG) / fyd50);
+          if (P.flexoArmada === false) AsM = Math.max(0, (g * Mk * 100 / (0.85 * t * 50) - 0.9 * nG) / fyd50);
+          else {
+            // NBR 16868-1, 11.5.3 e 11.5.4: faixa de 1 m, integral das tensões de tração com f_s = 0,5·f_yd, na combinação
+            // 0,9·G + 1,4·W (a que dá tração), com M_2d = N·h_e²/(3600·t) da mesma combinação quando λ > 16; mínima do 12.2.
+            // Com λ ≤ 24, mais força normal reduz a tração (h_e²/(600·t²) < 1), então a combinação de N mínimo governa.
+            const M2 = momentoSegundaOrdem(0.9 * nG, h * 100, t * 100);
+            AsNec = armaduraTracaoFlexao(0.9 * nG, g * Mk * 100 + M2, 100, t * 100).As;
+            AsM = armaduraParedeArmada(AsNec, t * 100 * 100);
+          }
           const bar = BARS_ALVENARIA.find(b => AsM <= 0 || b.A / AsM * 100 >= 40) || BARS_ALVENARIA[BARS_ALVENARIA.length - 1]!;
           sp = AsM > 0 ? Math.min(120, Math.floor(bar.A / AsM * 100 / 5) * 5) : 120;
           r.foraBar = `Ø${String(bar.d).replace('.', ',')} a cada ${sp} cm`;
         }
-        r.fora = {w, Mk, sc, tens, ftd, AsM, sp};
+        r.fora = {w, Mk, sc, tens, ftd, AsM, sp, ...(P.flexoArmada === false ? {} : {AsNec})};
         fpkReq = Math.max(fpkReq, sc * gmW / 0.7);
         r.checks.push({k: 'tração (vento fora do plano)', ok: true, arm: tens > ftd, txt: tens <= ftd ? `σ_t = ${fmt3(tens)} ≤ f_td = ${fmt3(ftd)} MPa` : `σ_t = ${fmt3(tens)} > ${fmt3(ftd)} MPa → armar: ${r.foraBar}`});
       }
@@ -617,16 +674,22 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
           w = qz(L.z1) * P.cp; Mk = w * hp * hp / 2;
           const Wm = t * t / 6, K = 1.5;
           sc = g * Ng / (t * Rp) / 1000 + g * Mk / (Wm * K) / 1000;
+          fpkReqG = Math.max(fpkReqG, (g * Ng / (t * Rp) / 1000 + g * Mk / (Wm * KG) / 1000) * gmW / 0.7);
           tens = (g * Mk / Wm - 0.9 * Ng / t) / 1000;
           if (tens > ftd) {
-            AsM = Math.max(0, (g * Mk * 100 / (0.85 * t * 50) - 0.9 * Ng) / fyd50);
+            if (P.flexoArmada === false) AsM = Math.max(0, (g * Mk * 100 / (0.85 * t * 50) - 0.9 * Ng) / fyd50);
+            else {
+              // mesmo critério da parede (11.5.3, 11.5.4 e 12.2), com h_e = 2·h_p do balanço e N = 0,9·N_g
+              const M2 = momentoSegundaOrdem(0.9 * Ng, 2 * hp * 100, t * 100);
+              AsM = armaduraParedeArmada(armaduraTracaoFlexao(0.9 * Ng, g * Mk * 100 + M2, 100, t * 100).As, t * 100 * 100);
+            }
             const bar = BARS_ALVENARIA.find(b => AsM <= 0 || b.A / AsM * 100 >= 40) || BARS_ALVENARIA[BARS_ALVENARIA.length - 1]!;
             sp = AsM > 0 ? Math.min(120, Math.floor(bar.A / AsM * 100 / 5) * 5) : 120;
             r.platBar = `Ø${String(bar.d).replace('.', ',')} a cada ${sp} cm`;
           }
           r.checks.push({k: 'platibanda: vento (balanço)', ok: true, arm: tens > ftd, txt: `M_k = w·h_p²/2 = ${fmt3(w)}·${fmt(hp)}²/2 = ${fmt3(Mk)} kN·m/m; ${tens <= ftd ? `σ_t = ${fmt3(tens)} ≤ f_td = ${fmt3(ftd)} MPa` : `σ_t = ${fmt3(tens)} > ${fmt3(ftd)} MPa → armar na base da platibanda: ${r.platBar}`}`});
         }
-        fpkReq = Math.max(fpkReq, sc * gmW / 0.7);
+        fpkReq = Math.max(fpkReq, sc * gmW / 0.7); fpkReqG = Math.max(fpkReqG, P.vento && p.ext ? 0 : sc * gmW / 0.7);
         r.plat = {hp: plat.hp, laje: plat.laje, lam: lamP, w, Mk, tens, ftd, AsM, sp};
       }
       r.plano = null;
@@ -634,14 +697,24 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
         // contraventamento: cisalhamento e flexo-compressão no plano, rateio pela rigidez
         const LL = latL[p.lat.dir], V = LL.V * p.lat.share, M = LL.M * p.lat.share;
         if (V > 1e-6) {
-          const Wp = t * Lp * Lp / 6, K = 1.5, sgv = 0.9 * nG / t / 1000;
+          // K·R quando uma extremidade do trecho não é travada por flange (NBR 16868-1, 11.5.2): ponta de parede livre ou
+          // borda de abertura. Travada: chega outra parede na ponta da linha ou num encontro ao longo dela.
+          const travada = (u: number) => (Math.abs(u + p.l.t / 2) < 2 && p.l.startO.length > 0) || (Math.abs(u - (p.l.L + p.l.t / 2)) < 2 && p.l.endO.length > 0)
+            || p.l.nodes.some(nd => Math.abs(nd.d - u) <= p.l.t / 2 + 2);
+          const flanges = travada(p.a) && travada(p.b);
+          const Wp = P.abasContraventamento === false || !p.secao ? t * Lp * Lp / 6 : p.secao.W, K = P.flexoArmada === false ? 1.5 : fatorK({foraDoPlano: false, grauteado: false, travadaPorFlange: flanges, R}), sgv = 0.9 * nG / t / 1000;
           const fvk = Math.min(arg.fv0 + 0.5 * sgv, arg.fvMax), fvd = fvk / gm, tau = g * V / A / 1000;
           const sc = nd2 / (t * R) / 1000 + g * M / (Wp * K) / 1000;
           const st = (g * M / Wp - 0.9 * nG / t) / 1000, ftd = arg.ftN / gm;
           let As = 0;
-          if (st > ftd) { const sc0 = (0.9 * nG / t + g * M / Wp) / 1000, xt = Lp * st / (st + sc0); As = 0.5 * st * 1000 * xt * t / fyd50; }
+          if (st > ftd) {
+            const sc0 = (0.9 * nG / t + g * M / Wp) / 1000, xt = Lp * st / (st + sc0); As = 0.5 * st * 1000 * xt * t / fyd50;
+            // NBR 16868-1, 11.5.3: f_s = 0,5·f_yd (o dobro da área com f_yd); 12.2: mínima de 0,10 % da seção t·L,
+            // dispensada com 1,4·A_s,nec
+            if (P.flexoArmada !== false) As = armaduraParedeArmada(2 * As, t * Lp * 1e4);
+          }
           r.plano = {V, M, tau, fvd, fvk, sc, st, ftd, As};
-          fpkReq = Math.max(fpkReq, sc * gmW / 0.7);
+          fpkReq = Math.max(fpkReq, sc * gmW / 0.7); fpkReqG = Math.max(fpkReqG, sc * gmW / 0.7);
           if (tau <= fvd + 1e-9 || P.cisalhamentoArmado === false) r.checks.push({k: 'cisalhamento', ok: tau <= fvd + 1e-9, txt: `τ_vd = ${fmt3(tau)} ≤ f_vd = ${fmt3(fvd)} MPa`});
           else {
             // armadura horizontal de cisalhamento (NBR 16868-1, 11.4.3; Bastos 10.5.3): V_a = f_vd·b·d, V_s = 0,75·f_yd·A_sw·d/s,
@@ -667,7 +740,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
           r.checks.push({k: 'tração no plano', ok: true, arm: As > 0, txt: As > 0 ? `σ_t = ${fmt3(st)} > ${fmt3(ftd)} MPa → A_s = ${fmt(As)} cm² por borda` : `σ_t = ${fmt3(st)} ≤ ${fmt3(ftd)} MPa`});
         }
       }
-      r.fpkReq = fpkReq;
+      r.fpkReq = fpkReq; r.fpkReqG = Math.min(fpkReq, fpkReqG);
     } };
     verify(arg);
     // especificação de materiais do nível: f_bk automático (prisma oco) ou fixado pelo projetista, demais pela Tabela 3.2, com ajustes
@@ -690,11 +763,14 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
           // grauteamento para aumento da resistência: interpolação linear entre prisma oco e cheio (Tabela 20.1 do manual)
           const eta = (fpkReq - fpkH) / Math.max(1e-9, spec.fpks - fpkH);
           r.graute = eta <= 0.5 + 1e-9 ? 0.5 : 1; r.okC = true;
+        } else if (P.grautComp !== false && P.flexoArmada !== false && r.fpkReqG! <= spec.fpks + 1e-9) {
+          // totalmente grauteado, com K = 2,0 na flexão fora do plano (NBR 16868-1, 11.5.2)
+          r.graute = 1; r.okC = true;
         } else r.okC = false;
       }
       const fe = r.graute ? fpkH + r.graute * (spec.fpks - fpkH) : fpkH;
       r.fpkEf = fe;
-      r.checks.unshift({k: 'compressão', ok: r.okC, txt: eco ? `f_pk necessário = ${fmt3(fpkReq)} MPa (informado ${fmt(P.fpkEco)} MPa)` : `σ_d = ${fmt3(r.sd!)} MPa → f_pk,nec = ${fmt3(fpkReq)} MPa ${r.okC ? '≤' : '>'} ${r.graute ? `f_pk,ef = ${fmt3(fe)} MPa com graute ${r.graute === 1 ? 'em todos os furos' : 'a cada dois furos'} (f_pk = ${fmt3(fpkH)}, f_pk* = ${fmt3(spec.fpks)})` : `f_pk = ${fmt3(fpkH)} MPa (f_bk ${fmt(fbkL!)}${kArg < 1 ? ', argamassa lateral −20%' : ''})`}${!r.okC && P.grautComp !== false ? ` — nem com graute em todos os furos (f_pk* = ${fmt3(spec.fpks)})` : ''}`});
+      r.checks.unshift({k: 'compressão', ok: r.okC, txt: eco ? `f_pk necessário = ${fmt3(fpkReq)} MPa (informado ${fmt(P.fpkEco)} MPa)` : `σ_d = ${fmt3(r.sd!)} MPa → f_pk,nec = ${fmt3(r.graute === 1 && fpkReq > spec.fpks! + 1e-9 ? r.fpkReqG! : fpkReq)} MPa${r.graute === 1 && fpkReq > spec.fpks! + 1e-9 ? ' (K = 2,0 na flexão fora do plano, trecho totalmente grauteado)' : ''} ${r.okC ? '≤' : '>'} ${r.graute ? `f_pk,ef = ${fmt3(fe)} MPa com graute ${r.graute === 1 ? 'em todos os furos' : 'a cada dois furos'} (f_pk = ${fmt3(fpkH)}, f_pk* = ${fmt3(spec.fpks)})` : `f_pk = ${fmt3(fpkH)} MPa (f_bk ${fmt(fbkL!)}${kArg < 1 ? ', argamassa lateral −20%' : ''})`}${!r.okC && P.grautComp !== false ? ` — nem com graute em todos os furos (f_pk* = ${fmt3(spec.fpks)}${P.flexoArmada !== false && r.fpkReqG! < fpkReq - 1e-9 ? `, f_pk,nec com K = 2,0: ${fmt3(r.fpkReqG!)}` : ''})` : ''}`});
       r.ok = r.checks.every(c => c.ok);
     }
     Object.assign(lvl, {fbkReq: eco ? reqMax : fbkL, gov: gov ? gov.p.name : null, fbkAuto, override: +ov.fbk! > 0, spec, arg: argL, lkey, nGraute: rows.filter(r => r.graute).length});
@@ -918,7 +994,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
             verificarArmaduraMaxima(2 * b.A, areaGrauteFuro(l.t, C.grid, P.aliq), 'furo com traspasse')]); }
       }
       // armadura vertical mínima da parede armada fora do plano (12.2)
-      if (r.fora && r.fora.sp && r.foraBar) { const phi = phiDe(r.foraBar); if (phi) avisar(pre(Lv.f) + r.p.name + ' (vento fora do plano)', [verificarArmaduraMinimaParede(areaBarra(phi) / r.fora.sp * 100, r.fora.AsM, r.p.t * 100)]); }
+      if (r.fora && r.fora.sp && r.foraBar) { const phi = phiDe(r.foraBar); if (phi) avisar(pre(Lv.f) + r.p.name + ' (vento fora do plano)', [verificarArmaduraMinimaParede(areaBarra(phi) / r.fora.sp * 100, r.fora.AsNec ?? r.fora.AsM, r.p.t * 100)]); }
     }
     for (const [txt, ondes] of falhas) W(`Detalhamento (NBR 16868-1): ${txt}, em ${ondes.length > 3 ? `${ondes.length} peças (${ondes.slice(0, 3).join('; ')}…)` : ondes.join('; ')}.`);
   }
