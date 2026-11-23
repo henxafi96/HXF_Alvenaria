@@ -75,12 +75,13 @@ describe('número máximo de rodadas (revisor, 23/11/2026)', () => {
     return (N as any).calcStructure(S, RES);
   };
   it('padrão 3; o usuário escolhe entre 2 e 10; aviso com o máximo escolhido quando o graute ainda muda', () => {
-    const r6 = alto({}, 10);   // 11 pavimentos: converge na 4ª rodada
+    // sem o peso do graute (com ele, o prédio de 11 pavimentos já converge na 3ª rodada)
+    const r6 = alto({pesoGraute: false}, 10);   // 11 pavimentos: converge na 4ª rodada
     expect(r6.rodadasPortico).toBe(3);
     expect(r6.warnings.some((w: string) => /ainda mudou na rodada 3 \(máximo das premissas: 3\)/.test(w))).toBe(true);
-    const r10 = alto({rodadasPorticoMax: 10}, 10);
+    const r10 = alto({rodadasPorticoMax: 10, pesoGraute: false}, 10);
     expect(r10.rodadasPortico).toBe(4); expect(r10.warnings.some((w: string) => /Pórtico equivalente/.test(w))).toBe(false);
-    expect(alto({rodadasPorticoMax: 1}, 10).rodadasPortico).toBe(2);   // mínimo 2
+    expect(alto({rodadasPorticoMax: 1, pesoGraute: false}, 10).rodadasPortico).toBe(2);   // mínimo 2
   });
   it('última rodada sem tirar graute (revisor, 23/11/2026): o ciclo do prédio de 15 pavimentos converge', () => {
     // antes: o graute alternava entre duas soluções até a 10ª rodada; agora, detectado o ciclo, a rodada seguinte mantém

@@ -22,9 +22,11 @@ describe('análise do projeto para a interface', () => {
     // S2 da NBR 6123:2023 (23/11/2026): abaixo de 5 m vale o S2 de 5 m (Tabela 3). Na casa térrea (topo a 2,9 m,
     // categoria IV, classe A) q sobe de 0,413 para 0,470 kN/m², e 10 trechos passam a pedir armadura vertical contra a
     // flexão fora do plano (antes 2: P2·2 e P3·3, que continuam)
-    expect(A.pendencias.map(p => [p.gravidade, p.etapa, p.itens?.length])).toEqual([['bloqueia', 'fundacoes', 7], ['decisao', 'alvenaria', 10], ['conferir', 'alvenaria', undefined], ['conferir', 'alvenaria', undefined]]);
+    // peso do graute nas paredes (NBR 6120:2019, Tabela 2, nota; revisor, 23/11/2026): a pré-compressão a mais dispensa
+    // a armadura vertical de P1·2 (n_g de P1·1 passa de 13,17 para 14,55 kN/m); ficam 9 trechos
+    expect(A.pendencias.map(p => [p.gravidade, p.etapa, p.itens?.length])).toEqual([['bloqueia', 'fundacoes', 7], ['decisao', 'alvenaria', 9], ['conferir', 'alvenaria', undefined], ['conferir', 'alvenaria', undefined]]);
     expect(A.pendencias.slice(2).every(p => /juntas verticais de controle/.test(p.titulo))).toBe(true);
-    expect(A.pendencias[1]!.itens!.map(i => i.rotulo)).toEqual(['P1·1', 'P1·2', 'P1·3', 'P2·1', 'P2·2', 'P3·1', 'P3·2', 'P3·3', 'P4·1', 'P4·2']);
+    expect(A.pendencias[1]!.itens!.map(i => i.rotulo)).toEqual(['P1·1', 'P1·3', 'P2·1', 'P2·2', 'P3·1', 'P3·2', 'P3·3', 'P4·1', 'P4·2']);
     expect(A.alv!.wind!.q).toBeCloseTo(0.4703, 4);
   });
   it('sem fundação lançada, uma pendência agregada', () => {

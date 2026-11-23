@@ -20,7 +20,7 @@ import * as N0 from '../src/motor/index';
  * equivalente (S.calc.porticos, lote 4).
  */
 const N: typeof N0 = {...N0,
-  calcStructure: ((S: any, RES: any) => { const r: any = N0.calcStructure({...S, calc: {...(S.calc || {}), cisalhamentoArmado: false, avisosConstrutivos: false, flexoArmada: false, abasContraventamento: false, concentradaNbr: false, alturaEfetivaLateral: false, combinacoesNbr: false, porticos: false, vigasParede: false, s2Nbr2023: false, gruposNbr: false}}, RES); if (r?.P) { delete r.P.gruposNbr; delete r.P.vigasParede; delete r.P.s2Nbr2023; delete r.P.cisalhamentoArmado; delete r.P.avisosConstrutivos; delete r.P.flexoArmada; delete r.P.abasContraventamento; delete r.P.concentradaNbr; delete r.P.alturaEfetivaLateral; delete r.P.combinacoesNbr; delete r.P.porticos; } for (const p of r?.panels ?? []) delete p.secao; for (const L of r?.levels ?? []) for (const x of L.rows ?? []) delete x.fpkReqG; return r; }) as typeof N0.calcStructure,
+  calcStructure: ((S: any, RES: any) => { const r: any = N0.calcStructure({...S, calc: {...(S.calc || {}), cisalhamentoArmado: false, avisosConstrutivos: false, flexoArmada: false, abasContraventamento: false, concentradaNbr: false, alturaEfetivaLateral: false, combinacoesNbr: false, porticos: false, vigasParede: false, s2Nbr2023: false, gruposNbr: false, pesoGraute: false}}, RES); if (r?.P) { delete r.P.gruposNbr; delete r.P.pesoGraute; delete r.P.vigasParede; delete r.P.s2Nbr2023; delete r.P.cisalhamentoArmado; delete r.P.avisosConstrutivos; delete r.P.flexoArmada; delete r.P.abasContraventamento; delete r.P.concentradaNbr; delete r.P.alturaEfetivaLateral; delete r.P.combinacoesNbr; delete r.P.porticos; } for (const p of r?.panels ?? []) delete p.secao; for (const L of r?.levels ?? []) for (const x of L.rows ?? []) delete x.fpkReqG; for (const v of r?.vergas ?? []) for (const t of [v.rec, ...(v.trial ?? []), ...(v.trialConc ?? [])]) if (t) { delete t.qG; delete t.qQ; } return r; }) as typeof N0.calcStructure,
   migrate: (S: any) => { const r = N0.migrate(S); if (r?.config) delete r.config.jotas; return r; },
   defaultConfig: (f?: string) => { const c = N0.defaultConfig(f); delete c.jotas; return c; }};
 const O = legado();
@@ -86,7 +86,9 @@ describe('motor/concreto.ts ≡ conc.js 0.11.0', () => {
     it(`${nome} · ${v}`, () => {
       const S0 = fx(nome); mod(S0);
       const a = pipeline(O, S0), b = pipeline(O, S0);
-      expect(diferenca(plano((N as any).concAll(b.S, b.RES, b.C)), plano(O.concAll(a.S, a.RES, a.C)))).toBeNull();
+      b.S.conc = {...(b.S.conc || {}), nbr2026: false};   // critérios da NBR 6118:2026 desligados (conferência de 23/11/2026)
+      const rn: any = (N as any).concAll(b.S, b.RES, b.C); delete rn.Pc.nbr2026;
+      expect(diferenca(plano(rn), plano(O.concAll(a.S, a.RES, a.C)))).toBeNull();
     });
   }
   it('vigas biapoiadas com cargas pontuais, várias seções', () => {
@@ -158,7 +160,8 @@ describe('motor/fundacoes.ts ≡ fund.js 0.11.0', () => {
       const elsO = O.fundAutoEls(a.S, a.RES, a.C, tipo, modo), elsN = (N as any).fundAutoEls(b.S, b.RES, b.C, tipo, modo);
       expect(semIds(elsN)).toEqual(semIds(elsO));
       for (const [S] of [[a.S], [b.S]] as any[]) { S.fund = O.normFund({...S.fund, tipo, sapModo: modo || S.fund.sapModo}); S.fund.els = JSON.parse(JSON.stringify(elsO)); mod(S.fund, S.fund.els); }
-      const ra = O.fundAll(a.S, a.RES, a.C), rn = (N as any).fundAll(b.S, b.RES, b.C);
+      b.S.conc = {...(b.S.conc || {}), nbr2026: false};   // critérios da NBR 6118:2026 desligados (ℓ_b ≥ 25φ)
+      const ra = O.fundAll(a.S, a.RES, a.C), rn = (N as any).fundAll(b.S, b.RES, b.C); if (rn.Pc) delete rn.Pc.nbr2026;
       // mudança intencional (aprovada pelo revisor em 11/11/2026): o radier pelo método rígido passou a lançar as
       // barras das malhas no quadro. Compara-se o resto com o 0.11.0; as barras novas são conferidas à parte.
       const rigidos = rn.radiers.filter((r: any) => !r.mesh).map((r: any) => r.name);

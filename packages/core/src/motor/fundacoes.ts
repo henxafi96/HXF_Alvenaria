@@ -1,5 +1,5 @@
 /**
- * Fundações (NBR 6122:2022 e NBR 6118:2023): blocos sobre 1 a 4 estacas (Blévot), sapatas isoladas e corridas,
+ * Fundações (NBR 6122:2022 e NBR 6118:2026): blocos sobre 1 a 4 estacas (Blévot), sapatas isoladas e corridas,
  * vigas baldrame contínuas, radier (método rígido ou grelha sobre base elástica de Winkler), recalques e
  * distorção angular, quadro de ferros. Inclui o gerador automático de lançamento (fundAuto/fundAutoEls).
  *

@@ -7,7 +7,9 @@ const cargaBase = (C: any) => C.levels[0].rows.reduce((a: number, r: any) => a +
 
 describe('conservação de cargas', () => {
   it('escadas: carga a mais nas paredes = reações das bordas apoiadas em paredes', () => {
-    const com = rodar(fx('escada-patamar')).C, semS = fx('escada-patamar'); semS.floors[0].stairs = []; semS.stairs = [];
+    // sem o peso do graute: o apoio da escada muda a modulação (canaletas), e o graute a mais não é reação da escada
+    const comS = fx('escada-patamar'); comS.calc = {...(comS.calc || {}), pesoGraute: false};
+    const com = rodar(comS).C, semS = fx('escada-patamar'); semS.floors[0].stairs = []; semS.stairs = []; semS.calc = {...(semS.calc || {}), pesoGraute: false};
     const sem = rodar(semS).C;
     const reacParedes = com.stairs.flatMap((s: any) => s.edges).filter((e: any) => e.apoio && !/piso|laje/.test(e.apoio)).reduce((a: number, e: any) => a + e.Gk + e.Qk, 0);
     const reacPatamar = com.stairs.flatMap((s: any) => s.edges).filter((e: any) => e.apoio && /^laje/.test(e.apoio)).reduce((a: number, e: any) => a + e.Gk + e.Qk, 0);

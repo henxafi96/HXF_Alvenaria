@@ -1,5 +1,5 @@
 /**
- * Parâmetros normativos comuns do motor (NBR 6118:2023): classe de agressividade, fatores ψ, fissuração,
+ * Parâmetros normativos comuns do motor (NBR 6118:2026): classe de agressividade, fatores ψ, fissuração,
  * ancoragem, emendas e quadro de ferros. Primeiro módulo do motor convertido para TypeScript estrito.
  *
  * Mantém a interface do protótipo (materiais em kN/cm², momentos em kN·cm). Tabelas e fórmulas sem conversão de
@@ -11,7 +11,8 @@ import {aberturaFissura, alfa0t} from '../concreto/detalhamento';
 import {BARR, dstr, KGM} from '../concreto/barras';
 
 /** Materiais no formato do motor herdado: resistências e módulos em kN/cm². */
-export interface MatMotor { fck: number; fcd: number; fyd: number; fctm: number; fctd: number; Ecs: number; Es: number; ae: number; rmin: number; }
+export interface MatMotor { fck: number; fcd: number; fyd: number; fctm: number; fctd: number; Ecs: number; Es: number; ae: number; rmin: number;
+  /** ℓ_b ≥ 25φ (NBR 6118:2026, 9.4.2.4); ausente reproduz a 0.11.0 */ lb25?: boolean; }
 /** Parâmetros de concreto do projeto (aba Concreto). */
 export interface ParamConcreto { caa?: string; grupo?: string; [k: string]: unknown; }
 
@@ -73,7 +74,11 @@ export function skin(b: number, h: number) {
 // ancoragem (9.4.2.4) e traspasse (9.5.2.2). φ em mm → cm
 // Mesmas contas de ancoragemBasica/ancoragemNecessaria/traspasse (core, em MPa), mantidas em kN/cm² para que o
 // arredondamento para cima nunca mude por diferença de última casa binária.
-export function lbBasic(phi: number, M: MatMotor, boa = true): number { const fbd = 2.25 * (boa ? 1 : 0.7) * M.fctd; return Math.ceil(phi / 10 / 4 * M.fyd / fbd); }
+export function lbBasic(phi: number, M: MatMotor, boa = true): number {
+  const fbd = 2.25 * (boa ? 1 : 0.7) * M.fctd, lb = phi / 10 / 4 * M.fyd / fbd;
+  // NBR 6118:2026, 9.4.2.4: ℓ_b ≥ 25φ (só pesa a partir de ~C45; antes a conta já passa de 25φ)
+  return Math.ceil(M.lb25 ? Math.max(lb, 25 * phi / 10) : lb);
+}
 export function lbNec(phi: number, M: MatMotor, AsCalc: number, AsEf: number, hook: boolean, boa = true): {lb: number; lbn: number; lmin: number} {
   const lb = lbBasic(phi, M, boa), a = hook ? 0.7 : 1, lmin = Math.max(0.3 * lb, 10 * phi / 10, 10);
   return {lb, lbn: Math.ceil(Math.max(a * lb * Math.min(1, AsCalc / Math.max(AsEf, 1e-9)), lmin)), lmin};

@@ -115,6 +115,7 @@ export const PREMISSAS: Premissa[] = [
   // alvenaria
   bool('calc.vizinhancaVento', 'vento', 'Efeitos de vizinhança no vento (excentricidade)', {ajuda: 'Excentricidade da força do vento em cada nível, para a torção em planta: 0,075 da dimensão perpendicular ao vento, ou 0,15 com efeitos de vizinhança.', norma: 'NBR 6123:2023, 6.1.4'}),
   num('calc.rodadasPorticoMax', 'alvenaria', 'Rodadas máximas do pórtico equivalente', {ajuda: 'A primeira rodada usa a mesma rigidez em todas as paredes; as seguintes, a rigidez de cada trecho pelo bloco e graute escolhidos. Se o graute ainda mudar na última rodada, o programa avisa. Padrão: 3.', quando: S => S.calc.porticos !== false}),
+  bool('calc.pesoGraute', 'cargas', 'Somar o peso do graute ao das paredes', {norma: 'NBR 6120:2019, Tabela 2 (pesos sem preenchimento de vazios)', ajuda: 'Furos e canaletas grauteados da modulação e, por rodadas do cálculo, o grauteamento dos trechos para compressão, com o peso específico do graute.', quando: S => S.config.system !== 'ecologico'}),
   bool('calc.aberturasPequenas', 'alvenaria', 'Desconsiderar aberturas pequenas na interação dos grupos', {norma: 'NBR 16868-1, 9.6', ajuda: 'Abertura com maior dimensão até 61 cm e menor que 1/4 da altura e do comprimento da parede, a 60 cm ou mais das pontas: as paredes dos dois lados ficam no mesmo grupo.', quando: S => S.calc.grupos !== false}),
   num('calc.taxaInteracao', 'alvenaria', 'Taxa de interação entre grupos (0 a 1)', {ajuda: 'Fração da diferença de carga por metro entre grupos ligados por aberturas que é uniformizada em cada pavimento (Bastos 11.4.3). 0 = grupos isolados. Exige experiência do projetista.', quando: S => S.calc.grupos !== false}),
   opc('calc.tipoEdificacao', 'alvenaria', 'Tipo da edificação (coeficientes de ponderação)', [['auto', 'Automático (tipo 1 com carga acidental acima de 5 kN/m²)'], ['2', 'Tipo 2: γ_g = γ_q = 1,40'], ['1', 'Tipo 1: γ_g = 1,35 e γ_q = 1,50']], {norma: 'NBR 16868-1, Tabela 7'}),
@@ -187,6 +188,7 @@ export function padraoDe(S: ProjetoPremissas, p: Premissa): Valor {
   if (p.chave === 'vizinhancaVento') return false;
   if (p.chave === 'rodadasPorticoMax') return RODADAS_PORTICO_PADRAO;
   if (p.chave === 'aberturasPequenas') return true;
+  if (p.chave === 'pesoGraute') return true;
   if (p.chave === 'taxaInteracao') return 0;
   if (p.origem === 'calc') return (defaultCalc(sys) as unknown as Record<string, Valor>)[p.chave] ?? null;
   if (p.origem === 'conc') return (CONC_DEF as unknown as Record<string, Valor>)[p.chave] ?? null;

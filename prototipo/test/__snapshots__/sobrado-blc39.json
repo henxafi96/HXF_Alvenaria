@@ -46,7 +46,7 @@
         "fbk": 4,
         "governa": "P1·1",
         "grauteTrechos": 0,
-        "sigmaMax": 0.47,
+        "sigmaMax": 0.49,
         "naoAtende": []
       },
       {
@@ -54,7 +54,7 @@
         "fbk": 4,
         "governa": "P1·1",
         "grauteTrechos": 0,
-        "sigmaMax": 0.31,
+        "sigmaMax": 0.33,
         "naoAtende": []
       },
       {
@@ -62,11 +62,11 @@
         "fbk": 4,
         "governa": "P1·1",
         "grauteTrechos": 0,
-        "sigmaMax": 0.15,
+        "sigmaMax": 0.16,
         "naoAtende": []
       }
     ],
-    "cargaBase_kN": 1236.94,
+    "cargaBase_kN": 1290.32,
     "vergas": [
       "J 121×120 · P1 x=87: 2 fiada(s), M_d 4.58, ok",
       "P 81×220 · P3 x=107: 1 fiada(s), M_d 2.05, ok",
@@ -94,31 +94,31 @@
     ],
     "vigas": [],
     "escadas": [],
-    "acoKg": 209.01
+    "acoKg": 251.02
   },
   "fundacao": {
     "tipo": "sapata",
-    "cargaParedes_kN": 1198.85,
+    "cargaParedes_kN": 1250.53,
     "semFundacao": 0,
     "blocos": [],
     "sapatas": [
-      "S1: 54.53 kN, B 65",
-      "S2: 52.2 kN, B 65",
-      "S3: 85.29 kN, B 80",
-      "S4: 64.53 kN, B 70",
-      "S5: 118.11 kN, B 95",
-      "S6: 56.12 kN, B 65",
-      "S7: 99.58 kN, B 85",
-      "S8: 118.11 kN, B 95",
-      "S9: 28.52 kN, B 60",
-      "S10: 79.47 kN, B 75",
-      "S11: 53.54 kN, B 65",
-      "S12: 43.49 kN, B 60",
-      "S13: 79.07 kN, B 75",
-      "S14: 79.43 kN, B 75",
-      "S15: 79.43 kN, B 75",
-      "S16: 53.54 kN, B 65",
-      "S17: 86.01 kN, B 80"
+      "S1: 57.4 kN, B 65",
+      "S2: 54.21 kN, B 65",
+      "S3: 88.52 kN, B 80",
+      "S4: 67.01 kN, B 70",
+      "S5: 122.67 kN, B 95",
+      "S6: 59.08 kN, B 65",
+      "S7: 103.35 kN, B 85",
+      "S8: 122.67 kN, B 95",
+      "S9: 29.82 kN, B 60",
+      "S10: 82.56 kN, B 80",
+      "S11: 55.61 kN, B 65",
+      "S12: 45.5 kN, B 60",
+      "S13: 82.14 kN, B 80",
+      "S14: 83.59 kN, B 80",
+      "S15: 83.59 kN, B 80",
+      "S16: 55.61 kN, B 65",
+      "S17: 89.33 kN, B 80"
     ],
     "baldrames": [
       "VB1: 3Ø8 / 4Ø8 ok",
@@ -126,9 +126,9 @@
       "VB3: 3Ø8 / 4Ø8 ok",
       "VB4: 3Ø8 / 4Ø8 ok",
       "VB5: 3Ø10 / 4Ø10 ok",
-      "VB6: 2Ø8 / 4Ø8 ok"
+      "VB6: 3Ø8 / 4Ø8 ok"
     ],
     "radiers": [],
-    "acoKg": 173.54
+    "acoKg": 177.11
   }
 }

@@ -153,7 +153,16 @@ export function desenhoArmacaoLajes(R: ResultadoPaginacao, lajes: readonly Resul
         const o = i * 14;
         if (d.dd === 'x') prims.push({t: 'linha', c: 'armadura', arm: 'trel', x1: x1 + 10, y1: cy - o, x2: x2 - 10, y2: cy - o}, txt(cx, cy - o + 3, 9, `nervuras em x · ${d.tr.nome}${d.add ? ' + ' + d.add.txt : ''}`, 'centro', false, 'armadura', 'trel'));
         else prims.push({t: 'linha', c: 'armadura', arm: 'trel', x1: cx + o, y1: y1 + 10, x2: cx + o, y2: y2 - 10}, txt(cx + o + 3, cy - 20, 9, `nervuras em y · ${d.tr.nome}${d.add ? ' + ' + d.add.txt : ''}`, 'esq', false, 'armadura', 'trel'));
+        // negativas na capa sobre as vigotas: engaste (Bastos 11.1 b) e borda sem continuidade (NBR 6118, 19.3.3.2)
+        const negs = linhasDe(rows, el).filter(q => q.obs.startsWith(`negativa sobre o engaste ${d.dd}`) || q.obs.startsWith(`negativa de borda ${d.dd}`));
+        negs.forEach((q, j) => prims.push(txt(cx, (d.dd === 'x' ? cy - o : cy) - 16 - 11 * (j + i), 8, `${chamada(q, '')} — ${q.obs}`, 'centro', false, 'armadura', 'neg')));
       });
+      // nervuras transversais: linha na posição (a partir da borda inicial do painel) com a chamada da armadura inferior
+      if (r.nervTrans) for (const u of r.nervTrans.pos) {
+        const q = linhasDe(rows, el).find(x => x.obs.startsWith(`nervura transversal ${r.nervTrans!.dd}, inferior`)), rot = `NT ${fmt(r.nervTrans.b)}×${fmt(r.nervTrans.h)}: ${chamada(q, '') || r.nervTrans.inf.txt}`;
+        if (r.nervTrans.dd === 'x') { const y = y2 - u; prims.push({t: 'linha', c: 'armadura', arm: 'pos', x1: x1 + 4, y1: y, x2: x2 - 4, y2: y}, txt(cx, y + 3, 8, rot, 'centro', false, 'armadura', 'pos')); }
+        else { const x = x1 + u; prims.push({t: 'linha', c: 'armadura', arm: 'pos', x1: x, y1: y1 + 4, x2: x, y2: y2 - 4}, txt(x + 3, cy + 30, 8, rot, 'esq', false, 'armadura', 'pos')); }
+      }
       continue;
     }
     for (const d of r.dirs) {
@@ -185,6 +194,24 @@ export function desenhoArmacaoLajes(R: ResultadoPaginacao, lajes: readonly Resul
           prims.push({t: 'poli', c: 'armadura', arm: 'neg', pts: [x + gancho, a, x, a, x, b, x + gancho, b], fechada: false});
           prims.push(txt(x - 3, y2 - reta / 2 - 9, 9, rotN, 'dir', false, 'armadura', 'neg'));
         }
+      }
+    }
+  }
+  // negativas de borda sem continuidade (maciça e pré-laje; NBR 6118, 19.3.3.2): barra com ganchos saindo do apoio
+  for (const r of lajes) {
+    const p = r.p, el = prefixo + p.name, x1 = p.x1, x2 = p.x2, y1 = -p.y2, y2 = -p.y1, cx = (x1 + x2) / 2, cy = (y1 + y2) / 2;
+    for (const b of r.bordasNeg ?? []) {
+      const nome = ({L: 'esq', R: 'dir', B: 'inf', T: 'sup'} as const)[b.lado], q = linhasDe(rows, el).find(x => x.obs.startsWith(`negativa de borda ${nome}`));
+      const Lb = q?.comp ?? 0.15 * Math.min(p.Lx, p.Ly), g = Math.max(4, r.h - 5), reta = Math.max(15, Lb - 2 * g), rot = chamada(q, ` c/${fmt(b.mn.s, 0)}`) || b.mn.txt;
+      // em planta: L em x = x1, R em x2, B (y1 do painel) embaixo, T em cima; a barra sai do eixo do apoio para dentro
+      if (b.lado === 'L' || b.lado === 'R') {
+        const x0 = b.lado === 'L' ? x1 : x2, s = b.lado === 'L' ? 1 : -1, y = cy + 30;
+        prims.push({t: 'poli', c: 'armadura', arm: 'neg', pts: [x0, y - g, x0, y, x0 + s * reta, y, x0 + s * reta, y - g], fechada: false});
+        prims.push(txt(x0 + s * reta / 2, y + 3, 8, rot, 'centro', false, 'armadura', 'neg'));
+      } else {
+        const y0 = b.lado === 'B' ? y2 : y1, s = b.lado === 'B' ? -1 : 1, x = cx + 30;
+        prims.push({t: 'poli', c: 'armadura', arm: 'neg', pts: [x + g, y0, x, y0, x, y0 + s * reta, x + g, y0 + s * reta], fechada: false});
+        prims.push(txt(x + 3, y0 + s * reta / 2, 8, rot, 'esq', false, 'armadura', 'neg'));
       }
     }
   }
