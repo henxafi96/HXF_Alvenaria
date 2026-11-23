@@ -97,7 +97,22 @@ describe('busca', () => {
     expect(buscarPremissas(PREMISSAS, 'agressividade').map(p => p.id)).toEqual(['conc.caa']);
     expect(buscarPremissas(PREMISSAS, 'tensao admissivel').map(p => p.id)).toEqual(['fund.sigma']);
     expect(buscarPremissas(PREMISSAS, '6123').length).toBeGreaterThan(5);
-    // pelo nome do grupo: todas as do vento
-    expect(buscarPremissas(PREMISSAS, 'vento').length).toBe(PREMISSAS.filter(p => p.grupo === 'vento').length);
+    // pelo nome do grupo: todas as do vento (e as de outros grupos que falam de vento, como o pórtico equivalente)
+    const vento = buscarPremissas(PREMISSAS, 'vento').map(p => p.id);
+    expect(vento).toEqual(expect.arrayContaining(PREMISSAS.filter(p => p.grupo === 'vento').map(p => p.id)));
+    expect(vento.filter(id => premissa(id)!.grupo !== 'vento')).toEqual(['calc.porticos', 'calc.combinacoesNbr']);
+  });
+});
+
+describe('grupos Análise e pórticos e Normas e critérios (interface, 23/11/2026)', () => {
+  it('chaves de critério: padrão ligado, ausentes contam como ligadas e só false conta como alterada', () => {
+    const S = migrate({config: {family: '29'}, floors: [{id: 'F1', name: 'Térreo'}]}) as unknown as ProjetoPremissas;
+    const normas = PREMISSAS.filter(p => p.grupo === 'normas');
+    expect(normas.map(p => p.id)).toContain('conc.nbr2026');
+    for (const p of normas) { expect(padraoDe(S, p)).toBe(true); expect(valorDe(S, p)).toBe(true); expect(alterada(S, p)).toBe(false); }
+    const N = definirPremissa(S, 'conc.nbr2026', false);
+    expect((N.conc as {nbr2026?: unknown}).nbr2026).toBe(false); expect(alterada(N, premissa('conc.nbr2026')!)).toBe(true);
+    expect(PREMISSAS.filter(p => p.grupo === 'analise').map(p => p.id)).toEqual(expect.arrayContaining(['calc.porticos', 'calc.rodadasPorticoMax', 'calc.gruposNbr', 'calc.taxaInteracao']));
+    expect(GRUPOS.map(g => g.id)).toEqual(expect.arrayContaining(['analise', 'normas']));
   });
 });

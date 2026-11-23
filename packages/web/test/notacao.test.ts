@@ -9,6 +9,7 @@ describe('notação com subscrito', () => {
     expect(partesNotacao('A_s,mín = 1,6')).toEqual([{base: 'A', sub: 's,mín'}, ' = 1,6']);
     expect(partesNotacao('f_pk* cheio')).toEqual([{base: 'f', sub: 'pk*'}, ' cheio']);
     expect(partesNotacao('ℓ_b ≥ 25φ')).toEqual([{base: 'ℓ', sub: 'b'}, ' ≥ 25φ']);
+    expect(partesNotacao('σ_máx ≤ σ_adm')).toEqual([{base: 'σ', sub: 'máx'}, ' ≤ ', {base: 'σ', sub: 'adm'}]);
   });
   it('não mexe em nomes com traço nem em texto sem índice', () => {
     expect(partesNotacao('arquivo casa_29.json')).toEqual(['arquivo casa_29.json']);

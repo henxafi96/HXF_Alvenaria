@@ -20,7 +20,7 @@ import {FUND_DEF} from './motor/fundacoes';
 import {CAA, PSI} from './motor/norma';
 
 export type Origem = 'config' | 'calc' | 'conc' | 'fund';
-export type GrupoPremissa = 'sistema' | 'paredes' | 'regras' | 'cargas' | 'vento' | 'alvenaria' | 'concreto' | 'fundacoes' | 'solo';
+export type GrupoPremissa = 'sistema' | 'paredes' | 'regras' | 'cargas' | 'vento' | 'alvenaria' | 'analise' | 'concreto' | 'fundacoes' | 'solo' | 'normas';
 export const GRUPOS: {id: GrupoPremissa; nome: string; descricao: string}[] = [
   {id: 'sistema', nome: 'Sistema construtivo', descricao: 'Sistema, família de blocos e peças usadas na paginação.'},
   {id: 'paredes', nome: 'Paredes e modulação', descricao: 'Dimensões dos blocos, juntas, pé-direito e regras de fiada.'},
@@ -28,9 +28,11 @@ export const GRUPOS: {id: GrupoPremissa; nome: string; descricao: string}[] = [
   {id: 'cargas', nome: 'Cargas', descricao: 'Cargas padrão das lajes e pesos próprios (cada laje pode ter as suas).'},
   {id: 'vento', nome: 'Vento e desaprumo', descricao: 'Ações horizontais na alvenaria.'},
   {id: 'alvenaria', nome: 'Alvenaria', descricao: 'Materiais e hipóteses do dimensionamento da alvenaria.'},
+  {id: 'analise', nome: 'Análise e pórticos', descricao: 'Distribuição das ações horizontais, grupos de paredes e rodadas do cálculo.'},
   {id: 'concreto', nome: 'Concreto armado', descricao: 'Lajes, vigas e vergas de concreto (critério conservador).'},
   {id: 'fundacoes', nome: 'Fundações', descricao: 'Concreto e padrões dos elementos de fundação e do gerador automático.'},
-  {id: 'solo', nome: 'Solo', descricao: 'Dados da investigação geotécnica: o programa não calcula a capacidade do solo.'}
+  {id: 'solo', nome: 'Solo', descricao: 'Dados da investigação geotécnica: o programa não calcula a capacidade do solo.'},
+  {id: 'normas', nome: 'Normas e critérios', descricao: 'Critérios das revisões normativas. Desligar um critério reproduz o resultado da versão 0.11.0, para comparação.'}
 ];
 
 type Valor = number | string | boolean | null;
@@ -116,10 +118,10 @@ export const PREMISSAS: Premissa[] = [
   bool('calc.desaprumo', 'vento', 'Desaprumo θ = 1/(100√H)', {norma: 'NBR 16868-1 (imperfeições geométricas)'}),
   // alvenaria
   bool('calc.vizinhancaVento', 'vento', 'Efeitos de vizinhança no vento (excentricidade)', {ajuda: 'Excentricidade da força do vento em cada nível, para a torção em planta: 0,075 da dimensão perpendicular ao vento, ou 0,15 com efeitos de vizinhança.', norma: 'NBR 6123:2023, 6.1.4'}),
-  num('calc.rodadasPorticoMax', 'alvenaria', 'Rodadas máximas do pórtico equivalente', {ajuda: 'A primeira rodada usa a mesma rigidez em todas as paredes; as seguintes, a rigidez de cada trecho pelo bloco e graute escolhidos. Se o graute ainda mudar na última rodada, o programa avisa. Padrão: 3.', quando: S => S.calc.porticos !== false}),
+  num('calc.rodadasPorticoMax', 'analise', 'Rodadas máximas do pórtico equivalente', {ajuda: 'A primeira rodada usa a mesma rigidez em todas as paredes; as seguintes, a rigidez de cada trecho pelo bloco e graute escolhidos. Se o graute ainda mudar na última rodada, o programa avisa. Padrão: 3.', quando: S => S.calc.porticos !== false}),
   bool('calc.pesoGraute', 'cargas', 'Somar o peso do graute ao das paredes', {norma: 'NBR 6120:2019, Tabela 2 (pesos sem preenchimento de vazios)', ajuda: 'Furos e canaletas grauteados da modulação e, por rodadas do cálculo, o grauteamento dos trechos para compressão, com o peso específico do graute.', quando: S => S.config.system !== 'ecologico'}),
-  bool('calc.aberturasPequenas', 'alvenaria', 'Desconsiderar aberturas pequenas na interação dos grupos', {norma: 'NBR 16868-1, 9.6', ajuda: 'Abertura com maior dimensão até 61 cm e menor que 1/4 da altura e do comprimento da parede, a 60 cm ou mais das pontas: as paredes dos dois lados ficam no mesmo grupo.', quando: S => S.calc.grupos !== false}),
-  num('calc.taxaInteracao', 'alvenaria', 'Taxa de interação entre grupos (0 a 1)', {ajuda: 'Fração da diferença de carga por metro entre grupos ligados por aberturas que é uniformizada em cada pavimento (Bastos 11.4.3). 0 = grupos isolados. Exige experiência do projetista.', quando: S => S.calc.grupos !== false}),
+  bool('calc.aberturasPequenas', 'analise', 'Desconsiderar aberturas pequenas na interação dos grupos', {norma: 'NBR 16868-1, 9.6', ajuda: 'Abertura com maior dimensão até 61 cm e menor que 1/4 da altura e do comprimento da parede, a 60 cm ou mais das pontas: as paredes dos dois lados ficam no mesmo grupo.', quando: S => S.calc.grupos !== false}),
+  num('calc.taxaInteracao', 'analise', 'Taxa de interação entre grupos (0 a 1)', {ajuda: 'Fração da diferença de carga por metro entre grupos ligados por aberturas que é uniformizada em cada pavimento (Bastos 11.4.3). 0 = grupos isolados. Exige experiência do projetista.', quando: S => S.calc.grupos !== false}),
   opc('calc.tipoEdificacao', 'alvenaria', 'Tipo da edificação (coeficientes de ponderação)', [['auto', 'Automático (tipo 1 com carga acidental acima de 5 kN/m²)'], ['2', 'Tipo 2: γ_g = γ_q = 1,40'], ['1', 'Tipo 1: γ_g = 1,35 e γ_q = 1,50']], {norma: 'NBR 16868-1, Tabela 7'}),
   opc('calc.fbkMin', 'alvenaria', 'f_bk mínimo do bloco', FBK_LIST.map(f => [String(f), `${fmt(f)} MPa`] as [string, string]), {essencial: true, norma: 'NBR 16868-1; NBR 6136 (bloco de concreto)', quando: S => !eco(S)}),
   num('calc.fpkEco', 'alvenaria', 'f_pk do prisma (ensaio)', {unidade: 'MPa', essencial: true, ajuda: 'Tijolo de solo-cimento: resistência de prisma obtida em ensaio.', quando: eco}),
@@ -130,10 +132,24 @@ export const PREMISSAS: Premissa[] = [
   opc('calc.armPref', 'alvenaria', 'Armadura de vergas', [['barras', 'Barras CA-50 em canaleta'], ['trelica', 'Treliça plana CA-60 na junta']]),
   num('calc.vergaMax', 'alvenaria', 'Máximo de fiadas de verga', {unidade: 'fiadas'}),
   num('calc.cob', 'alvenaria', 'Cobrimento + Ø/2 na alvenaria armada', {unidade: 'cm'}),
-  bool('calc.grupos', 'alvenaria', 'Homogeneizar cargas em grupos de paredes'),
+  bool('calc.grupos', 'analise', 'Homogeneizar cargas em grupos de paredes'),
   bool('calc.arco', 'alvenaria', 'Efeito arco nas vergas (triângulo a 60°)', {ajuda: 'Hipótese fora da norma (opcional).'}),
   opc('calc.contraMode', 'alvenaria', 'Contraverga', [['minima', 'Armadura mínima construtiva'], ['invertida', 'Carga invertida (reação da parede)']], {ajuda: 'Hipótese fora da norma (opcional).'}),
   // concreto
+  // análise (as chaves de critério ficam ligadas quando ausentes: só false desliga, ver ParamCalc)
+  bool('calc.porticos', 'analise', 'Pórtico equivalente nas paredes com aberturas', {norma: 'NBR 16868-1', ajuda: 'Lintéis e vergas acoplam os trechos de parede na distribuição do vento; desligado, cada trecho recebe pela rigidez isolada.'}),
+  bool('calc.gruposNbr', 'analise', 'Grupos de paredes pela amarração das fiadas', {norma: 'NBR 16868-1, 9.6', ajuda: 'Encontro só une grupos com ao menos 50 % das fiadas amarradas; interface verificada ao cisalhamento.'}),
+  // normas e critérios: chaves de equivalência com a 0.11.0
+  bool('conc.nbr2026', 'normas', 'Critérios da NBR 6118:2026 e da NBR 6122:2022', {essencial: true, ajuda: 'ℓ_b ≥ 25φ, lajes nervuradas e treliçadas, blocos sobre estacas (22.7), dimensão mínima de 60 cm, lastro, armadura de ligação das estacas e radier com σ_máx ≤ σ_adm.'}),
+  bool('calc.s2Nbr2023', 'normas', 'Fator S₂ pela NBR 6123:2023', {norma: 'NBR 6123:2023, Tabela 3 e 5.3.3', ajuda: 'Altura mínima de 5 m (10 m na categoria V).'}),
+  bool('calc.combinacoesNbr', 'normas', 'Combinações últimas da NBR 16868-1', {norma: 'NBR 16868-1, 8.9.8, Tabelas 6 e 7', ajuda: 'Coeficientes pelo tipo da edificação e ψ₀ pelo uso; vento como ação principal e secundária.'}),
+  bool('calc.cisalhamentoArmado', 'normas', 'Cisalhamento armado', {norma: 'NBR 16868-1, 11.4.3'}),
+  bool('calc.flexoArmada', 'normas', 'Flexocompressão armada', {norma: 'NBR 16868-1:2020', ajuda: 'K·R, f_s = 0,5·f_yd, 2ª ordem e armadura mínima de parede armada.'}),
+  bool('calc.abasContraventamento', 'normas', 'Abas no contraventamento', {norma: 'NBR 16868-1, 10.1.3'}),
+  bool('calc.concentradaNbr', 'normas', 'Cargas concentradas e coxins', {norma: 'NBR 16868-1, 11.2.4'}),
+  bool('calc.alturaEfetivaLateral', 'normas', 'Altura efetiva com travamento lateral', {norma: 'NBR 16868-1, 9.4.1 b'}),
+  bool('calc.vigasParede', 'normas', 'Vergas altas como vigas-parede', {norma: 'NBR 16868-1, 11.3.6'}),
+  bool('calc.avisosConstrutivos', 'normas', 'Avisos de disposições construtivas', {norma: 'NBR 16868-1, seção 12', ajuda: 'Juntas de controle e de dilatação e detalhamento.'}),
   num('conc.fck', 'concreto', 'f_ck do concreto', {unidade: 'MPa', essencial: true, norma: 'NBR 6118, item 8.2', ajuda: 'Vale também para as fundações, a não ser que elas tenham outra classe.'}),
   num('conc.fyk', 'concreto', 'f_yk do aço (CA-50)', {unidade: 'MPa', norma: 'NBR 6118, item 8.3'}),
   opc('conc.caa', 'concreto', 'Classe de agressividade ambiental', Object.entries(CAA).map(([k, v]) => [k, v.nome] as [string, string]), {essencial: true, norma: 'NBR 6118, Tabela 6.1'}),
@@ -192,11 +208,14 @@ export function padraoDe(S: ProjetoPremissas, p: Premissa): Valor {
   if (p.chave === 'aberturasPequenas') return true;
   if (p.chave === 'pesoGraute') return true;
   if (p.chave === 'taxaInteracao') return 0;
+  if (CHAVES_LIGADAS.has(p.chave)) return true;
   if (p.origem === 'calc') return (defaultCalc(sys) as unknown as Record<string, Valor>)[p.chave] ?? null;
   if (p.origem === 'conc') return (CONC_DEF as unknown as Record<string, Valor>)[p.chave] ?? null;
   if (p.chave === 'fck') return valorDe(S, premissa('conc.fck')!);
   return (FUND_DEF as unknown as Record<string, Valor>)[p.chave] ?? null;
 }
+/** chaves de critério que o motor considera ligadas quando ausentes (só false desliga) */
+const CHAVES_LIGADAS = new Set(['porticos', 'gruposNbr', 'nbr2026', 's2Nbr2023', 'combinacoesNbr', 'cisalhamentoArmado', 'flexoArmada', 'abasContraventamento', 'concentradaNbr', 'alturaEfetivaLateral', 'vigasParede', 'avisosConstrutivos']);
 const iguais = (a: Valor, b: Valor): boolean => (typeof a === 'number' && typeof b === 'number' ? Math.abs(a - b) < 1e-9 : String(a ?? '') === String(b ?? ''));
 /** a premissa está diferente do padrão do projeto */
 export const alterada = (S: ProjetoPremissas, p: Premissa): boolean => !iguais(valorDe(S, p), padraoDe(S, p));

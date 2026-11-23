@@ -9,7 +9,7 @@ import * as Tooltip from '@radix-ui/react-tooltip';
  * Índice de grandeza: letra (latina ou grega, ℓ) seguida de "_" e do índice, que pode ter vírgula e letras acentuadas
  * ("A_s,mín", "τ_Rd2", "ℓ_ef"). A letra não pode vir depois de outra letra, para não pegar nomes_com_traço.
  */
-const INDICE = /(^|[^A-Za-zÀ-ÿ0-9_])([A-Za-zα-ωΑ-Ωℓ])_([A-Za-z0-9]+(?:,[A-Za-zÀ-ÿ0-9]+)?\*?)/g;
+const INDICE = /(^|[^A-Za-zÀ-ÿ0-9_])([A-Za-zα-ωΑ-Ωℓ])_([A-Za-zÀ-ÿ0-9]+(?:,[A-Za-zÀ-ÿ0-9]+)?\*?)/g;
 
 /** partes de um texto do motor: trechos simples e índices (base + subscrito) */
 export function partesNotacao(t: string): (string | {base: string; sub: string})[] {
