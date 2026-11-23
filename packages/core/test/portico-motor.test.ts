@@ -41,8 +41,11 @@ describe('pórtico equivalente no motor', () => {
       const v0 = C0.vergas.find((x: any) => x.o.id === v.o.id && x.floor.id === v.floor.id), b = v.rec.r.ok ? v.rec.r : v.rec.alt;
       if (v0.rec.n === v.rec.n) expect(v.rec.Md).toBeCloseTo(v0.rec.Md, 9);
       expect(b.AsVento).toBeGreaterThan(0); expect(b.sol.A).toBeGreaterThanOrEqual(b.AsVento - 1e-9);
-      // tirante: T = γq·M_k/(0,9·d), d = faixa − cobrimento (combinação com o vento principal)
-      expect(v.rec.vento.T).toBeCloseTo(1.4 * v.rec.vento.M * 100 / (0.9 * (v.rec.vento.faixa - C.P.cob)), 9);
+      // tirante: T = γq·M_k/z (combinação com o vento principal), z = 0,9·d (d = faixa − cobrimento) ou, na faixa que é
+      // viga-parede (vão efetivo/altura < 3, item 15), z = 2/3·h ≤ 0,7 do vão livre
+      const z = v.rec.vento.vigaParede ? Math.min(2 / 3 * v.rec.vento.faixa, 0.7 * v.o.w) : 0.9 * (v.rec.vento.faixa - C.P.cob);
+      expect(!!v.rec.vento.vigaParede).toBe(v.rec.lef * 100 / v.rec.vento.faixa < 3);
+      expect(v.rec.vento.T).toBeCloseTo(1.4 * v.rec.vento.M * 100 / z, 9);
       expect(['alvenaria', 'cinta', 'barra']).toContain(v.rec.vento.sup.modo);
     }
   });
