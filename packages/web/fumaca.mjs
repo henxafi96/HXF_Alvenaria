@@ -119,7 +119,7 @@ await passo('resultados e elevação', async () => {
 });
 await passo('entregáveis', async () => {
   await pg.locator('.etapa', {hasText: 'Entregáveis'}).click();
-  await pg.getByRole('heading', {name: /impedem a emissão final|prontos para o HXF_OPD/}).waitFor({timeout: 5000});
+  await pg.getByRole('heading', {name: /impedem? a emissão final|prontos para o HXF_OPD/}).waitFor({timeout: 5000});
   await pg.waitForFunction(() => !document.querySelector('.cab-projeto span')?.textContent?.includes('calculando'), null, {timeout: 30000});
   // lista dos desenhos por família e a prévia do escolhido
   const itens = pg.locator('.lista-desenhos .no-desenho'), n = await itens.count();
