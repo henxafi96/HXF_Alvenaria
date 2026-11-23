@@ -90,15 +90,28 @@ describe('patamar da escada com as armaduras em planta (1:25)', () => {
   });
   it('inferior: 6 barras N1 em x e 12 N2 em y, como no quadro; comprimento 240 + 2·(14/2 − 2,5) = 249 em x', () => {
     const {S, pag, conc} = projeto(false), P = patamaresParaDetalhe({S, pag, conc})[0]!, rows = barrasDoProjeto({S, pag, conc});
-    expect(rows.filter(r => r.el === 'LP1').map(r => [r.pos, r.n, r.comp])).toEqual([['N1', 6, 249], ['N2', 12, 129]]);
+    expect(rows.filter(r => r.el === 'LP1' && !r.obs.startsWith('negativa')).map(r => [r.pos, r.n, r.comp])).toEqual([['N1', 6, 249], ['N2', 12, 129]]);
     const d = desenhoPatamar(P, rows, 'Patamar LP1'), barras = linhasArm(d.prims);
-    const emX = barras.filter(b => b.y1 === b.y2), emY = barras.filter(b => b.x1 === b.x2);
+    // vista inferior (as negativas de borda da vista superior são mais curtas)
+    const emX = barras.filter(b => b.y1 === b.y2 && Math.abs(Math.abs(b.x2 - b.x1) - 249) < 1e-6), emY = barras.filter(b => b.x1 === b.x2 && Math.abs(Math.abs(b.y1 - b.y2) - 129) < 1e-6);
     expect([emX.length, emY.length]).toEqual([6, 12]);
     expect(emX[0]!.x2 - emX[0]!.x1).toBeCloseTo(249, 9); expect(emY[0]!.y1 - emY[0]!.y2).toBeCloseTo(129, 9);
     expect(txts(d.prims)).toEqual(expect.arrayContaining(['6 N1 Ø5 c/19 C=249', '12 N2 Ø5 c/19 C=129', 'Armadura inferior', 'Armadura superior', 'LP1 · h = 10 cm · nível +1,50']));
   });
-  it('superior: bordas apoiadas → nota sem armadura; com negativa no quadro, as barras saem sobre a borda L', () => {
+  it('negativas de borda sem continuidade (NBR 6118:2026, 19.3.3.2): 0,67·ρ_mín, até 0,15 do vão menor', () => {
+    // h = 10 cm, C25: 0,67·0,15 %·100·10 = 1,005 cm²/m → Ø5 c/19 (0,196/1,005 = 19,5 cm); vão menor 120 cm:
+    // C = 0,15·120 + t (14) + 2·(10 − 2·2,5) = 18 + 14 + 10 = 42 cm; 7 barras em 120 cm e 13 em 240 cm
     const {S, pag, conc} = projeto(false), P = patamaresParaDetalhe({S, pag, conc})[0]!, rows = barrasDoProjeto({S, pag, conc});
+    const negs = rows.filter(r => r.el === 'LP1' && r.obs.startsWith('negativa de borda'));
+    expect(negs.length).toBeGreaterThan(0);
+    expect(negs.every(r => r.phi === 5 && r.comp === 42 && /c\/19/.test(r.obs))).toBe(true);
+    expect(negs.map(r => r.n).sort((a, b) => a - b)).toContain(7);
+    const d = desenhoPatamar(P, rows, 'x');
+    expect(txts(d.prims)).not.toContain('Sem armadura superior: bordas apoiadas');
+    expect(txts(d.prims).some(t => /^7 N\d Ø5 c\/19 C=42$/.test(t))).toBe(true);
+  });
+  it('superior: bordas apoiadas → nota sem armadura; com negativa no quadro, as barras saem sobre a borda L', () => {
+    const {S, pag, conc} = projeto(false), P = patamaresParaDetalhe({S, pag, conc})[0]!, rows = barrasDoProjeto({S, pag, conc}).filter(r => !r.obs.startsWith('negativa de borda'));
     expect(txts(desenhoPatamar(P, rows, 'x').prims)).toContain('Sem armadura superior: bordas apoiadas');
     const neg = [...rows, {el: 'LP1', pos: 'N3', phi: 6.3, n: 7, comp: 80, tot: 5.6, aco: 'CA-50' as const, obs: 'negativa x sobre a parede (Ø6,3 c/20)'}];
     const d = desenhoPatamar(P, neg, 'x'), sup = linhasArm(d.prims).filter(b => b.y1 === b.y2 && Math.abs(b.x2 - b.x1 - 80) < 1e-9);

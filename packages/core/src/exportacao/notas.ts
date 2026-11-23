@@ -41,7 +41,7 @@ export function notasDeProjeto(S: {config: {system?: string}; calc?: {armPref?: 
     // NBR 16868-1, 12.1 e 12.4: armadura nas juntas de assentamento (treliças das vergas e contravergas)
     if (S.calc?.armPref === 'trelica') out.push(`As treliças nas juntas de assentamento devem ter diâmetro até 6,3 mm e proteção contra corrosão (galvanização, aço inoxidável ou equivalente)${(S.conc?.caa ?? 'II') === 'I' ? '; em classe de agressividade I, admite-se aço convencional totalmente envolvido pela argamassa, com cobrimento mínimo de 15 mm da face externa' : ''} (NBR 16868-1, 12.1 e 12.4).`);
   }
-  const normas = ['NBR 16868-1 (alvenaria estrutural: projeto)', 'NBR 6118:2023 (estruturas de concreto)', 'NBR 6120:2019 (ações)', 'NBR 8681:2003 (ações e segurança)', 'NBR 6123:2023 (vento)'];
+  const normas = ['NBR 16868-1 (alvenaria estrutural: projeto)', 'NBR 6118:2026 (estruturas de concreto)', 'NBR 6120:2019 (ações)', 'NBR 8681:2003 (ações e segurança)', 'NBR 6123:2023 (vento)'];
   if (fund.tipo && fund.tipo !== 'nenhuma') normas.push('NBR 6122:2019 (fundações)');
   out.push(`O dimensionamento e o detalhamento seguem as normas da ABNT: ${normas.join(', ')}.`);
   out.push(`Classe de agressividade ambiental ${caa} (NBR 6118, Tabela 6.1). Cobrimentos nominais adotados: ${mm(fund.cob ?? 3)} mm na fundação, ${mm(conc.cViga ?? 3)} mm em vigas e pilares e ${mm(conc.cLaje ?? 2.5)} mm em lajes e escadas.`);

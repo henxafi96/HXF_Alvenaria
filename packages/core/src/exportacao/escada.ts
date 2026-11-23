@@ -1,7 +1,7 @@
 /**
  * Detalhamento das escadas (padrão do escritório): planta do lance e corte longitudinal com as armaduras.
  *
- * O cálculo vem do motor (designStair/stairBars, NBR 6118:2023): laje inclinada armada numa direção, biapoiada nas
+ * O cálculo vem do motor (designStair/stairBars, NBR 6118:2026): laje inclinada armada numa direção, biapoiada nas
  * bordas de saída e de chegada; N1 longitudinal inferior com dobras nas pontas (max(10, h − 2c), 9.4.2.3),
  * N2 distribuição (≥ 20% da principal, 20.1 / 19.3.3.2), N3 negativa construtiva nas bordas (¼ do vão).
  *
@@ -164,8 +164,9 @@ export interface PatamarDetalhe {
  * superiores em planta"). Duas vistas lado a lado:
  * - inferior: todas as barras positivas (ou de distribuição) das duas direções, com a contagem e o comprimento do
  *   quadro (motor/concreto.ts, slabBars: C = vão + t − 2c, n = ⌊(largura − t)/s⌋ + 1 entre as faces dos apoios);
- * - superior: negativas sobre as bordas contínuas (as mesmas que o quadro conta: L para x, B para y); sem borda
- *   contínua, a nota de que o patamar não leva armadura superior.
+ * - superior: negativas sobre as bordas contínuas (as mesmas que o quadro conta: L para x, B para y) e as negativas de
+ *   borda sem continuidade (NBR 6118, 19.3.3.2), que entram 0,15 do vão menor; sem nenhuma, a nota de que o patamar
+ *   não leva armadura superior.
  * Paredes de apoio recortadas em volta e os lances que chegam ou saem tracejados, como referência.
  */
 export function desenhoPatamar(P: PatamarDetalhe, rows: readonly LinhaFerro[], titulo: string): Desenho {
@@ -225,6 +226,22 @@ export function desenhoPatamar(P: PatamarDetalhe, rows: readonly LinhaFerro[], t
           else prims.push(...K('neg', [L('armadura', X(r.x1 + o), Y(r.y2 - meio), X(r.x1 + o), Y(r.y2 + meio), vermelho)])); // borda B
         }
         prims.push(...K('neg', [dd === 'x' ? T(X(r.x1) + meio + 3, Y(r.y1) - H / 2, h, chamada(q, s), 'esq', true, 'armadura') : T(X(r.x1) + W / 2, Y(r.y2) - meio - 7, h, chamada(q, s), 'centro', true, 'armadura')]));
+      }
+      // negativa de borda sem continuidade (NBR 6118, 19.3.3.2): sai do apoio e entra 0,15 do vão menor na laje
+      const lados = {esq: 'L', dir: 'R', inf: 'B', sup: 'T'} as const;
+      for (const q of doEl.filter(q => q.obs.startsWith('negativa de borda '))) {
+        const lado = lados[q.obs.slice('negativa de borda '.length).split(' ')[0] as keyof typeof lados]; if (!lado) continue;
+        algum = true;
+        const s = espac(q), n = Math.max(1, Math.round(q.n)), emX = lado === 'L' || lado === 'R', larg = emX ? H : W, reta = Math.max(10, q.comp - 2 * Math.max(4, P.h - 5)) - P.t;
+        for (let i = 0; i < n; i++) {
+          const o = n > 1 ? larg * i / (n - 1) : larg / 2;
+          if (lado === 'L') prims.push(...K('neg', [L('armadura', X(r.x1 - a), Y(r.y1 + o), X(r.x1 + reta), Y(r.y1 + o), vermelho)]));
+          else if (lado === 'R') prims.push(...K('neg', [L('armadura', X(r.x2 - reta), Y(r.y1 + o), X(r.x2 + a), Y(r.y1 + o), vermelho)]));
+          else if (lado === 'B') prims.push(...K('neg', [L('armadura', X(r.x1 + o), Y(r.y1 - a), X(r.x1 + o), Y(r.y1 + reta), vermelho)]));
+          else prims.push(...K('neg', [L('armadura', X(r.x1 + o), Y(r.y2 - reta), X(r.x1 + o), Y(r.y2 + a), vermelho)]));
+        }
+        const pt = lado === 'L' ? [X(r.x1) + reta + 3, Y(r.y1) - H / 2, 'esq'] : lado === 'R' ? [X(r.x2) - reta - 3, Y(r.y1) - H / 2, 'dir'] : lado === 'B' ? [X(r.x1) + W / 2, Y(r.y1) - reta - 7, 'centro'] : [X(r.x1) + W / 2, Y(r.y2) + reta + 3, 'centro'];
+        prims.push(...K('neg', [T(pt[0] as number, pt[1] as number, h, chamada(q, s), pt[2] as 'esq' | 'dir' | 'centro', true, 'armadura')]));
       }
       if (!algum) prims.push(T(X(r.x1) + W / 2, Y(r.y1) - H / 2, h, 'Sem armadura superior: bordas apoiadas', 'centro', false));
     }

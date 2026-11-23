@@ -78,7 +78,7 @@ export function PaginaFundacoes({A, S, irPara}: PropsPagina) {
       )}
       {avisos.length > 0 && <div className="aviso">{avisos.map((w: string) => <div key={w}>{w}</div>)}</div>}
       <QuadroFerros titulo="Quadro de ferros · fundação" bars={K.bars} resumo={K.resumo} anc={K.anc} />
-      <p className="nota">Base: NBR 6122:2019 e NBR 6118:2023. A capacidade do solo e das estacas é dado de entrada (investigação geotécnica).</p>
+      <p className="nota">Base: NBR 6122:2019 e NBR 6118:2026. A capacidade do solo e das estacas é dado de entrada (investigação geotécnica).</p>
       <div className="acoes"><button type="button" className="bt-principal" onClick={() => irPara('entregaveis')}>Próxima etapa: Entregáveis →</button></div>
     </div>
   );

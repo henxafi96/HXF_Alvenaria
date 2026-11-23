@@ -1,13 +1,13 @@
 /**
- * Ancoragem (9.4.2), emendas por traspasse (9.5.2) e fissuração (17.3.3.2) — NBR 6118:2023.
+ * Ancoragem (9.4.2), emendas por traspasse (9.5.2) e fissuração (17.3.3.2) — NBR 6118:2026.
  */
 import type {Cm, Cm2, KNm, MPa, Mm} from '../unidades';
 import type {MateriaisConcreto} from '../norma/nbr6118';
 
-/** Comprimento de ancoragem básico ℓ_b = φ/4 · f_yd/f_bd, barras nervuradas (η1 = 2,25). Em cm, arredondado para cima. */
+/** Comprimento de ancoragem básico ℓ_b = φ/4 · f_yd/f_bd ≥ 25φ, barras nervuradas (η1 = 2,25; NBR 6118:2026, 9.4.2.4). Em cm, arredondado para cima. */
 export function ancoragemBasica(phi: Mm, m: MateriaisConcreto, boaAderencia = true): Cm {
   const fbd = 2.25 * (boaAderencia ? 1 : 0.7) * m.fctd;
-  return Math.ceil(phi / 10 / 4 * m.fyd / fbd);
+  return Math.ceil(Math.max(phi / 10 / 4 * m.fyd / fbd, 25 * phi / 10));
 }
 /** ℓ_b,nec = α · ℓ_b · A_s,calc/A_s,ef ≥ máx(0,3ℓ_b; 10φ; 10 cm); α = 0,7 com gancho. */
 export function ancoragemNecessaria(phi: Mm, m: MateriaisConcreto, AsCalc: Cm2, AsEf: Cm2, gancho: boolean, boaAderencia = true): {lb: Cm; lbNec: Cm; lMin: Cm} {

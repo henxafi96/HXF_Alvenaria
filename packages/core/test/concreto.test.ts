@@ -73,9 +73,14 @@ describe('equivalência com o protótipo', () => {
         expect(r1.ok).toBe(r2.ok); if (r2.As !== undefined) expect(r1.As!).toBeCloseTo(r2.As, 10);
       }
       for (const phi of [5, 6.3, 8, 10, 12.5, 16, 20, 25]) {
-        expect(ancoragemBasica(phi, a)).toBe(L.lbBasic(phi, b));
-        expect(ancoragemNecessaria(phi, a, 2, 3, true).lbNec).toBe(L.lbNec(phi, b, 2, 3, true).lbn);
-        for (const pct of [20, 33, 50, 100]) expect(traspasse(phi, a, 2, 3, pct)).toBe(L.l0t(phi, b, 2, 3, pct));
+        // NBR 6118:2026, 9.4.2.4: ℓ_b ≥ 25φ (correção de 23/11/2026; o protótipo não tinha o mínimo). Onde o
+        // protótipo já dá 25φ ou mais, tudo igual; abaixo disso (f_ck alto), ℓ_b sobe para 25φ
+        const lb0 = L.lbBasic(phi, b), min25 = Math.ceil(25 * phi / 10 - 1e-9);
+        expect(ancoragemBasica(phi, a)).toBe(Math.max(lb0, min25));
+        if (lb0 >= min25) {
+          expect(ancoragemNecessaria(phi, a, 2, 3, true).lbNec).toBe(L.lbNec(phi, b, 2, 3, true).lbn);
+          for (const pct of [20, 33, 50, 100]) expect(traspasse(phi, a, 2, 3, pct)).toBe(L.l0t(phi, b, 2, 3, pct));
+        }
         const sec = {b: 20, h: 45, d: 41, As: 4, phi, n: 3};
         const c1 = verificaFissuracao(25, sec, a, CAA.II.wk), c2 = L.crackCheck(2500, sec, b, {caa: 'II'});
         expect(c1.wk).toBeCloseTo(c2.wk, 10); expect(c1.ok).toBe(c2.ok);

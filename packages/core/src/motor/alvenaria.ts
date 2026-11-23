@@ -1329,7 +1329,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
           const item: VergaAlvenaria = eco ? {o, l, floor: L.f, name, trial, rec: last, ok: true, concreto: true, canaleta: true, sugereConcreto: false, nSug: last.n}
             : acima ? {o, l, floor: L.f, name, trial, rec: last, ok: true, concreto: true, sugereConcreto: o.verga !== 'concreto', nSug: last.n, trialConc}
             : {o, l, floor: L.f, name, trial, rec: last, ok: !!chosen, concreto: o.verga === 'concreto' || !chosen, sugereConcreto: !chosen, nSug: last.n, ...(emConcreto ? {trialConc} : {})};
-          if (item.concreto && porVerga.has(`${li}|${o.id}`)) W(`${item.name}: verga de concreto numa parede de contraventamento. Os esforços do vento do pórtico equivalente (M = ${fmt(porVerga.get(`${li}|${o.id}`)!.M)} kN·m, V = ${fmt(porVerga.get(`${li}|${o.id}`)!.V)} kN característicos) não entram no dimensionamento da etapa Concreto: conferir.`);
+          if (item.concreto && porVerga.has(`${li}|${o.id}`) && (S as {conc?: {nbr2026?: unknown}}).conc?.nbr2026 === false) W(`${item.name}: verga de concreto numa parede de contraventamento. Os esforços do vento do pórtico equivalente (M = ${fmt(porVerga.get(`${li}|${o.id}`)!.M)} kN·m, V = ${fmt(porVerga.get(`${li}|${o.id}`)!.V)} kN característicos) não entram no dimensionamento da etapa Concreto: conferir.`);
           const key = L.f.id + o.id, prev = vmap.get(key);
           if (!prev || (prev.ok && !item.ok) || (prev.ok === item.ok && (item.nSug > prev.nSug || (item.nSug === prev.nSug && item.rec.Md > prev.rec.Md)))) vmap.set(key, item);
         }

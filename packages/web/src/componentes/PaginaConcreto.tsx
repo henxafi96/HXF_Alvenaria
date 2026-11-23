@@ -76,7 +76,7 @@ export function PaginaConcreto({A, S, irPara}: PropsPagina) {
       <Tabela<VergaConcreto> titulo="Vergas de concreto" linhas={K.vergas} colunas={colVergas} chave={(r, i) => r.name + i} atencao={precisa} memorial={memo} vazio="Nenhuma verga de concreto (todas em alvenaria armada)." />
       {K.warn?.length > 0 && <div className="aviso">{K.warn.map((w: string) => <div key={w}>{w}</div>)}</div>}
       <QuadroFerros titulo="Quadro de ferros · concreto" bars={K.bars} resumo={K.resumo} trel={K.trel} anc={K.anc} />
-      <p className="nota">Base: NBR 6118:2023. Classe de agressividade {K.Pc?.caa}: w_k ≤ {fmt(caa.wk)} mm. Flexão com x/d ≤ 0,45; vigas pelo modelo I; deslocamentos limite ℓ/250 e ℓ/500 para elementos que suportam alvenaria.</p>
+      <p className="nota">Base: NBR 6118:2026. Classe de agressividade {K.Pc?.caa}: w_k ≤ {fmt(caa.wk)} mm. Flexão com x/d ≤ 0,45; vigas pelo modelo I; deslocamentos limite ℓ/250 e ℓ/500 para elementos que suportam alvenaria.</p>
       <div className="acoes"><button type="button" className="bt-principal" onClick={() => irPara('fundacoes')}>Próxima etapa: Fundações →</button></div>
     </div>
   );

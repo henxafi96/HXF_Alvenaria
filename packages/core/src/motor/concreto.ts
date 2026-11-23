@@ -1,5 +1,5 @@
 /**
- * Elementos de concreto armado do motor (NBR 6118:2023): lajes, vigas aéreas, vergas de concreto, escadas e
+ * Elementos de concreto armado do motor (NBR 6118:2026): lajes, vigas aéreas, vergas de concreto, escadas e
  * vigas de respaldo/intermediárias, com o quadro de ferros. Convertido de motor/concreto.js (protótipo 0.11.0)
  * para TypeScript estrito, com as mesmas contas na mesma ordem (resultado idêntico, conferido em teste).
  *
@@ -40,10 +40,10 @@ export const TRS: Trelica[] = ([
 // materiais e seções
 
 /** propriedades do concreto (8.2) e do aço em kN/cm² */
-export function mat(P: {fck: number; fyk: number}): MatMotor {
+export function mat(P: {fck: number; fyk: number; nbr2026?: unknown}): MatMotor {
   const fck = P.fck, fcd = fck / 1.4 / 10, fyd = P.fyk / 1.15 / 10, fctm = 0.3 * Math.pow(fck, 2 / 3) / 10, fctd = 0.7 * fctm / 1.4;
   const Eci = 5600 * Math.sqrt(fck) / 10, ai = Math.min(1, 0.8 + 0.2 * fck / 80), Ecs = ai * Eci, Es = 21000;
-  return {fck, fcd, fyd, fctm, fctd, Ecs, Es, ae: Es / Ecs, rmin: rhoMin(fck)};
+  return {fck, fcd, fyd, fctm, fctd, Ecs, Es, ae: Es / Ecs, rmin: rhoMin(fck), ...(P.nbr2026 === false ? {} : {lb25: true})};
 }
 /** flexão simples, seção retangular (17.2): Md em kN·cm; b, d em cm */
 export function flexRect(Md: number, b: number, d: number, M: MatMotor): ResFlexao {
@@ -188,6 +188,10 @@ export interface DirecaoLaje {
   // treliçada
   qd?: number; Md?: number; Vd?: number; fl?: ResFlexao; tr?: Trelica; add?: {txt: string; A: number} | null; Atot?: number;
   a0?: number; ainf?: number; lim?: number; need?: number; fis?: Fissuracao;
+  /** bordas engastadas na direção (0, 1, 2; Bastos 11.1 b) e a armadura negativa por nervura sobre o engaste */ nE?: number;
+  neg?: {Md: number; fl: ResFlexao; As: number; barra: {txt: string; A: number; n: number; d: number} | null};
+  /** armadura negativa de borda sem continuidade por nervura (NBR 6118, 19.3.3.2 e Tabela 19.1) e em quantas bordas */
+  borda?: {As: number; barra: {txt: string; A: number; n: number; d: number}; n: number};
   // maciça / pré-laje
   nn?: number; d?: number; Mp?: number; Mn?: number; fp?: ResFlexao; fn?: ResFlexao | null; AsP?: number; AsN?: number;
   mp?: Malha; mn?: Malha | null; reac?: number; VRd1?: number; fisP?: Fissuracao; fisN?: Fissuracao | null;
@@ -201,8 +205,16 @@ export interface ResultadoLaje {
   L?: number; sob?: number; reac?: number; pend?: boolean; dirs?: DirecaoLaje[]; distr?: boolean;
   flecha?: {a0: number; ainf: number; lim: number; Ma: number; Mr: number; Ieq: number};
   prelaje?: {tr: string; s: number; comp: number; cb: Malha | null};
+  /** maciça e pré-laje: armadura negativa nas bordas apoiadas sem continuidade (NBR 6118, 19.3.3.2 e Tabela 19.1) */
+  bordasNeg?: {lado: LadoPainel; dd: 'x' | 'y'; As: number; mn: Malha}[];
+  /** treliçada unidirecional: nervuras transversais de travamento recomendadas (vão > 4 m: 1; > 6 m: 2) */ travamento?: number;
 }
 
+/** barras por nervura (1 ou 2, da menor bitola que atende) para a área A (cm²) */
+function barraNervura(A: number, bitolas: readonly {d: number; A: number}[] = BARR.slice(0, 5)): {txt: string; A: number; n: number; d: number} | null {
+  for (const n of [1, 2]) for (const b of bitolas) if (n * b.A >= A - 1e-9) return {txt: `${n}Ø${dstr(b.d)}`, A: n * b.A, n, d: b.d};
+  return null;
+}
 /** dimensiona um painel de laje: maciça e pré-laje por faixas (Grashof), treliçada por nervura T, alveolar pelo catálogo */
 export function designSlab(p: Painel, P: ParamAlvenaria, Pc: ParamConc, M: MatMotor): ResultadoLaje {
   const sl = p.sl, tipo = sl.tipo || 'macica', ld = slabLoads(sl, P), h = sl.esp;
@@ -248,16 +260,28 @@ export function designSlab(p: Painel, P: ParamAlvenaria, Pc: ParamConc, M: MatMo
 
   if (tipo === 'tre1' || tipo === 'tre2') {
     // nervura como seção T biapoiada (intereixo ≤ 65 cm: verificada como laje, sem estribos)
-    const hf = sl.capa ?? 4, ie = sl.ie ?? 42, bw = sl.bw ?? 9, e_ = ie / 100, d = h - 2.0;
+    const hf = sl.capa ?? 4, ie = sl.ie ?? 42, bw = sl.bw ?? 9, e_ = ie / 100, d = h - 2.0, n26 = Pc.nbr2026 !== false;
     ok('capa', hf >= 4, `capa ${fmt(hf)} cm ≥ 4 cm`);
     ok('intereixo', ie <= 65, `intereixo ${fmt(ie)} cm ≤ 65 cm (nervurada verificada como laje)`);
+    if (n26) {
+      // NBR 6118:2026, 13.2.4.2: mesa ≥ ℓ_o/15 (ℓ_o = distância entre as faces das nervuras) e ≥ 4 cm; nervura ≥ 5 cm
+      ok('mesa ≥ ℓ_o/15', hf >= (ie - bw) / 15 - 1e-9, `h_f = ${fmt(hf)} cm ≥ ℓ_o/15 = (${fmt(ie)} − ${fmt(bw)})/15 = ${fmt((ie - bw) / 15)} cm (NBR 6118, 13.2.4.2)`);
+      ok('nervura', bw >= 5 - 1e-9, `b_w = ${fmt(bw)} cm ≥ 5 cm (NBR 6118, 13.2.4.2)`);
+    }
+    // bordas engastadas na direção das nervuras (Bastos 11.1 b; campo engaste da laje, só nas bordas da laje)
+    const engDe = (dd: 'x' | 'y'): number => {
+      if (!sl.engaste || tipo !== 'tre1' || dir !== dd) return 0;
+      const ini = dd === 'x' ? Math.abs(p.x1 - sl.x1) <= 1 : Math.abs(p.y1 - sl.y1) <= 1, fim = dd === 'x' ? Math.abs(p.x2 - sl.x2) <= 1 : Math.abs(p.y2 - sl.y2) <= 1;
+      return (ini && sl.engaste !== 'fim' ? 1 : 0) + (fim && sl.engaste !== 'ini' ? 1 : 0);
+    };
     const tr = TRS.filter(t => t.h <= h - hf + 0.1).pop() || TRS[0]!;
     const dirs: DirecaoLaje[] = r.dirs = [];
     const direcoes: ['x' | 'y', number, number][] = [['x', kx, Lx], ['y', ky, Ly]];
     for (const [dd, k, Ls] of direcoes) {
       if (k <= 1e-6) continue;
       const qk = k * pk * e_, qd = 1.4 * qk, qqp = k * pqp * e_; // kN/m por nervura
-      const Md = qd * Ls * Ls / 8 * 100, Vd = qd * Ls / 2; // kN·cm, kN
+      // apoiada-apoiada: M+ = qℓ²/8; com engaste: M+ = qℓ²/14,22 e M− = qℓ²/8 (um) ou qℓ²/24 e qℓ²/12 (dois)
+      const nE = engDe(dd), Md = qd * Ls * Ls / M_POS(nE) * 100, Vd = qd * Ls * (nE === 1 ? 0.625 : 0.5); // kN·cm, kN
       const fl = flexT(Md, ie, bw, h, hf, d, M);
       const Atr = tr.A * 600 / Pc.fyk, need = Math.max(fl.As || 0, M.rmin * bw * h);
       let add: {txt: string; A: number} | null = null; const falta = need - Atr;
@@ -266,11 +290,25 @@ export function designSlab(p: Painel, P: ParamAlvenaria, Pc: ParamConc, M: MatMo
       const tRd = 0.25 * M.fctd, kk = Math.max(1, 1.6 - d / 100), rho = Math.min(Atot / (bw * d), 0.02), VRd1 = tRd * kk * (1.2 + 40 * rho) * bw * d;
       // flecha (seção T por nervura); α = 1,2 para seção T (17.3.1)
       const yc = (ie * hf * hf / 2 + bw * (h - hf) * (hf + (h - hf) / 2)) / (ie * hf + bw * (h - hf)), Ic = ie * hf ** 3 / 12 + ie * hf * (yc - hf / 2) ** 2 + bw * (h - hf) ** 3 / 12 + bw * (h - hf) * (hf + (h - hf) / 2 - yc) ** 2;
-      const yt = h - yc, Mr = 1.2 * M.fctm * Ic / yt, Ma = qqp * Ls * Ls / 8 * 100;
+      const yt = h - yc, Mr = 1.2 * M.fctm * Ic / yt, Ma = qqp * Ls * Ls / M_POS(nE) * 100;
       const cr = crackedI(ie, d, Atot, M.ae), Ieq = branson(Ma, Mr, Ic, cr.I);
-      const a0 = 5 / 384 * (qqp / 100) * (Ls * 100) ** 4 / (M.Ecs * Ieq), ainf = a0 * (1 + Pc.alphaF), lim = Ls * 100 / 250;
-      const res: DirecaoLaje = {dd, k, Ls, qd, Md, Vd, fl, tr, add, Atot, VRd1, a0, ainf, lim, need};
-      const Mfr = k * pfr * e_ * Ls * Ls / 8 * 100, phiM = Math.max(tr.d, add ? +add.txt.split('Ø')[1]!.replace(',', '.') : 0);
+      const a0 = C_DEF(nE) * (qqp / 100) * (Ls * 100) ** 4 / (M.Ecs * Ieq), ainf = a0 * (1 + Pc.alphaF), lim = Ls * 100 / 250;
+      const res: DirecaoLaje = {dd, k, Ls, qd, Md, Vd, fl, tr, add, Atot, VRd1, a0, ainf, lim, need, ...(nE ? {nE} : {})};
+      if (nE) {
+        // momento negativo sobre o engaste: seção retangular b_w × d (compressão na nervura), barras na capa sobre a vigota
+        // (manual de lajes treliçadas, armadura complementar); mínima ρ_mín·b_w·h (Tabela 19.1)
+        const Mn = qd * Ls * Ls / M_NEG(nE) * 100, dn = h - Pc.cLaje - 0.5, fn = flexRect(Mn, bw, dn, M), AsN = Math.max(fn.As || 0, M.rmin * bw * h), barra = fn.ok ? barraNervura(AsN, BARR.slice(1, 5)) : null;
+        res.neg = {Md: Mn, fl: fn, As: AsN, barra};
+        ok(`negativa ${dd}`, fn.ok && !!barra, fn.ok && barra ? `M−_d = q_d·ℓ²/${fmt(M_NEG(nE))} = ${fmt(Mn / 100)} kN·m/nervura (b_w = ${fmt(bw)} cm, d = ${fmt(dn)} cm) → A_s = ${fmt(AsN)} cm²: ${barra.txt} por nervura, na capa sobre a vigota` : `M−_d = ${fmt(Mn / 100)} kN·m/nervura: ${fn.why || 'armadura acima do que cabe'} — prever faixa maciça junto ao engaste`);
+      }
+      // armadura negativa de borda sem continuidade (NBR 6118:2026, 19.3.3.2 e Tabela 19.1): ρ_s ≥ 0,67·ρ_mín por nervura,
+      // até 0,15 do vão menor a partir da face do apoio, nas bordas apoiadas da direção das nervuras
+      if (n26 && tipo === 'tre1' && dir === dd) {
+        const lados: LadoPainel[] = dd === 'x' ? ['L', 'R'] : ['B', 'T'], livres = Math.max(0, lados.filter(l => edgeT(l) !== 'L').length - nE);
+        const AsB = 0.67 * M.rmin * bw * h, barra = barraNervura(AsB)!;
+        if (livres > 0) res.borda = {As: AsB, barra, n: livres};
+      }
+      const Mfr = k * pfr * e_ * Ls * Ls / M_POS(nE) * 100, phiM = Math.max(tr.d, add ? +add.txt.split('Ø')[1]!.replace(',', '.') : 0);
       // fissuração da nervura só com a alma (critério conservador)
       const fis = res.fis = crackCheck(Mfr, {b: bw, h, d, As: Atot, phi: phiM, n: 2 + (add ? +add.txt.split('Ø')[0]! : 0)}, M, Pc);
       dirs.push(res);
@@ -278,7 +316,13 @@ export function designSlab(p: Painel, P: ParamAlvenaria, Pc: ParamConc, M: MatMo
       ok(`flexão ${dd}`, fl.ok && !!(falta <= 0 || add), fl.ok ? `M_d = ${fmt(Md / 100)} kN·m/nervura → A_s = ${fmt(need)} cm²: ${tr.nome}${add ? ' + ' + add.txt : ''}` : fl.why);
       ok(`cisalhamento ${dd}`, Vd <= VRd1 + 1e-9, `V_d = ${fmt(Vd)} kN ≤ V_Rd1 = ${fmt(VRd1)} kN (nervura sem estribos)`);
       ok(`flecha ${dd}`, ainf <= lim + 1e-9, `a∞ = ${fmt(ainf * 10)} mm ≤ L/250 = ${fmt(lim * 10)} mm`);
-      r.memo.push(`Direção ${dd.toUpperCase()}: vão ${fmt(Ls)} m, ${k < 1 ? `parcela k = ${fmt(k)} (Grashof), ` : ''}q_d = ${fmt(qd)} kN/m por nervura (intereixo ${fmt(ie)} cm); M_d = q_d·L²/8 = ${fmt(Md / 100)} kN·m; seção T b_f = ${fmt(ie)}, b_w = ${fmt(bw)}, h = ${fmt(h)}, h_f = ${fmt(hf)}, d = ${fmt(d)} cm → A_s = ${fmt(fl.As || 0)} cm² (mín. ${fmt(M.rmin * bw * h)}); treliça ${tr.nome} (2Ø${dstr(tr.d)} CA-60 ≈ ${fmt(Atr)} cm² equivalentes em CA-50)${add ? ` + ${add.txt} CA-50` : ''}. V_Rd1 = ${fmt(VRd1)} kN. Flecha: M_a = ${fmt(Ma / 100)} kN·m, M_r = ${fmt(Mr / 100)} kN·m, I_eq = ${fmt(Ieq)} cm⁴, a₀ = ${fmt(a0 * 10)} mm, a∞ = a₀(1 + ${fmt(Pc.alphaF)}) = ${fmt(ainf * 10)} mm.`);
+      r.memo.push(`Direção ${dd.toUpperCase()}: vão ${fmt(Ls)} m, ${k < 1 ? `parcela k = ${fmt(k)} (Grashof), ` : ''}${nE ? `${nE === 1 ? 'uma borda engastada' : 'duas bordas engastadas'} (Bastos 11.1), ` : ''}q_d = ${fmt(qd)} kN/m por nervura (intereixo ${fmt(ie)} cm); M_d = q_d·L²/${fmt(M_POS(nE))} = ${fmt(Md / 100)} kN·m; seção T b_f = ${fmt(ie)}, b_w = ${fmt(bw)}, h = ${fmt(h)}, h_f = ${fmt(hf)}, d = ${fmt(d)} cm → A_s = ${fmt(fl.As || 0)} cm² (mín. ${fmt(M.rmin * bw * h)}); treliça ${tr.nome} (2Ø${dstr(tr.d)} CA-60 ≈ ${fmt(Atr)} cm² equivalentes em CA-50)${add ? ` + ${add.txt} CA-50` : ''}. V_Rd1 = ${fmt(VRd1)} kN. Flecha: M_a = ${fmt(Ma / 100)} kN·m, M_r = ${fmt(Mr / 100)} kN·m, I_eq = ${fmt(Ieq)} cm⁴, a₀ = ${fmt(a0 * 10)} mm, a∞ = a₀(1 + ${fmt(Pc.alphaF)}) = ${fmt(ainf * 10)} mm.`);
+      if (res.borda) r.memo.push(`Borda sem continuidade na direção ${dd.toUpperCase()} (NBR 6118, 19.3.3.2 e Tabela 19.1): ρ_s ≥ 0,67·ρ_mín → A_s = ${fmt(res.borda.As)} cm² por nervura: ${res.borda.barra.txt} na capa sobre cada vigota, até 0,15 do vão menor a partir da face do apoio (${res.borda.n} borda(s)).`);
+    }
+    // nervuras transversais de travamento (manual de lajes treliçadas, execução c): vão > 4 m: uma; > 6 m: no mínimo duas
+    if (Pc.nbr2026 !== false && tipo === 'tre1') {
+      const vao = dir === 'y' ? Ly : Lx, nt = vao > 6 + 1e-9 ? 2 : vao > 4 + 1e-9 ? 1 : 0;
+      if (nt) { r.travamento = nt; ok('nervuras de travamento', true, `vão ${fmt(vao)} m > ${nt === 2 ? 6 : 4} m: prever ${nt === 2 ? 'no mínimo duas nervuras transversais' : 'uma nervura transversal'} de travamento (manual de lajes treliçadas)`); }
     }
     ok('espessura mínima', h >= hmin, `h = ${fmt(h)} ≥ ${hmin} cm`);
     r.ok = r.checks.every(c => c.ok); return r;
@@ -309,6 +353,12 @@ export function designSlab(p: Painel, P: ParamAlvenaria, Pc: ParamConc, M: MatMo
     ok(`flexão ${dd}`, fp.ok && (!fn || fn.ok), fp.ok ? `M+ = ${fmt(Mp / 100)} kN·m/m → ${mp.txt}${mn ? ` · M− = ${fmt(Mn / 100)} → ${mn.txt}` : ''}` : fp.why);
     ok(`cisalhamento ${dd}`, reac <= VRd1 + 1e-9, `V_d = ${fmt(reac)} kN/m ≤ V_Rd1 = ${fmt(VRd1)} kN/m (sem estribos)`);
   }
+  // negativa de borda sem continuidade (NBR 6118:2026, 19.3.3.2 e Tabela 19.1): ρ_s ≥ 0,67·ρ_mín nas bordas apoiadas,
+  // até 0,15 do vão menor a partir da face do apoio
+  if (Pc.nbr2026 !== false) {
+    const AsB = 0.67 * M.rmin * 100 * h, mn = mesh(AsB, h);
+    r.bordasNeg = (['L', 'R', 'B', 'T'] as LadoPainel[]).filter(l => edgeT(l) === 'A').map(l => ({lado: l, dd: (l === 'L' || l === 'R' ? 'x' : 'y') as 'x' | 'y', As: AsB, mn}));
+  }
   // distribuição (unidirecional): máx(0,2·A_s,princ; 0,9 cm²/m; 0,5·ρ_mín·b·h)
   for (const x of dirs) if (x.dist) {
     const main = dirs.find(q => !q.dist), As = Math.max(0.2 * (main ? main.mp!.A : 0), 0.9, 0.5 * M.rmin * 100 * h);
@@ -329,6 +379,7 @@ export function designSlab(p: Painel, P: ParamAlvenaria, Pc: ParamConc, M: MatMo
     if (x.dist) { r.memo.push(`Direção ${x.dd.toUpperCase()}: armadura de distribuição máx(0,2·A_s,princ; 0,9 cm²/m; 0,5·ρ_mín·b·h) = ${fmt(x.AsP!)} cm²/m → ${x.mp!.txt}.`); continue; }
     r.memo.push(`Direção ${x.dd.toUpperCase()}: ℓ = ${fmt(x.Ls!)} m, ${x.nn} engaste(s); M+ = k·p_d·ℓ²/${fmt(M_POS(x.nn!))} = ${fmt(x.Mp! / 100)} kN·m/m, d = ${fmt(x.d!)} cm → A_s = ${fmt(x.fp!.As || 0)} (mín. ${fmt((dir === 'bi' ? 0.67 : 1) * M.rmin * 100 * h)}) cm²/m → <b>${x.mp!.txt}</b>${x.nn ? `; M− = k·p_d·ℓ²/${fmt(M_NEG(x.nn))} = ${fmt(x.Mn! / 100)} kN·m/m → A_s = ${fmt(x.AsN!)} cm²/m → <b>${x.mn!.txt}</b> (sobre o apoio)` : ''}; reação ${fmt(x.reac!)} kN/m, V_Rd1 = ${fmt(x.VRd1!)} kN/m.`);
   }
+  if (r.bordasNeg?.length) r.memo.push(`Bordas apoiadas sem continuidade (${r.bordasNeg.map(b => ({L: 'esq', R: 'dir', B: 'inf', T: 'sup'})[b.lado]).join(', ')}; NBR 6118, 19.3.3.2 e Tabela 19.1): ρ_s ≥ 0,67·ρ_mín → A_s = ${fmt(r.bordasNeg[0]!.As)} cm²/m → <b>${r.bordasNeg[0]!.mn.txt}</b>, até 0,15 do vão menor a partir da face do apoio.`);
   if (r.flecha) r.memo.push(`Flecha: M_a = ${fmt(r.flecha.Ma / 100)} kN·m/m, M_r = ${fmt(r.flecha.Mr / 100)} kN·m/m, I_eq (Branson) = ${fmt(r.flecha.Ieq)} cm⁴/m, a₀ = ${fmt(r.flecha.a0 * 10)} mm, a∞ = ${fmt(r.flecha.ainf * 10)} mm.`);
   if (tipo === 'prelaje') {
     const md2 = dirs.find(q => !q.dist);
@@ -349,6 +400,11 @@ export function designSlab(p: Painel, P: ParamAlvenaria, Pc: ParamConc, M: MatMo
 export interface EspecViga {
   name: string; /** vão (cm) */ L: number; b: number; h: number; /** cargas uniformes (kN/cm) */ wg: number; wq: number; wSelf?: number;
   pts: {a: number; G: number; Q: number}[]; hasWalls: boolean; /** apoio disponível para ancoragem (cm) */ apoio?: number; ps?: PsiG;
+  /**
+   * verga de concreto em parede de contraventamento: esforços característicos do vento na faixa sobre a abertura, do
+   * pórtico equivalente (M em kN·m nas pontas, antissimétrico; V em kN)
+   */
+  vento?: {M: number; V: number};
 }
 export interface BarrasViga { txt: string; A: number; n: number; d: number; camadas: number; }
 export interface Estribo { txt: string; s: number; d: number; sv?: number; }
@@ -360,16 +416,22 @@ export interface ResultadoViga {
   fis?: Fissuracao; pele: ReturnType<typeof skin>;
   anc?: {lb: number; lbn: number; lmin: number; al: number; Rst: number; AsA: number; avail: number; need: number};
   top: {n: number; d: number}; ok: boolean;
+  /** vento do pórtico: armadura nas pontas (cm²), em cima e embaixo, e a cortante de cálculo somada */ vento?: {M: number; V: number; As: number; Vd: number};
 }
 
 export function designRCBeam(spec: EspecViga, Pc: ParamConc, M: MatMotor): ResultadoViga {
   const {L, b, h} = spec, c = Pc.cViga, d = h - c - 0.5 - 0.6;
   const checks: Verificacao[] = [], memo: string[] = [], ok = (k: string, cond: boolean, txt: string) => { checks.push({k, ok: cond, txt}); };
   const g = ssBeam(L, spec.pts.map(p => ({a: p.a, F: p.G})), spec.wg), q = ssBeam(L, spec.pts.map(p => ({a: p.a, F: p.Q})), spec.wq);
-  const Md = Math.max(...g.M.map((m, i) => 1.4 * (m + q.M[i]!))), Vd = 1.4 * Math.max(g.R0 + q.R0, g.R1 + q.R1);
+  const Md = Math.max(...g.M.map((m, i) => 1.4 * (m + q.M[i]!)));
+  // vento (pórtico equivalente; NBR 6118, 11.7.1 com γ_q = 1,4): o momento nas pontas troca de sinal com o sentido do
+  // vento, então a mesma área vai em cima e embaixo nas pontas: A_s,w = 1,4·M_w/(f_yd·0,9·d); a cortante soma 1,4·V_w,
+  // a favor da segurança (vento e cargas verticais com os valores principais)
+  const dW = h - c - 0.5 - 0.6, AsW = spec.vento ? 1.4 * spec.vento.M * 100 / (M.fyd * 0.9 * dW) : 0;
+  const Vd = 1.4 * Math.max(g.R0 + q.R0, g.R1 + q.R1) + (spec.vento ? 1.4 * spec.vento.V : 0);
   const R: [number, number] = [g.R0 + q.R0, g.R1 + q.R1];
   ok('largura mínima', b >= 12 - 1e-9, `b_w = ${fmt(b)} ≥ 12 cm`);
-  const fl = flexRect(Md, b, d, M), Asmin = M.rmin * b * h, As = Math.max(fl.As || 0, Asmin);
+  const fl = flexRect(Md, b, d, M), Asmin = M.rmin * b * h, As = Math.max(fl.As || 0, Asmin, AsW);
   let bars: BarrasViga | null = null;
   for (const bb of BARR.slice(2)) {
     const n = Math.max(2, Math.ceil(As / bb.A - 1e-9)); if (n > 8) continue;
@@ -405,14 +467,20 @@ export function designRCBeam(spec: EspecViga, Pc: ParamConc, M: MatMotor): Resul
   let fis: Fissuracao | undefined;
   if (bars) { fis = crackCheck(Mfr, {b, h, d, As: bars.A, phi: bars.d, n: Math.ceil(bars.n / (bars.camadas || 1))}, M, Pc); ok('fissuração', fis.ok, fis.txt); }
   const pele = skin(b, h);
-  const al = Math.min(d, Math.max(0.5 * d, d * Vd / (2 * Math.max(1e-6, Vd - Vc)))), Rst = al / d * Vd, AsA = Math.max(Rst / M.fyd, (bars ? bars.A : As) / 3);
+  const al = Math.min(d, Math.max(0.5 * d, d * Vd / (2 * Math.max(1e-6, Vd - Vc)))), Rst = al / d * Vd, AsA = Math.max(Rst / M.fyd, (bars ? bars.A : As) / 3, AsW);
   let anc: ResultadoViga['anc'];
   if (bars) {
     const an = lbNec(bars.d, M, AsA, bars.A, true), avail = (spec.apoio || 14) - c, need = Math.max(an.lbn, 2.5 * bars.d / 10 + 5.5 * bars.d / 10, 6);
     anc = {...an, al, Rst, AsA, avail, need};
     ok('ancoragem no apoio', need <= avail + 1e-9, `a_l = ${fmt(al)} cm, R_st = ${fmt(Rst)} kN → A_s,apoio = ${fmt(AsA)} cm²; ℓ_b = ${fmt(an.lb)} cm, ℓ_b,nec (gancho 90°) = ${fmt(need)} cm ≤ ${fmt(avail)} cm disponíveis`);
   }
-  const top = {n: 2, d: 6.3};
+  // porta-estribos 2Ø6,3; com vento, a armadura de cima nas pontas cobre A_s,w
+  let top = {n: 2, d: 6.3};
+  if (AsW > 2 * BARR[1]!.A) { const bb = BARR.slice(1).find(x => 2 * x.A >= AsW - 1e-9) ?? BARR[BARR.length - 1]!; top = {n: Math.max(2, Math.ceil(AsW / bb.A - 1e-9)), d: bb.d}; }
+  if (spec.vento) {
+    ok('vento nas pontas', true, `M_w,k = ${fmt(spec.vento.M)} kN·m, V_w,k = ${fmt(spec.vento.V)} kN (pórtico equivalente) → A_s,w = 1,4·M_w/(f_yd·0,9·d) = ${fmt(AsW)} cm² em cima (${top.n}Ø${dstr(top.d)}) e embaixo, ancorada nos apoios`);
+    memo.push(`Vento (pórtico equivalente, parede de contraventamento): M_w,k = ${fmt(spec.vento.M)} kN·m nas pontas, com os dois sentidos, e V_w,k = ${fmt(spec.vento.V)} kN. A_s,w = 1,4·M_w/(f_yd·0,9·d) = ${fmt(AsW)} cm² em cima e embaixo, inteira ancorada no apoio; V_d inclui 1,4·V_w.`);
+  }
   memo.push(`Combinações: ${combTxt(ps)}.`);
   memo.push(`Seção ${fmt(b)}×${fmt(h)} cm, d = ${fmt(d)} cm, vão ${fmt(L / 100)} m (biapoiada). Reações características: ${fmt(R[0])} e ${fmt(R[1])} kN.`);
   if (fis) memo.push(`Fissuração (ELS-W, 17.3.3.2, combinação frequente): M_freq = ${fmt(Mfr / 100)} kN·m; ${fis.txt}.`);
@@ -421,7 +489,7 @@ export function designRCBeam(spec: EspecViga, Pc: ParamConc, M: MatMotor): Resul
   memo.push(`Flexão: M_d = ${fmt(Md / 100)} kN·m; x = ${fmt(fl.x || 0)} cm (x/d = ${fmt(fl.xd || 0)} ≤ 0,45); A_s = M_d/(f_yd·(d − 0,4x)) = ${fmt(fl.As || 0)} cm²; A_s,mín = ${fmt(M.rmin * 100)}%·b·h = ${fmt(Asmin)} cm² → <b>${bars ? bars.txt : '—'}</b> + 2Ø6,3 porta-estribos.`);
   memo.push(`Cisalhamento (modelo I): V_Sd = ${fmt(Vd)} kN; V_Rd2 = 0,27·α_v2·f_cd·b·d = ${fmt(VRd2)} kN; V_c = 0,6·f_ctd·b·d = ${fmt(Vc)} kN; A_sw/s = ${fmt(asw * 100)} cm²/m (mín. ${fmt(aswMin * 100)}) → <b>${est ? est.txt : '—'}</b>.`);
   memo.push(`Flecha (quase permanente, ψ₂ = ${fmt(ps.p2)}): M_a = ${fmt(Ma / 100)} kN·m, M_r = ${fmt(Mr / 100)} kN·m, I_eq = ${fmt(Ieq)} cm⁴, a₀ = ${fmt(a0 * 10)} mm, a∞ = ${fmt(ainf * 10)} mm${spec.hasWalls ? `; após a alvenaria ${fmt(fle.inc! * 10)} mm` : ''}.`);
-  const r: ResultadoViga = {spec, checks, memo, Md, Vd, R, d, fl, As, bars, VRd2, Vc, asw, est, fle, pele, top, ok: checks.every(c => c.ok)};
+  const r: ResultadoViga = {spec, checks, memo, Md, Vd, R, d, fl, As, bars, VRd2, Vc, asw, est, fle, pele, top, ok: checks.every(c => c.ok), ...(spec.vento ? {vento: {...spec.vento, As: AsW, Vd}} : {})};
   if (fis) r.fis = fis;
   if (anc) r.anc = anc;
   return r;
@@ -455,6 +523,9 @@ export function concAll(S: any, RESALL: Record<string, ResultadoPaginacao>, CALC
   const C = S.config, ca = CAA[Pc.caa] || CAA.II!, multi = S.floors.length > 1;
   const ps = out.ps = psiOf('', Pc);
   if (!(Pc.fck >= 20 && Pc.fck <= 50)) out.warn.push(`f_ck = ${fmt(Pc.fck)} MPa fora da faixa do programa (C20 a C50, grupo I da NBR 6118): as fórmulas de flexão, f_ctm e ρ_mín usadas valem só nessa faixa.`);
+  // classe mínima do concreto pela agressividade (NBR 6118:2026, Tabela 7.1)
+  const clMin = ({I: 20, II: 25, III: 30, IV: 40} as Record<string, number>)[Pc.caa] ?? 25;
+  if (Pc.nbr2026 !== false && Pc.fck < clMin - 1e-9) out.warn.push(`f_ck = ${fmt(Pc.fck)} MPa abaixo da classe mínima C${clMin} para a CAA ${Pc.caa} (NBR 6118, Tabela 7.1).`);
   if (Pc.cLaje < ca.cL - 1e-9) out.warn.push(`Cobrimento de lajes ${fmt(Pc.cLaje)} cm menor que o mínimo da CAA ${Pc.caa} (${fmt(ca.cL)} cm, Tabela 7.2).`);
   if (Pc.cViga < ca.cV - 1e-9) out.warn.push(`Cobrimento de vigas ${fmt(Pc.cViga)} cm menor que o mínimo da CAA ${Pc.caa} (${fmt(ca.cV)} cm, Tabela 7.2).`);
   const pre = (f: any): string => multi ? f.name + ' · ' : '';
@@ -472,9 +543,16 @@ export function concAll(S: any, RESALL: Record<string, ResultadoPaginacao>, CALC
     out.bars.push(...beamBars(pre(br.floor) + bm.name, r, br.Lc + C.t, bm.b, bm.h, Pc.cViga, M, br.floor.repeat || 1));
   }
   for (const v of (CALC.vergas || []).filter((v: any) => v.concreto)) {
+    // vento do pórtico equivalente na faixa sobre a abertura (NBR 6118:2026; antes só aviso): o maior entre os níveis do
+    // pavimento (chave "nível|abertura")
+    let vento: {M: number; V: number} | undefined;
+    if (Pc.nbr2026 !== false && CALC.porticos) (CALC.levelsMeta ?? []).forEach((L: any, li: number) => {
+      const w = L.f?.id === v.floor.id ? CALC.porticos!.vergas[`${li}|${v.o.id}`] : undefined;
+      if (w) vento = {M: Math.max(vento?.M ?? 0, w.M), V: Math.max(vento?.V ?? 0, w.V)};
+    });
     const viga = (rec: TentativaVerga) => {
       const L = rec.lef * 100, b = v.l.t, h = rec.hv, wk = rec.qd / 1.4 / 100;
-      return designRCBeam({name: v.name, L, b, h, wg: wk, wq: 0, wSelf: P.gConc * b * h / 1e4 / 100, pts: [], hasWalls: true, apoio: C.apoio, ps}, Pc, M);
+      return designRCBeam({name: v.name, L, b, h, wg: wk, wq: 0, wSelf: P.gConc * b * h / 1e4 / 100, pts: [], hasWalls: true, apoio: C.apoio, ps, ...(vento ? {vento} : {})}, Pc, M);
     };
     // altura da verga de concreto: de uma em uma fiada até atender (decisão do dono do produto, 11/11/2026); sem
     // trialConc (ecológico), a altura é a da verga lançada
@@ -504,7 +582,10 @@ export function concAll(S: any, RESALL: Record<string, ResultadoPaginacao>, CALC
       let inf: Cinta['inf'] | null = null;
       for (const bb of BARR.slice(2)) { const n = Math.max(2, Math.ceil(need / bb.A - 1e-9)); if (n <= 3) { inf = {n, d: bb.d, A: n * bb.A, txt: `${n}Ø${dstr(bb.d)}`}; break; } }
       if (!inf) { const bb = BARR[5]!, n = Math.ceil(need / bb.A); inf = {n, d: bb.d, A: n * bb.A, txt: `${n}Ø${dstr(bb.d)}`}; }
-      const sup = {n: 2, d: h >= 25 ? 8 : 6.3, txt: `2Ø${h >= 25 ? 8 : '6,3'}`};
+      let sup = {n: 2, d: h >= 25 ? 8 : 6.3, txt: `2Ø${h >= 25 ? 8 : '6,3'}`};
+      // vento do pórtico nas vergas que a viga faz: a armadura de cima também cobre A_s,w
+      const AsWc = Math.max(0, ...vs.map(v => v.vento?.As ?? 0));
+      if (AsWc > sup.n * Math.PI * sup.d * sup.d / 400) { const bb = BARR.slice(1).find(x => 2 * x.A >= AsWc - 1e-9) ?? BARR[BARR.length - 1]!, n = Math.max(2, Math.ceil(AsWc / bb.A - 1e-9)); sup = {n, d: bb.d, txt: `${n}Ø${dstr(bb.d)}`}; }
       const ev = vs.reduce<Estribo | null>((m, v) => (v.est && (!m || v.est.s < m.s) ? v.est : m), null);
       const est: Cinta['est'] = ev && ev.s < 15 ? {s: 15, sv: ev.s, txt: `${ev.txt} nos vãos · Ø5 c/15 no resto`} : {s: 15, txt: 'Ø5 c/15'};
       const checks: Verificacao[] = [], memo: string[] = [];
@@ -596,6 +677,10 @@ export function slabBars(r: ResultadoLaje, name: string, t: number, c: number, _
       const n = Math.max(1, Math.floor(width(d.dd) / ie)), L = span(d.dd) + 10;
       out.trel.push({el: name, nome: d.tr!.nome, n: n * rep, comp: L, m: n * rep * L / 100});
       if (d.add) { const nb = +d.add.txt.split('Ø')[0]!, phi = +d.add.txt.split('Ø')[1]!.replace(',', '.'); out.bars.push(barRow(name, 'N' + (d.dd === 'x' ? 1 : 2), phi, nb * n * rep, L - 2 * c, `adicional por nervura (${d.dd})`)); }
+      // negativa sobre o engaste (Bastos 11.1 b): até 0,25 do vão a partir da face, entrando no apoio, com ganchos
+      if (d.neg?.barra) out.bars.push(barRow(name, 'N5', d.neg.barra.d, d.neg.barra.n * n * d.nE! * rep, Math.ceil(0.25 * span(d.dd) + t + 2 * (h - 2 * c)), `negativa sobre o engaste ${d.dd}, por nervura (${d.neg.barra.txt})`));
+      // negativa de borda sem continuidade (NBR 6118, 19.3.3.2): até 0,15 do vão menor a partir da face
+      if (d.borda) out.bars.push(barRow(name, 'N6', d.borda.barra.d, d.borda.barra.n * n * d.borda.n * rep, Math.ceil(0.15 * Math.min(p.Lx, p.Ly) + t + 2 * (h - 2 * c)), `negativa de borda ${d.dd}, por nervura (${d.borda.barra.txt})`));
     }
     out.bars.push(barRow(name, 'N3', 5, (Math.floor(p.Ly / 20) + 1) * rep, p.Lx + t - 2 * c, 'capa, distribuição x (Ø5 c/20)'));
     out.bars.push(barRow(name, 'N4', 5, (Math.floor(p.Lx / 20) + 1) * rep, p.Ly + t - 2 * c, 'capa, distribuição y (Ø5 c/20)'));
@@ -615,5 +700,10 @@ export function slabBars(r: ResultadoLaje, name: string, t: number, c: number, _
       const mn = d.mn, E: LadoPainel[] = d.dd === 'x' ? ['L'] : ['B']; // conta só uma vez cada borda contínua
       E.filter(e => p.edges![e].t === 'E').forEach(() => { const Ln = Math.ceil(0.5 * span(d.dd) / 2 + t + 2 * (h - 2 * c)); out.bars.push(barRow(name, 'N' + k++, mn.d, (Math.floor(width(d.dd) / mn.s) + 1) * rep, Ln, `negativa ${d.dd} sobre a parede (${mn.txt})`)); });
     }
+  }
+  // negativa de borda sem continuidade (NBR 6118:2026, 19.3.3.2): até 0,15 do vão menor a partir da face, entrando no apoio
+  for (const b of r.bordasNeg ?? []) {
+    const larg = b.dd === 'x' ? p.Ly : p.Lx, Lb = Math.ceil(0.15 * Math.min(p.Lx, p.Ly) + t + 2 * (h - 2 * c));
+    out.bars.push(barRow(name, 'N' + k++, b.mn.d, (Math.floor(larg / b.mn.s) + 1) * rep, Lb, `negativa de borda ${({L: 'esq', R: 'dir', B: 'inf', T: 'sup'} as const)[b.lado]} sem continuidade (${b.mn.txt})`));
   }
 }

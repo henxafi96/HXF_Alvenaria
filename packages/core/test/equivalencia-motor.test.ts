@@ -86,7 +86,9 @@ describe('motor/concreto.ts ≡ conc.js 0.11.0', () => {
     it(`${nome} · ${v}`, () => {
       const S0 = fx(nome); mod(S0);
       const a = pipeline(O, S0), b = pipeline(O, S0);
-      expect(diferenca(plano((N as any).concAll(b.S, b.RES, b.C)), plano(O.concAll(a.S, a.RES, a.C)))).toBeNull();
+      b.S.conc = {...(b.S.conc || {}), nbr2026: false};   // critérios da NBR 6118:2026 desligados (conferência de 23/11/2026)
+      const rn: any = (N as any).concAll(b.S, b.RES, b.C); delete rn.Pc.nbr2026;
+      expect(diferenca(plano(rn), plano(O.concAll(a.S, a.RES, a.C)))).toBeNull();
     });
   }
   it('vigas biapoiadas com cargas pontuais, várias seções', () => {
@@ -158,7 +160,8 @@ describe('motor/fundacoes.ts ≡ fund.js 0.11.0', () => {
       const elsO = O.fundAutoEls(a.S, a.RES, a.C, tipo, modo), elsN = (N as any).fundAutoEls(b.S, b.RES, b.C, tipo, modo);
       expect(semIds(elsN)).toEqual(semIds(elsO));
       for (const [S] of [[a.S], [b.S]] as any[]) { S.fund = O.normFund({...S.fund, tipo, sapModo: modo || S.fund.sapModo}); S.fund.els = JSON.parse(JSON.stringify(elsO)); mod(S.fund, S.fund.els); }
-      const ra = O.fundAll(a.S, a.RES, a.C), rn = (N as any).fundAll(b.S, b.RES, b.C);
+      b.S.conc = {...(b.S.conc || {}), nbr2026: false};   // critérios da NBR 6118:2026 desligados (ℓ_b ≥ 25φ)
+      const ra = O.fundAll(a.S, a.RES, a.C), rn = (N as any).fundAll(b.S, b.RES, b.C); if (rn.Pc) delete rn.Pc.nbr2026;
       // mudança intencional (aprovada pelo revisor em 11/11/2026): o radier pelo método rígido passou a lançar as
       // barras das malhas no quadro. Compara-se o resto com o 0.11.0; as barras novas são conferidas à parte.
       const rigidos = rn.radiers.filter((r: any) => !r.mesh).map((r: any) => r.name);

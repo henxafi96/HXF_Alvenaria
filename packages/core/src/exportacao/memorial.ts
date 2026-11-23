@@ -63,7 +63,7 @@ export function memorialDeCalculo(E: EntradaEntregaveis, D: DadosProjeto, M: Pic
     'ABNT NBR 16868-1:2020 — Alvenaria estrutural. Parte 1: Projeto',
     'ABNT NBR 16868-2:2020 — Alvenaria estrutural. Parte 2: Execução e controle de obras',
     S.config.system === 'ceramico' ? 'ABNT NBR 15270-1:2017 — Componentes cerâmicos (blocos e tijolos)' : 'ABNT NBR 6136:2016 — Blocos vazados de concreto simples para alvenaria',
-    'ABNT NBR 6118:2023 — Projeto de estruturas de concreto',
+    'ABNT NBR 6118:2026 — Projeto de estruturas de concreto',
     'ABNT NBR 6120:2019 — Ações para o cálculo de estruturas de edificações',
     'ABNT NBR 6123:2023 — Forças devidas ao vento em edificações',
     'ABNT NBR 8681:2003 — Ações e segurança nas estruturas',

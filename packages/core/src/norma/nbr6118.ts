@@ -1,5 +1,5 @@
 /**
- * Tabelas e parâmetros da NBR 6118:2023 usados no programa.
+ * Tabelas e parâmetros da NBR 6118:2026 usados no programa.
  */
 import type {Cm, MPa, Mm} from '../unidades';
 
