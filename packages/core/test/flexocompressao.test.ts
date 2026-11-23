@@ -99,3 +99,31 @@ describe('abas nos painéis de contraventamento (10.1.3)', () => {
     }
   });
 });
+
+describe('decisões do revisor no lote 3 (22/11/2026)', () => {
+  const rodar = (calc: Record<string, unknown>): any => {
+    const S: any = N.migrate(JSON.parse(readFileSync(new URL('../../../prototipo/test/fixtures/casa-29.json', import.meta.url), 'utf8')));
+    S.calc = {...S.calc, vento: true, V0: 100, cat: 'I', classe: 'C', cp: 1.5, matLv: {[S.floors[0].id + '#0']: {fbk: 4}}, ...calc};
+    const RES: any = {}; for (const f of S.floors) RES[f.id] = N.paginate(N.floorView(S, f));
+    return (N as any).calcStructure(S, RES);
+  };
+  it('K = 2,0 fora do plano no trecho totalmente grauteado: f_pk,nec acima do prisma cheio com K = 1,5 passa com K = 2,0', () => {
+    // casa-29, vento de 100 m/s (caso de teste), f_bk 4 fixado: f_pk* = 6,4 MPa; f_pk,nec ≈ 7,5 (K = 1,5) e ≈ 5,7 (K = 2,0)
+    const L = rodar({}).levels[0], L0 = rodar({flexoArmada: false}).levels[0];
+    const ext = L.rows.filter((r: any) => r.fora);
+    expect(ext.length).toBeGreaterThan(0);
+    for (const r of ext) {
+      expect(r.fpkReq).toBeGreaterThan(L.spec.fpks); expect(r.fpkReqG).toBeLessThanOrEqual(L.spec.fpks);
+      expect(r.graute).toBe(1); expect(r.okC).toBe(true);
+      expect(r.checks.find((c: any) => c.k === 'compressão').txt).toMatch(/K = 2,0/);
+    }
+    for (const r of L0.rows.filter((x: any) => x.fora)) expect(r.okC).toBe(false);
+  });
+  it('2ª ordem na mesma combinação da tração (0,9·G + 1,4·W): A_s entre o sem 2ª ordem e o com N_d máximo', () => {
+    const r = rodar({}).levels[0].rows.find((x: any) => x.fora?.AsNec);
+    const t = r.p.t * 100, h = r.h * 100, Md = 1.4 * r.fora.Mk * 100;
+    const sem = armaduraTracaoFlexao(0.9 * r.nG, Md, 100, t).As, comMax = armaduraTracaoFlexao(0.9 * r.nG, Md + momentoSegundaOrdem(1.4 * (r.nG + r.nQ), h, t), 100, t).As;
+    expect(r.fora.AsNec).toBeCloseTo(armaduraTracaoFlexao(0.9 * r.nG, Md + momentoSegundaOrdem(0.9 * r.nG, h, t), 100, t).As, 9);
+    expect(r.fora.AsNec).toBeGreaterThan(sem); expect(r.fora.AsNec).toBeLessThan(comMax);
+  });
+});

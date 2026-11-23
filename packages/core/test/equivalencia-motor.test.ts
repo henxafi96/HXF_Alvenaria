@@ -18,7 +18,7 @@ import * as N0 from '../src/motor/index';
  * abas do contraventamento (S.calc.abasContraventamento, lote 3).
  */
 const N: typeof N0 = {...N0,
-  calcStructure: ((S: any, RES: any) => { const r: any = N0.calcStructure({...S, calc: {...(S.calc || {}), cisalhamentoArmado: false, avisosConstrutivos: false, flexoArmada: false, abasContraventamento: false}}, RES); if (r?.P) { delete r.P.cisalhamentoArmado; delete r.P.avisosConstrutivos; delete r.P.flexoArmada; delete r.P.abasContraventamento; } for (const p of r?.panels ?? []) delete p.secao; return r; }) as typeof N0.calcStructure,
+  calcStructure: ((S: any, RES: any) => { const r: any = N0.calcStructure({...S, calc: {...(S.calc || {}), cisalhamentoArmado: false, avisosConstrutivos: false, flexoArmada: false, abasContraventamento: false}}, RES); if (r?.P) { delete r.P.cisalhamentoArmado; delete r.P.avisosConstrutivos; delete r.P.flexoArmada; delete r.P.abasContraventamento; } for (const p of r?.panels ?? []) delete p.secao; for (const L of r?.levels ?? []) for (const x of L.rows ?? []) delete x.fpkReqG; return r; }) as typeof N0.calcStructure,
   migrate: (S: any) => { const r = N0.migrate(S); if (r?.config) delete r.config.jotas; return r; },
   defaultConfig: (f?: string) => { const c = N0.defaultConfig(f); delete c.jotas; return c; }};
 const O = legado();

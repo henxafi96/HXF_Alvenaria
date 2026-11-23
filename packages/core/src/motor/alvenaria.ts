@@ -294,6 +294,7 @@ interface Nivel { i: number; f: Pav; F: PavimentoPreparado; r: number; name: str
 export interface LinhaVerif {
   p: PainelCalc; NG: number; NQ: number; nG?: number; nQ?: number;
   h?: number; lam?: number; R?: number; gmW?: number; checks: Verif[]; sd?: number; fpkReq?: number;
+  /** f_pk necessário com o trecho totalmente grauteado: K = 2,0 na flexão fora do plano (NBR 16868-1, 11.5.2) */ fpkReqG?: number;
   fora?: {w: number; Mk: number; sc: number; tens: number; ftd: number; AsM: number; sp: number | null;
     /** armadura necessária (cm²/m), antes da mínima do 12.2; AsM é a armadura a dispor */ AsNec?: number} | null; foraBar?: string;
   /** platibanda acima da laje que trava a parede: altura (cm), nível da laje (cm), esbeltez e vento em balanço */
@@ -628,7 +629,9 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
       Object.assign(r, {h, lam, R, gmW, checks: []});
       const nd1 = g * (nG + nQ), nd2 = g * nG + g * 0.5 * nQ;
       r.sd = nd1 / t / 1000;
-      let fpkReq = r.sd * gmW / (0.7 * R);
+      let fpkReq = r.sd * gmW / (0.7 * R), fpkReqG = fpkReq;
+      // K da flexão fora do plano com o trecho totalmente grauteado (11.5.2); a 0.11.0 usava 1,5 sempre
+      const KG = P.flexoArmada === false ? 1.5 : 2.0;
       r.checks.push({k: 'esbeltez', ok: lam <= lamMax + 1e-9, txt: `λ = ${fmt(h * 100)}/${fmt(t * 100)} = ${fmt(lam)} ≤ ${lamMax}${terrea9 ? ' (casa térrea, alvenaria de 9 cm, γ_m = 3,0)' : ''}`});
       if (nPav > 2 && t < 0.14 - 1e-6) r.checks.push({k: 'espessura efetiva', ok: false, txt: `t = ${fmt(t * 100)} cm < 14 cm (mínimo para edificações com mais de 2 pavimentos)`});
       r.fora = null;
@@ -637,14 +640,17 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
         const w = qz(L.z1) * P.cp, Mk = w * h * h / 8, Wm = t * t / 6, K = 1.5;
         const comp = (nd: number, md: number) => nd / (t * R) / 1000 + md / (Wm * K) / 1000;
         const sc = Math.max(comp(nd1, g * 0.6 * Mk), comp(nd2, g * Mk));
+        const compG = (nd: number, md: number) => nd / (t * R) / 1000 + md / (Wm * KG) / 1000;
+        fpkReqG = Math.max(fpkReqG, Math.max(compG(nd1, g * 0.6 * Mk), compG(nd2, g * Mk)) * gmW / 0.7);
         const tens = (g * Mk / Wm - 0.9 * nG / t) / 1000, ftd = arg.ftN / gm;
         let AsM = 0, AsNec = 0, sp: number | null = null;
         if (tens > ftd) {
           if (P.flexoArmada === false) AsM = Math.max(0, (g * Mk * 100 / (0.85 * t * 50) - 0.9 * nG) / fyd50);
           else {
-            // NBR 16868-1, 11.5.3 e 11.5.4: faixa de 1 m, integral das tensões de tração com N = 0,9·N_g (favorável),
-            // f_s = 0,5·f_yd, e M_2d = N_d·h_e²/(3600·t) com N_d = 1,4·(G + Q) quando λ > 16; mínima do 12.2
-            const M2 = momentoSegundaOrdem(nd1, h * 100, t * 100);
+            // NBR 16868-1, 11.5.3 e 11.5.4: faixa de 1 m, integral das tensões de tração com f_s = 0,5·f_yd, na combinação
+            // 0,9·G + 1,4·W (a que dá tração), com M_2d = N·h_e²/(3600·t) da mesma combinação quando λ > 16; mínima do 12.2.
+            // Com λ ≤ 24, mais força normal reduz a tração (h_e²/(600·t²) < 1), então a combinação de N mínimo governa.
+            const M2 = momentoSegundaOrdem(0.9 * nG, h * 100, t * 100);
             AsNec = armaduraTracaoFlexao(0.9 * nG, g * Mk * 100 + M2, 100, t * 100).As;
             AsM = armaduraParedeArmada(AsNec, t * 100 * 100);
           }
@@ -668,12 +674,13 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
           w = qz(L.z1) * P.cp; Mk = w * hp * hp / 2;
           const Wm = t * t / 6, K = 1.5;
           sc = g * Ng / (t * Rp) / 1000 + g * Mk / (Wm * K) / 1000;
+          fpkReqG = Math.max(fpkReqG, (g * Ng / (t * Rp) / 1000 + g * Mk / (Wm * KG) / 1000) * gmW / 0.7);
           tens = (g * Mk / Wm - 0.9 * Ng / t) / 1000;
           if (tens > ftd) {
             if (P.flexoArmada === false) AsM = Math.max(0, (g * Mk * 100 / (0.85 * t * 50) - 0.9 * Ng) / fyd50);
             else {
-              // mesmo critério da parede (11.5.3, 11.5.4 e 12.2), com h_e = 2·h_p do balanço e N_d = 1,4·N_g
-              const M2 = momentoSegundaOrdem(g * Ng, 2 * hp * 100, t * 100);
+              // mesmo critério da parede (11.5.3, 11.5.4 e 12.2), com h_e = 2·h_p do balanço e N = 0,9·N_g
+              const M2 = momentoSegundaOrdem(0.9 * Ng, 2 * hp * 100, t * 100);
               AsM = armaduraParedeArmada(armaduraTracaoFlexao(0.9 * Ng, g * Mk * 100 + M2, 100, t * 100).As, t * 100 * 100);
             }
             const bar = BARS_ALVENARIA.find(b => AsM <= 0 || b.A / AsM * 100 >= 40) || BARS_ALVENARIA[BARS_ALVENARIA.length - 1]!;
@@ -682,7 +689,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
           }
           r.checks.push({k: 'platibanda: vento (balanço)', ok: true, arm: tens > ftd, txt: `M_k = w·h_p²/2 = ${fmt3(w)}·${fmt(hp)}²/2 = ${fmt3(Mk)} kN·m/m; ${tens <= ftd ? `σ_t = ${fmt3(tens)} ≤ f_td = ${fmt3(ftd)} MPa` : `σ_t = ${fmt3(tens)} > ${fmt3(ftd)} MPa → armar na base da platibanda: ${r.platBar}`}`});
         }
-        fpkReq = Math.max(fpkReq, sc * gmW / 0.7);
+        fpkReq = Math.max(fpkReq, sc * gmW / 0.7); fpkReqG = Math.max(fpkReqG, P.vento && p.ext ? 0 : sc * gmW / 0.7);
         r.plat = {hp: plat.hp, laje: plat.laje, lam: lamP, w, Mk, tens, ftd, AsM, sp};
       }
       r.plano = null;
@@ -707,7 +714,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
             if (P.flexoArmada !== false) As = armaduraParedeArmada(2 * As, t * Lp * 1e4);
           }
           r.plano = {V, M, tau, fvd, fvk, sc, st, ftd, As};
-          fpkReq = Math.max(fpkReq, sc * gmW / 0.7);
+          fpkReq = Math.max(fpkReq, sc * gmW / 0.7); fpkReqG = Math.max(fpkReqG, sc * gmW / 0.7);
           if (tau <= fvd + 1e-9 || P.cisalhamentoArmado === false) r.checks.push({k: 'cisalhamento', ok: tau <= fvd + 1e-9, txt: `τ_vd = ${fmt3(tau)} ≤ f_vd = ${fmt3(fvd)} MPa`});
           else {
             // armadura horizontal de cisalhamento (NBR 16868-1, 11.4.3; Bastos 10.5.3): V_a = f_vd·b·d, V_s = 0,75·f_yd·A_sw·d/s,
@@ -733,7 +740,7 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
           r.checks.push({k: 'tração no plano', ok: true, arm: As > 0, txt: As > 0 ? `σ_t = ${fmt3(st)} > ${fmt3(ftd)} MPa → A_s = ${fmt(As)} cm² por borda` : `σ_t = ${fmt3(st)} ≤ ${fmt3(ftd)} MPa`});
         }
       }
-      r.fpkReq = fpkReq;
+      r.fpkReq = fpkReq; r.fpkReqG = Math.min(fpkReq, fpkReqG);
     } };
     verify(arg);
     // especificação de materiais do nível: f_bk automático (prisma oco) ou fixado pelo projetista, demais pela Tabela 3.2, com ajustes
@@ -756,11 +763,14 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
           // grauteamento para aumento da resistência: interpolação linear entre prisma oco e cheio (Tabela 20.1 do manual)
           const eta = (fpkReq - fpkH) / Math.max(1e-9, spec.fpks - fpkH);
           r.graute = eta <= 0.5 + 1e-9 ? 0.5 : 1; r.okC = true;
+        } else if (P.grautComp !== false && P.flexoArmada !== false && r.fpkReqG! <= spec.fpks + 1e-9) {
+          // totalmente grauteado, com K = 2,0 na flexão fora do plano (NBR 16868-1, 11.5.2)
+          r.graute = 1; r.okC = true;
         } else r.okC = false;
       }
       const fe = r.graute ? fpkH + r.graute * (spec.fpks - fpkH) : fpkH;
       r.fpkEf = fe;
-      r.checks.unshift({k: 'compressão', ok: r.okC, txt: eco ? `f_pk necessário = ${fmt3(fpkReq)} MPa (informado ${fmt(P.fpkEco)} MPa)` : `σ_d = ${fmt3(r.sd!)} MPa → f_pk,nec = ${fmt3(fpkReq)} MPa ${r.okC ? '≤' : '>'} ${r.graute ? `f_pk,ef = ${fmt3(fe)} MPa com graute ${r.graute === 1 ? 'em todos os furos' : 'a cada dois furos'} (f_pk = ${fmt3(fpkH)}, f_pk* = ${fmt3(spec.fpks)})` : `f_pk = ${fmt3(fpkH)} MPa (f_bk ${fmt(fbkL!)}${kArg < 1 ? ', argamassa lateral −20%' : ''})`}${!r.okC && P.grautComp !== false ? ` — nem com graute em todos os furos (f_pk* = ${fmt3(spec.fpks)})` : ''}`});
+      r.checks.unshift({k: 'compressão', ok: r.okC, txt: eco ? `f_pk necessário = ${fmt3(fpkReq)} MPa (informado ${fmt(P.fpkEco)} MPa)` : `σ_d = ${fmt3(r.sd!)} MPa → f_pk,nec = ${fmt3(r.graute === 1 && fpkReq > spec.fpks! + 1e-9 ? r.fpkReqG! : fpkReq)} MPa${r.graute === 1 && fpkReq > spec.fpks! + 1e-9 ? ' (K = 2,0 na flexão fora do plano, trecho totalmente grauteado)' : ''} ${r.okC ? '≤' : '>'} ${r.graute ? `f_pk,ef = ${fmt3(fe)} MPa com graute ${r.graute === 1 ? 'em todos os furos' : 'a cada dois furos'} (f_pk = ${fmt3(fpkH)}, f_pk* = ${fmt3(spec.fpks)})` : `f_pk = ${fmt3(fpkH)} MPa (f_bk ${fmt(fbkL!)}${kArg < 1 ? ', argamassa lateral −20%' : ''})`}${!r.okC && P.grautComp !== false ? ` — nem com graute em todos os furos (f_pk* = ${fmt3(spec.fpks)}${P.flexoArmada !== false && r.fpkReqG! < fpkReq - 1e-9 ? `, f_pk,nec com K = 2,0: ${fmt3(r.fpkReqG!)}` : ''})` : ''}`});
       r.ok = r.checks.every(c => c.ok);
     }
     Object.assign(lvl, {fbkReq: eco ? reqMax : fbkL, gov: gov ? gov.p.name : null, fbkAuto, override: +ov.fbk! > 0, spec, arg: argL, lkey, nGraute: rows.filter(r => r.graute).length});
