@@ -14,7 +14,8 @@ export interface Pendencia {
   /** itens agregados (ex.: paredes sem fundação) */ itens?: {rotulo: string; valor?: string}[];
   /** parede relacionada, para "ir para" */ parede?: string;
 }
-export interface Etapa { id: EtapaId; numero: number; nome: string; resumo: string; pendencias: number; estado: 'ok' | 'pendente' | 'vazia' | 'bloqueada'; }
+export interface Etapa { id: EtapaId; numero: number; nome: string; resumo: string; pendencias: number; estado: 'ok' | 'pendente' | 'vazia' | 'bloqueada';
+  /** alguma pendência da etapa impede os entregáveis */ bloqueia?: boolean; }
 export interface Analise {
   S: any; pag: Record<string, ResultadoPaginacao>; alv: ResultadoAlvenaria | null; conc: ResultadoConcreto | null; fund: ResultadoFundacao | null;
   calculoBloqueado: string | null; etapas: Etapa[]; pendencias: Pendencia[];
@@ -165,6 +166,6 @@ export function montarEtapas(S: any, pag: Record<string, ResultadoPaginacao>, al
   return ETAPAS.map(([id, nome], i) => {
     const np = id === 'entregaveis' ? 0 : n(id);
     const estado: Etapa['estado'] = id === 'entregaveis' ? (bloqueantes ? 'bloqueada' : 'ok') : (bloqueio && i >= 2) ? 'bloqueada' : id === 'fundacoes' && (!fund || fund.empty) ? 'vazia' : np ? 'pendente' : 'ok';
-    return {id, numero: i + 1, nome, resumo: resumo[id], pendencias: np, estado};
+    return {id, numero: i + 1, nome, resumo: resumo[id], pendencias: np, estado, bloqueia: pend.some(p => p.etapa === id && p.gravidade === 'bloqueia')};
   });
 }

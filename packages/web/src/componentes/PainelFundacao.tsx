@@ -4,6 +4,7 @@
  * foi lançado, com as paredes que ficaram sem fundação.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import {Notacao} from './ui';
 import {fmt, excluirFundacao, editarFundacao, type ElementosFundacao, type TipoFundacao} from '@hxf/core';
 import {EST_TIPOS, estType, fundAutoEls, sigEstaca, type Verificacao} from '@hxf/core/motor';
 import type {Analise} from '../estado/analise';
@@ -34,7 +35,7 @@ export function PainelFundacao(p: Props) {
 }
 
 const Verificacoes = ({r}: {r: {checks?: Verificacao[]} | null | undefined}) => r?.checks?.length ? (
-  <div className="lista">{r.checks.map((c, i) => <div key={i} className={`aviso ${c.ok ? 'ok' : ''}`}>{c.k}: {c.txt}</div>)}</div>
+  <div className="lista">{r.checks.map((c, i) => <div key={i} className={`aviso ${c.ok ? 'ok' : ''}`}><Notacao t={c.k} />: <Notacao t={c.txt} /></div>)}</div>
 ) : null;
 
 function Elemento(p: Props & {tipo: TipoFundacao; o: any}) {
@@ -60,7 +61,7 @@ function Elemento(p: Props & {tipo: TipoFundacao; o: any}) {
         <Escolha rotulo="Alinhamento das estacas" valor={o.dir === 'y' ? 'y' : 'x'} opcoes={[['x', 'Horizontal (x)'], ['y', 'Vertical (y)']]} aoMudar={v => set('dir', v)} />
       </div>
       {r && <dl className="dados">
-        <dt>N_k</dt><dd className="num">{fmt(r.Rk)} kN</dd>
+        <dt>N<sub>k</sub></dt><dd className="num">{fmt(r.Rk)} kN</dd>
         <dt>Estacas</dt><dd>{r.n} lançada(s) · {r.nNeed} necessária(s)</dd>
         <dt>Estaca</dt><dd>{r.E.nome}: Ø{fmt(r.E.D)} × {fmt(r.E.L)} m · {r.E.Pa ? `${fmt(r.E.Pa)} kN` : 'capacidade não informada'}</dd>
         <dt>Bloco</dt><dd className="num">{fmt(r.a!)}×{fmt(r.b!)}×{fmt(r.h!)} cm</dd>
@@ -89,7 +90,7 @@ function Elemento(p: Props & {tipo: TipoFundacao; o: any}) {
         </Dois>
       </div>
       {r && <dl className="dados">
-        <dt>N_k</dt><dd className="num">{fmt(r.Rk)} kN</dd>
+        <dt>N<sub>k</sub></dt><dd className="num">{fmt(r.Rk)} kN</dd>
         <dt>Dimensões</dt><dd className="num">{fmt(r.B)}×{fmt(r.B)}×{fmt(r.h)} cm</dd>
         <dt>σ no solo</dt><dd className="num">{fmt(r.sigE)} kPa (adm. {fmt(Fp.sigma)})</dd>
         {r.w != null && <><dt>Recalque</dt><dd className="num">{fmt(r.w)} mm</dd></>}
@@ -115,7 +116,7 @@ function Elemento(p: Props & {tipo: TipoFundacao; o: any}) {
         {o.corrida && <Campo rotulo="Largura da sapata corrida" sufixo="cm" valor={o.Bc} vazio ph={r?.Bc ? `${fmt(r.Bc)} (auto)` : 'auto'} validar={v => v <= 0 ? 'Maior que zero' : null} aoMudar={v => set('Bc', v)} />}
       </div>
       {r && (r.corr
-        ? <dl className="dados"><dt>Carga</dt><dd>{fmt(r.N)} kN · q_k máx. {fmt(r.qk!)} kN/m</dd><dt>Sapata corrida</dt><dd>{fmt(r.Bc!)} × {fmt(r.hc!)} cm · {r.mt?.txt}</dd><dt>Baldrame</dt><dd>{r.inf?.txt} por face · {r.est?.txt}</dd></dl>
+        ? <dl className="dados"><dt>Carga</dt><dd>{fmt(r.N)} kN · q<sub>k</sub> máx. {fmt(r.qk!)} kN/m</dd><dt>Sapata corrida</dt><dd>{fmt(r.Bc!)} × {fmt(r.hc!)} cm · {r.mt?.txt}</dd><dt>Baldrame</dt><dd>{r.inf?.txt} por face · {r.est?.txt}</dd></dl>
         : <dl className="dados"><dt>Carga</dt><dd className="num">{fmt(r.N)} kN</dd><dt>Apoios</dt><dd>{r.nApoios ? `${r.nApoios} · vão máx. ${fmt(r.vmax! / 100)} m` : '—'}</dd><dt>M⁺_d / M⁻_d</dt><dd className="num">{fmt(r.Mp! / 100)} / {fmt(r.Mn! / 100)} kN·m</dd><dt>Inferior / superior</dt><dd>{r.inf?.txt} / {r.sup?.txt}</dd><dt>Estribos</dt><dd>{r.est ? r.est.txt : '—'}</dd></dl>)}
       <Verificacoes r={r} />
       <p className="vazio">A baldrame se apoia nos blocos e sapatas sob o eixo dela, ou na ponta sobre outra baldrame. Com sapata corrida, o apoio é contínuo no solo.</p>

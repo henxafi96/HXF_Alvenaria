@@ -11,7 +11,7 @@ import {
 } from '@hxf/core';
 import {Campo} from './Campos';
 
-interface Props { S: any; trocar: (N: any) => void; aoFechar: () => void; }
+interface Props { S: any; trocar: (N: any) => void; aoFechar: () => void; /** busca vinda do Ctrl K */ buscaInicial?: string; }
 
 /** valor para leitura (padrão ao lado do campo) */
 function texto(S: any, p: Premissa, v: unknown): string {
@@ -22,9 +22,9 @@ function texto(S: any, p: Premissa, v: unknown): string {
   return String(v);
 }
 
-export function Premissas({S, trocar, aoFechar}: Props) {
+export function Premissas({S, trocar, aoFechar, buscaInicial = ''}: Props) {
   const [modo, setModo] = useState<'essenciais' | 'todas'>('essenciais');
-  const [busca, setBusca] = useState('');
+  const [busca, setBusca] = useState(buscaInicial);
   const [soAlteradas, setSoAlteradas] = useState(false);
   const todas = useMemo(() => visiveis(S), [S]);
   const nAlt = todas.filter(p => alterada(S, p)).length;

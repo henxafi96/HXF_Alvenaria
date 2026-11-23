@@ -4,6 +4,7 @@
  * memorial ao clicar) e situação de cada linha.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import {comNotacao, Notacao, notacaoHtml} from './ui';
 import {Fragment, useState, type ReactNode} from 'react';
 import {fmt, premissa, valorDe, opcoesDe, alterada} from '@hxf/core';
 import type {LinhaFerro, ResultadoConcreto} from '@hxf/core/motor';
@@ -21,14 +22,14 @@ export const situacaoPadrao = (r: {ok?: boolean; pend?: boolean}) => !r.ok ? <Si
 export function Conclusao({tom, titulo, texto, acao}: {tom: Tom; titulo: string; texto?: ReactNode; acao?: ReactNode}) {
   return (
     <header className={`conclusao ${tom}`}>
-      <div><h1>{titulo}</h1>{texto && <p>{texto}</p>}</div>
+      <div><h1>{comNotacao(titulo)}</h1>{texto && <p>{comNotacao(texto)}</p>}</div>
       {acao}
     </header>
   );
 }
 
 export function Cartoes({itens}: {itens: {valor: ReactNode; rotulo: string; tom?: Tom}[]}) {
-  return <div className="sinteses">{itens.map(c => <div key={c.rotulo} className={`sintese ${c.tom ?? ''}`}><strong className="num">{c.valor}</strong><span>{c.rotulo}</span></div>)}</div>;
+  return <div className="sinteses">{itens.map(c => <div key={c.rotulo} className={`sintese ${c.tom ?? ''}`}><strong className="num">{c.valor}</strong><span>{comNotacao(c.rotulo)}</span></div>)}</div>;
 }
 
 /** faixa com as premissas que governam o resultado e o atalho para mudá-las */
@@ -43,7 +44,7 @@ export function PremissasUsadas({S, ids, aoEditar}: {S: any; ids: string[]; aoEd
   return (
     <div className="premissas-usadas" aria-label="Premissas usadas">
       <span className="rotulo">Premissas usadas</span>
-      {itens.map(p => <span key={p.id} className={`chip ${alterada(S, p) ? 'alterada' : ''}`} title={p.norma}>{p.rotulo.split(' (')[0]}: <b>{txt(p)}</b></span>)}
+      {itens.map(p => <span key={p.id} className={`chip ${alterada(S, p) ? 'alterada' : ''}`} title={p.norma}><Notacao t={p.rotulo.split(' (')[0]} />: <b><Notacao t={txt(p)} /></b></span>)}
       <button type="button" className="bt-link" onClick={aoEditar}>Editar premissas</button>
     </div>
   );
@@ -85,7 +86,7 @@ export function Tabela<T>({titulo, nota, linhas, colunas, chave, atencao, memori
         : (
           <div className="rolagem">
             <table className="ct">
-              <thead><tr>{cols.map(c => <th key={c.t} className={c.num ? 'num' : undefined}>{c.t}</th>)}</tr></thead>
+              <thead><tr>{cols.map(c => <th key={c.t} className={c.num ? 'num' : undefined}><Notacao t={c.t} /></th>)}</tr></thead>
               <tbody>
                 {vis.map((r, i) => {
                   const k = chave(r, i), on = abertos.has(k);
@@ -94,7 +95,7 @@ export function Tabela<T>({titulo, nota, linhas, colunas, chave, atencao, memori
                       <tr className={memorial ? 'clicavel' : undefined} aria-expanded={memorial ? on : undefined} tabIndex={memorial ? 0 : undefined}
                         onClick={() => memorial && setAbertos(s => { const n = new Set(s); if (n.has(k)) n.delete(k); else n.add(k); return n; })}
                         onKeyDown={e => { if (memorial && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); (e.currentTarget as HTMLElement).click(); } }}>
-                        {cols.map(c => <td key={c.t} className={c.num ? 'num' : undefined}>{c.v(r)}</td>)}
+                        {cols.map(c => <td key={c.t} className={c.num ? 'num' : undefined}>{comNotacao(c.v(r))}</td>)}
                       </tr>
                       {on && memorial && <tr className="memorial"><td colSpan={cols.length}>{memorial(r)}</td></tr>}
                     </Fragment>
@@ -113,8 +114,8 @@ export function Tabela<T>({titulo, nota, linhas, colunas, chave, atencao, memori
 export function MemoChecks({memo, checks}: {memo?: string[]; checks?: {k: string; ok: boolean; txt: string; arm?: boolean}[]}) {
   return (
     <div className="memo">
-      {(memo ?? []).map((m, i) => <div key={i} dangerouslySetInnerHTML={{__html: m}} />)}
-      {(checks ?? []).map((c, i) => <div key={'c' + i} className={c.ok ? (c.arm ? 'arm' : 'ok') : 'nok'}>{c.ok ? (c.arm ? '◐' : '✓') : '✗'} <b>{c.k}</b>: {c.txt}</div>)}
+      {(memo ?? []).map((m, i) => <div key={i} dangerouslySetInnerHTML={{__html: notacaoHtml(m)}} />)}
+      {(checks ?? []).map((c, i) => <div key={'c' + i} className={c.ok ? (c.arm ? 'arm' : 'ok') : 'nok'}>{c.ok ? (c.arm ? '◐' : '✓') : '✗'} <b><Notacao t={c.k} /></b>: <Notacao t={c.txt} /></div>)}
     </div>
   );
 }
@@ -131,7 +132,7 @@ export function QuadroFerros({titulo, bars, resumo, trel, anc}: {titulo: string;
         <table className="ct">
           <thead><tr><th>Elemento</th><th>Pos.</th><th>Aço</th><th>Bitola</th><th className="num">Quant.</th><th className="num">Comp. unit. (cm)</th><th className="num">Comp. total (m)</th><th>Observação</th></tr></thead>
           <tbody>
-            {bars.map((r, i) => <tr key={i}><td>{r.el}</td><td>{r.pos}</td><td>{r.aco}</td><td>Ø{d(r.phi)}</td><td className="num">{r.n}</td><td className="num">{r.comp}</td><td className="num">{fmt(r.tot)}</td><td>{r.obs}</td></tr>)}
+            {bars.map((r, i) => <tr key={i}><td>{r.el}</td><td>{r.pos}</td><td>{r.aco}</td><td>Ø{d(r.phi)}</td><td className="num">{r.n}</td><td className="num">{r.comp}</td><td className="num">{fmt(r.tot)}</td><td><Notacao t={r.obs} /></td></tr>)}
             {(trel ?? []).map((t, i) => <tr key={'t' + i}><td>{t.el}</td><td>—</td><td>CA-60</td><td>{t.nome}</td><td className="num">{t.n}</td><td className="num">{Math.ceil(t.comp)}</td><td className="num">{fmt(t.m)}</td><td>treliça</td></tr>)}
           </tbody>
         </table>
@@ -143,7 +144,7 @@ export function QuadroFerros({titulo, bars, resumo, trel, anc}: {titulo: string;
       {anc?.length ? <>
         <h3 style={{marginTop: 16}}>Ancoragem e emendas <small className="vazio">NBR 6118, 9.4.2 e 9.5.2</small></h3>
         <table className="ct" style={{maxWidth: 760}}>
-          <thead><tr><th>Bitola</th><th className="num">ℓ_b boa aderência (cm)</th><th className="num">ℓ_b má aderência</th><th className="num">ℓ_b,nec com gancho</th><th className="num">traspasse 50%</th><th className="num">traspasse 100%</th></tr></thead>
+          <thead><tr><th>Bitola</th><th className="num">ℓ<sub>b</sub> boa aderência (cm)</th><th className="num">ℓ<sub>b</sub> má aderência</th><th className="num">ℓ<sub>b,nec</sub> com gancho</th><th className="num">traspasse 50%</th><th className="num">traspasse 100%</th></tr></thead>
           <tbody>{anc.map((a) => <tr key={a.d}><td>Ø{d(a.d)}</td><td className="num">{a.lb}</td><td className="num">{a.lbm}</td><td className="num">{a.lbg}</td><td className="num">{a.l50}</td><td className="num">{a.l100}</td></tr>)}</tbody>
         </table>
       </> : null}
