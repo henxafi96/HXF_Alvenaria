@@ -22,7 +22,7 @@ export function PaginaAlvenaria({A, S, trocar, irPara, aoParede}: PropsPagina) {
   const [confirmarCis, setConfirmarCis] = useState(false);
   if (!R) return (
     <div className="resultado">
-      <Conclusao tom="info" titulo="Dimensionamento da alvenaria indisponível" texto={A.calculoBloqueado ?? 'Lance paredes estruturais e lajes para dimensionar.'} />
+      <Conclusao etapa="Etapa 3 de 6 · Alvenaria estrutural · NBR 16868-1" tom="info" titulo="Dimensionamento da alvenaria indisponível" texto={A.calculoBloqueado ?? 'Lance paredes estruturais e lajes para dimensionar.'} />
       <Materiais Q={Q} eco={eco} />
     </div>
   );
@@ -100,7 +100,7 @@ export function PaginaAlvenaria({A, S, trocar, irPara, aoParede}: PropsPagina) {
 
   return (
     <div className="resultado">
-      <Conclusao tom={tom} titulo={titulo} texto={texto} acao={vergasAj.length || canaletasAj.length ? <>
+      <Conclusao etapa="Etapa 3 de 6 · Alvenaria estrutural · NBR 16868-1" tom={tom} titulo={titulo} texto={texto} acao={vergasAj.length || canaletasAj.length ? <>
         {vergasAj.length ? <button type="button" className="bt-principal" onClick={() => setConfirmar(true)}>Aplicar sugestões de vergas</button> : null}
         {canaletasAj.length ? <button type="button" className="bt-principal" onClick={() => setConfirmarCis(true)}>Aplicar canaletas</button> : null}
       </> : undefined} />

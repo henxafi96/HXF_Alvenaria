@@ -79,8 +79,24 @@ function NivelDoElemento({p, lista, tipo, o}: {p: P; lista: 'walls' | 'slabs' | 
     aoMudar={v => mudar(p, lista, x => vincularNivel(x, tipo, p.pav.niveis.find(n => n.id === v) ?? null, p.C))} />;
 }
 
+/** aba do painel da parede: fica a última escolhida ao trocar de parede */
+type AbaParede = 'geometria' | 'vaos' | 'resultado';
+let abaParede: AbaParede = 'geometria';
+/** abas acessíveis (setas trocam de aba) */
+function Abas<T extends string>({abas, ativa, aoMudar, rotulo}: {abas: [T, string][]; ativa: T; aoMudar: (a: T) => void; rotulo: string}) {
+  return (
+    <div role="tablist" aria-label={rotulo} className="abas">
+      {abas.map(([k, r], i) => (
+        <button key={k} type="button" role="tab" id={`aba-${k}`} aria-selected={k === ativa} tabIndex={k === ativa ? 0 : -1} onClick={() => aoMudar(k)}
+          onKeyDown={e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { e.preventDefault(); const n = abas[(i + d + abas.length) % abas.length]![0]; aoMudar(n); (e.currentTarget.parentElement?.querySelector(`#aba-${n}`) as HTMLElement | null)?.focus(); } }}>{r}</button>
+      ))}
+    </div>
+  );
+}
 function PainelParede(p: P) {
   const {pav, C, R, A, id} = p;
+  const [aba, setAbaBruta] = useState<AbaParede>(abaParede);
+  const setAba = (a: AbaParede) => { abaParede = a; setAbaBruta(a); };
   const w = pav.walls.find(x => x.id === id)!, ved = w.kind === 'vedacao';
   const l = R.lines.find(x => x.ids.includes(id)) ?? null;
   const ju = (w as any).junta as number | null | undefined;
@@ -99,7 +115,8 @@ function PainelParede(p: P) {
   };
   return <>
     <Titulo nome={`Parede ${w.name}`} tag={ved ? 'vedação' : 'estrutural'} alerta={ved} />
-    <div className="form">
+    <Abas rotulo="Seções da parede" ativa={aba} aoMudar={setAba} abas={[['geometria', 'Geometria'], ['vaos', `Vãos e graute (${ops.length + grs.length})`], ['resultado', 'Resultado']]} />
+    {aba === 'geometria' && <div className="form" role="tabpanel" aria-labelledby="aba-geometria">
       <Dois>
         <Campo rotulo="Nome" texto valor={w.name} aoMudar={v => set('name', v)} />
         <Escolha rotulo="Tipo" valor={ved ? 'vedacao' : 'estrutural'} opcoes={[['estrutural', 'Estrutural'], ['vedacao', 'Vedação']]} aoMudar={v => set('kind', v)} />
@@ -118,7 +135,14 @@ function PainelParede(p: P) {
       {!ved && <Escolha rotulo="Viga de concreto no respaldo" valor={String(+(w.vr as any) || 0)} opcoes={[['0', 'Não (cinta de blocos)'], ['1', 'Sim · 1 fiada'], ['2', 'Sim · 2 fiadas']]} aoMudar={v => set('vr', +v)} />}
       <Campo rotulo="Vigas intermediárias (fiadas)" texto vazio valor={(w.vi as string) ?? ''} ph="ex.: 12 ou 6, 12" aoMudar={fiadas('vi')} />
       {!ved && <Campo rotulo="Fiadas de canaleta lançadas" texto vazio valor={(w.cf as string) ?? ''} ph="ex.: 7 ou 4, 10" aoMudar={fiadas('cf')} />}
-    </div>
+      <section className="cartao" aria-label="Ajustes finos">
+        <div className="rotulo">Ajustes finos</div>
+        <Campo rotulo="Junta vertical entre blocos" sufixo="cm" valor={ju} vazio ph={`${fmt(C.joint)} (padrão)`}
+          validar={v => (v != null && v < 0 ? 'A junta não pode ser negativa' : null)} aoMudar={v => set('junta', v)} />
+        {ju != null && avisoJunta(ju) && <Aviso>{avisoJunta(ju)}</Aviso>}
+      </section>
+    </div>}
+    {aba === 'vaos' && <div className="form" role="tabpanel" aria-labelledby="aba-vaos">
     <section className="cartao">
       <div className="rotulo">Aberturas ({ops.length})</div>
       <div className="lista">
@@ -139,13 +163,8 @@ function PainelParede(p: P) {
         <div className="acoes"><button type="button" className="bt-secundario" onClick={() => adicionar('graute')}>+ Ponto de graute</button></div>
       </section>
     )}
-    <section className="cartao" aria-label="Ajustes finos">
-      <div className="rotulo">Ajustes finos</div>
-      <Campo rotulo="Junta vertical entre blocos" sufixo="cm" valor={ju} vazio ph={`${fmt(C.joint)} (padrão)`}
-        validar={v => (v != null && v < 0 ? 'A junta não pode ser negativa' : null)} aoMudar={v => set('junta', v)} />
-      {ju != null && avisoJunta(ju) && <Aviso>{avisoJunta(ju)}</Aviso>}
-    </section>
-    {l && <ResultadoParede l={l} A={A} />}
+    </div>}
+    {aba === 'resultado' && <div className="form" role="tabpanel" aria-labelledby="aba-resultado">{l ? <ResultadoParede l={l} A={A} /> : <p className="vazio">Sem resultado ainda.</p>}</div>}
     <div className="acoes"><Excluir p={p} tipo="parede" rotulo="parede" /></div>
   </>;
 }
