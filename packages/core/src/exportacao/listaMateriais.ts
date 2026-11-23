@@ -116,6 +116,8 @@ export function listaDeMateriais(E: EntradaEntregaveis): ItemLM[] {
     + (fund?.sapatas ?? []).reduce((a: number, x) => a + (x.vol || 0), 0)
     + (fund?.beams ?? []).reduce((a: number, x) => a + (x.vol || 0) + (x.volC || 0), 0);
   if (volOutros > 0) outros.push(concreto(fckF, volOutros));
+  // lastro de concreto magro de 5 cm sob blocos e sapatas (NBR 6122:2022, 7.7.3 e 8.5.5), calculado em fundAll
+  if (fund?.lastro) outros.push({desc: 'CONCRETO MAGRO PARA LASTRO SOB BLOCOS E SAPATAS (ESPESSURA 5 CM)', q: [{v: fund.lastro * 0.05, un: 'm³', casas: 2}]});
   const acoFund = [...(fund?.bars ?? []), ...arranquesDoTerreo(E)];
   if (els.radiers?.length) radier.push(...itensDeAco(acoFund)); else outros.push(...itensDeAco(acoFund));
   secao('FUNDAÇÕES', [['RADIER', radier], ['ELEMENTOS DE FUNDAÇÃO', outros]]);
