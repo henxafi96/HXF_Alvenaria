@@ -77,14 +77,19 @@ describe('número máximo de rodadas (revisor, 23/11/2026)', () => {
   it('padrão 3; o usuário escolhe entre 2 e 10; aviso com o máximo escolhido quando o graute ainda muda', () => {
     const r6 = alto({}, 10);   // 11 pavimentos: converge na 4ª rodada
     expect(r6.rodadasPortico).toBe(3);
-    expect(r6.warnings.some((w: string) => /ainda mudou na rodada 3 \(máximo das premissas\)/.test(w))).toBe(true);
+    expect(r6.warnings.some((w: string) => /ainda mudou na rodada 3 \(máximo das premissas: 3\)/.test(w))).toBe(true);
     const r10 = alto({rodadasPorticoMax: 10}, 10);
-    expect(r10.rodadasPortico).toBe(4); expect(r10.warnings.some((w: string) => /rodada/.test(w))).toBe(false);
+    expect(r10.rodadasPortico).toBe(4); expect(r10.warnings.some((w: string) => /Pórtico equivalente/.test(w))).toBe(false);
     expect(alto({rodadasPorticoMax: 1}, 10).rodadasPortico).toBe(2);   // mínimo 2
   });
-  it('graute que alterna entre duas soluções: para no ciclo, com aviso', () => {
+  it('última rodada sem tirar graute (revisor, 23/11/2026): o ciclo do prédio de 15 pavimentos converge', () => {
+    // antes: o graute alternava entre duas soluções até a 10ª rodada; agora, detectado o ciclo, a rodada seguinte mantém
+    // a união das duas soluções e a rigidez assumida bate com a calculada
     const r = alto({rodadasPorticoMax: 10}, 14);
     expect(r.rodadasPortico).toBeLessThan(10);
-    expect(r.warnings.some((w: string) => /alterna entre duas soluções/.test(w))).toBe(true);
+    expect(r.warnings.some((w: string) => /graute da rodada anterior foi mantido .* alternava entre duas soluções/.test(w))).toBe(true);
+    expect(r.warnings.some((w: string) => /ainda mudou/.test(w))).toBe(false);
+    const mant = r.levels.flatMap((lv: any) => lv.rows.filter((x: any) => x.grauteMantido));
+    expect(mant.length).toBeGreaterThan(0); expect(mant.every((x: any) => x.graute > 0)).toBe(true);
   });
 });
