@@ -1,11 +1,12 @@
 /**
  * Esbeltez máxima (NBR 16868-1:2020; Bastos, Tabela 20), decisão do revisor de 23/11/2026:
- * λ = h_ef/t ≤ 24 na alvenaria não armada e ≤ 30 no trecho com armadura vertical de cálculo.
+ * λ = h_ef/t ≤ 24 na alvenaria não armada e ≤ 30 no trecho com armadura vertical de cálculo. Trecho com 24 < λ ≤ 30 sem
+ * armadura de cálculo passa a armado com a mínima do 12.2 (0,10 %·t por metro).
  * Valores de referência: 360/14 = 25,71 (entre 24 e 30).
  */
 import {describe, expect, it} from 'vitest';
 import {readFileSync} from 'node:fs';
-import {esbeltezMaxima} from '../src';
+import {armaduraMinimaParede, esbeltezMaxima} from '../src';
 import * as N from '../src/motor/index';
 
 describe('esbeltezMaxima', () => {
@@ -13,6 +14,9 @@ describe('esbeltezMaxima', () => {
     expect(esbeltezMaxima({})).toBe(24);
     expect(esbeltezMaxima({armada: true})).toBe(30);
     expect(esbeltezMaxima({terrea9: true})).toBe(30);
+  });
+  it('mínima do 12.2: 0,10 %·t·100 → t = 14: 1,40 cm²/m; t = 19: 1,90 cm²/m', () => {
+    expect(armaduraMinimaParede(14)).toBeCloseTo(1.4, 12); expect(armaduraMinimaParede(19)).toBeCloseTo(1.9, 12);
   });
 });
 
@@ -35,8 +39,15 @@ describe('no motor: sobrado com pé-direito de 360 cm (λ = 360/14 = 25,7 nos tr
       expect(esb(r).ok).toBe(true); expect(esb(r).txt).toMatch(/≤ 30 \(alvenaria armada/);
     }
   });
-  it('vento V0 = 35 m/s: sem armadura vertical de cálculo, o limite fica 24 e o trecho não atende', () => {
-    for (const r of rodar({V0: 35})) { expect(r.checks.some((c: any) => c.arm)).toBe(false); expect(esb(r).ok).toBe(false); expect(esb(r).txt).toMatch(/≤ 24/); }
+  it('vento V0 = 35 m/s: sem armadura vertical de cálculo, o trecho passa a armado com a mínima do 12.2 (0,10 %·14·100 = 1,40 cm²/m → Ø10 a cada 55 cm)', () => {
+    // Ø10: 0,785 cm² / 1,40 cm²/m = 56,1 cm → 55 cm (múltiplo de 5); Ø8 daria 35,9 cm, abaixo de 40 cm
+    const rs = rodar({V0: 35}); expect(rs.length).toBeGreaterThan(0);
+    for (const r of rs) {
+      expect(r.checks.some((c: any) => c.k === 'tração (vento fora do plano)' && c.arm)).toBe(false);
+      expect(esb(r).ok).toBe(true); expect(esb(r).arm).toBe(true);
+      expect(r.armEsbeltez).toMatchObject({sp: 55, barra: 'Ø10 a cada 55 cm'}); expect(r.armEsbeltez.AsM).toBeCloseTo(1.4, 12);
+      expect(r.foraBar).toBe('Ø10 a cada 55 cm'); expect(esb(r).txt).toMatch(/mínima do 12\.2/);
+    }
   });
   it('chave desligada (0.11.0): 24 mesmo no trecho armado', () => {
     for (const r of rodar({V0: 45, esbeltezArmada: false})) expect(esb(r).ok).toBe(false);

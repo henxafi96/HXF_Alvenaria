@@ -17,7 +17,7 @@ import {armaduraJuntasVigaParede, armaduraVigaParede, bracoVigaParede, ehVigaPar
 import {aberturaDesprezivel, encontroAmarrado, interacaoEntreGrupos, verificarInterfaceGrupo, type InterfaceGrupo} from '../alvenaria/grupos';
 import {RODADAS_PORTICO_PADRAO, resolverPorticos, resolverPorticosTorcao, type BarraPortico, type CasoTorcao, type EsforcosBarra, type NoPortico, type PlanoPortico} from '../alvenaria/portico';
 import {alturaEfetiva, comprimentoMinimoTravamento, esbeltezMaxima} from '../alvenaria/compressao';
-import {paredeDoBloco, areaBarra, areaGrauteCanaleta, areaGrauteFuro, verificarAncoragemApoio, verificarArmaduraMaxima, verificarArmaduraMinimaParede, verificarCobrimento, verificarDiametro, verificarEspacoEntreBarras, type VerifDetalhe} from '../alvenaria/detalhamento';
+import {paredeDoBloco, areaBarra, armaduraMinimaParede, areaGrauteCanaleta, areaGrauteFuro, verificarAncoragemApoio, verificarArmaduraMaxima, verificarArmaduraMinimaParede, verificarCobrimento, verificarDiametro, verificarEspacoEntreBarras, type VerifDetalhe} from '../alvenaria/detalhamento';
 import {DILATACAO_MAXIMA, espacamentoMaximoJuntaControle, lerBarraTexto, taxaArmaduraHorizontal} from '../alvenaria/juntas';
 import {armaduraCisalhamento, escolherArmaduraHorizontal, escolherEstribo, fiadasCisalhamento, fiadasSemCanaleta, type EstriboAlvenaria, type ResultadoCisalhamento} from '../alvenaria/cisalhamento';
 import {FAMILIES, floorHeight, inRect, lineAt, onLine, stairInfo, type AberturaLinha, type InfoEscada, type Linha} from './paginacao';
@@ -401,6 +401,7 @@ export interface LinhaVerif {
   fora?: {w: number; Mk: number; sc: number; tens: number; ftd: number; AsM: number; sp: number | null;
     /** armadura necessária (cm²/m), antes da mínima do 12.2; AsM é a armadura a dispor */ AsNec?: number} | null; foraBar?: string;
   /** platibanda acima da laje que trava a parede: altura (cm), nível da laje (cm), esbeltez e vento em balanço */
+  /** trecho armado só para a esbeltez (24 < λ ≤ 30): armadura vertical mínima do 12.2 */ armEsbeltez?: {AsM: number; sp: number; barra: string};
   plat?: {hp: number; laje: number; lam: number; w: number; Mk: number; tens: number; ftd: number; AsM: number; sp: number | null} | null; platBar?: string;
   plano?: {V: number; M: number; tau: number; fvd: number; fvk: number; sc: number; st: number; ftd: number; As: number;
     /** pórtico equivalente: força normal do efeito de pórtico por metro de trecho (kN/m) */ N?: number; portico?: boolean;
@@ -1164,6 +1165,8 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
       const gMin = eco ? 0 : P._grauteMin?.[`${li}|${r.p.key}`] ?? 0;
       if (gMin > (r.graute ?? 0)) { r.graute = gMin; r.grauteMantido = true; }
       // esbeltez do trecho armado: λ ≤ 30 quando ele leva armadura vertical de cálculo (esbeltezMaxima, decisão de 23/11/2026)
+      if (r.armEsbeltez && r.foraBar === r.armEsbeltez.barra) delete r.foraBar;
+      delete r.armEsbeltez;
       if (P.esbeltezArmada !== false) {
         const vert = (k: string) => r.checks!.some(c => c.k === k && c.arm);
         const terrea9 = nPav === 1 && r.p.t <= 0.095;
@@ -1172,7 +1175,16 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
           if (c.ok || (c.k !== 'esbeltez' && c.k !== 'platibanda: esbeltez')) continue;
           const arm = c.k === 'esbeltez' ? armP : armPl, lamC = c.k === 'esbeltez' ? r.lam! : r.plat?.lam;
           const lim = esbeltezMaxima({terrea9, armada: arm});
-          if (arm && lamC != null && lamC <= lim + 1e-9) { c.ok = true; c.txt = c.txt.replace(/≤ 24\b/, '≤ 30') + ' (alvenaria armada: limite de 30, NBR 16868-1)'; }
+          if (lamC == null || lamC > 30 + 1e-9) continue;
+          if (arm && lamC <= lim + 1e-9) { c.ok = true; c.txt = c.txt.replace(/≤ 24\b/, '≤ 30') + ' (alvenaria armada: limite de 30, NBR 16868-1)'; continue; }
+          // trecho sem armadura vertical de cálculo com 24 < λ ≤ 30 (decisão do revisor, 23/11/2026): passa a alvenaria
+          // armada com a armadura vertical mínima do 12.2, 0,10 %·t por metro (armaduraMinimaParede)
+          const AsM = armaduraMinimaParede(r.p.t * 100), bar = BARS_ALVENARIA.find(b => b.A / AsM * 100 >= 40) || BARS_ALVENARIA[BARS_ALVENARIA.length - 1]!;
+          const sp = Math.min(120, Math.floor(bar.A / AsM * 100 / 5) * 5), txtBar = `Ø${String(bar.d).replace('.', ',')} a cada ${sp} cm`;
+          if (c.k === 'esbeltez') { if (!r.foraBar) r.foraBar = txtBar; r.armEsbeltez = {AsM, sp, barra: txtBar}; }
+          else if (!r.platBar) r.platBar = txtBar;
+          c.ok = true; c.arm = true;
+          c.txt = c.txt.replace(/≤ 24\b/, '≤ 30') + ` → armar com a mínima do 12.2 (0,10 %·t = ${fmt(AsM)} cm²/m): ${txtBar}`;
         }
       }
       const fe = r.graute ? fpkH + r.graute * (spec.fpks - fpkH) : fpkH;
