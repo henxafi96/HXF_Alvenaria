@@ -93,6 +93,10 @@ export function barrasHorizontais(l: Linha, el: string, opc: {inicio: number; es
     const txt: string = item.rec?.r?.sol?.txt ?? '', bb = lerBarra(txt);
     if (!bb) { if (txt) notas.push(`${nome} em ${fmt(o.pos)}: ${txt}, comprimento ${fmt(o.w + 2 * opc.apoio)} cm.`); return; }
     brutas.push({tipo, k, a: o.pos - opc.apoio, b: o.pos + o.w + opc.apoio, extA: 0, extB: 0, n: bb.n, phi: bb.phi, comp: o.w + 2 * opc.apoio});
+    // barra superior da verga para o momento negativo do vento (pórtico equivalente, item 13), na mesma canaleta
+    const sup = (item.rec as {vento?: {sup?: {modo: string; txt: string}}} | undefined)?.vento?.sup;
+    const bs = sup?.modo === 'barra' ? lerBarra(sup.txt) : null;
+    if (bs) { brutas.push({tipo, k, a: o.pos - opc.apoio, b: o.pos + o.w + opc.apoio, extA: 0, extB: 0, n: bs.n, phi: bs.phi, comp: o.w + 2 * opc.apoio}); notas.push(`${nome} em ${fmt(o.pos)}: ${sup!.txt} (momento negativo do vento).`); }
     // estribos de um ramo da verga de 2 ou mais fiadas (NBR 16868-1, 11.4.3), ao longo do vão livre, dentro dos furos;
     // comprimento: altura da verga menos 2 × 1,5 cm de cobrimento (9.1) mais dois ganchos de max(5 cm, 10φ)
     const est = (item.rec?.r as {est?: {phi: number; s: number; txt: string}} | undefined)?.est;

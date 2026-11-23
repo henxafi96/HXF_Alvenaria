@@ -29,7 +29,8 @@ describe('vergas de alvenaria armada', () => {
     }
   });
   it('1 fiada com τ_vd > f_vd na barra mínima: mais A_s no lugar de subir para 2 fiadas (Bastos 10.5.4, ex. 2)', () => {
-    const novo = vergas(rodar('casa-29')), velho = vergas(rodar('casa-29', {cisalhamentoArmado: false}));
+    // sem o vento do pórtico equivalente (item 13), que soma esforços às vergas: aqui só o efeito do cisalhamento armado
+    const novo = vergas(rodar('casa-29', {porticos: false})), velho = vergas(rodar('casa-29', {cisalhamentoArmado: false, porticos: false}));
     const p6 = (L: any[]) => L.find((v: any) => v.name.startsWith('P 76×220'));
     expect(p6(velho).rec.n).toBe(2); expect(p6(novo).rec.n).toBe(1);
     expect(p6(novo).rec.r.sol.txt).toBe('2Ø8 CA-50'); expect(p6(novo).rec.r.tau).toBeLessThanOrEqual(p6(novo).rec.r.fvd + 1e-9);
@@ -109,6 +110,7 @@ describe('canaletas armadas ao cisalhamento no plano', () => {
     const {S, RES, C} = rodarTudo('sobrado-blc39', VENTO, S => { S.config.barraCinta = '1Ø6,3'; for (const f of S.floors) for (const w of f.walls) { const p = pedir.get(f.id + '|' + w.id); if (p) w.cf = [...p].join(', '); } });
     const aco = acoDasParedes({S, pag: RES, alv: C}), r = linhas(C)[0];
     const a: any = aco.get(r.f.id + '|' + r.p.l.key), j = r.plano.canaletas.fiadas[0];
-    expect(a.horizontais.filter((b: any) => b.tipo === 'cinta' && b.k === j - 1).every((b: any) => b.phi === r.plano.hor.phi)).toBe(true);
+    // com vários trechos na linha, a fiada leva a maior barra pedida entre eles (nunca a de 6,3 da configuração)
+    expect(a.horizontais.filter((b: any) => b.tipo === 'cinta' && b.k === j - 1).every((b: any) => b.phi >= r.plano.hor.phi && b.phi > 6.3)).toBe(true);
   });
 });
