@@ -40,7 +40,7 @@ const titulo = () => js('return document.title');
 const tecla = (k, shift = false) => js(`document.body.dispatchEvent(new KeyboardEvent('keydown', {key: arguments[0], ctrlKey: true, shiftKey: arguments[1], bubbles: true}))`, k, shift);
 // menu Arquivo do cabeçalho (Radix DropdownMenu): abre no pointerdown do botão e fecha com Esc; os recentes são itens
 // com o caminho no title
-const abrirArquivo = () => js(`const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === 'Arquivo'); b.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true, button: 0, pointerType: 'mouse'}));`);
+const abrirArquivo = async () => { await esperar('botão Arquivo', `return [...document.querySelectorAll('button')].some(x => x.textContent.trim() === 'Arquivo')`); await js(`const b = [...document.querySelectorAll('button')].find(x => x.textContent.trim() === 'Arquivo'); b.dispatchEvent(new PointerEvent('pointerdown', {bubbles: true, cancelable: true, button: 0, pointerType: 'mouse'}));`); };
 const fecharMenu = () => js(`document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))`);
 const recentes = async () => { await abrirArquivo(); await esperar('menu aberto', `return document.querySelectorAll('[role=menuitem]').length > 0`); const l = await js(`return [...document.querySelectorAll('[role=menuitem][title]')].map(x => x.title)`); await fecharMenu(); return l; };
 const escolherRecente = async c => { await abrirArquivo(); await esperar('menu aberto', `return document.querySelectorAll('[role=menuitem]').length > 0`); await js(`[...document.querySelectorAll('[role=menuitem][title]')].find(x => x.title === arguments[0]).click()`, c); };
