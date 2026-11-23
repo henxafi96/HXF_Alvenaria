@@ -11,6 +11,7 @@
 import {fmt} from '../unidades';
 import {FBK_COMERCIAIS, TABELA_3_2, especificacao, faixaArgamassa} from '../alvenaria/materiais';
 import {armaduraParedeArmada, armaduraTracaoFlexao, balancoAba, fatorK, momentoSegundaOrdem, secaoComAbas, type Aba} from '../alvenaria/flexocompressao';
+import {verificarCargaConcentrada} from '../alvenaria/concentradas';
 import {paredeDoBloco, areaBarra, areaGrauteCanaleta, areaGrauteFuro, verificarAncoragemApoio, verificarArmaduraMaxima, verificarArmaduraMinimaParede, verificarCobrimento, verificarDiametro, verificarEspacoEntreBarras, type VerifDetalhe} from '../alvenaria/detalhamento';
 import {DILATACAO_MAXIMA, espacamentoMaximoJuntaControle, lerBarraTexto, taxaArmaduraHorizontal} from '../alvenaria/juntas';
 import {armaduraCisalhamento, escolherArmaduraHorizontal, escolherEstribo, fiadasCisalhamento, fiadasSemCanaleta, type EstriboAlvenaria, type ResultadoCisalhamento} from '../alvenaria/cisalhamento';
@@ -159,6 +160,11 @@ export interface ParamCalc {
    * Ausente = ligado; false só reproduz o critério da 0.11.0 (t·L³/12, testes de equivalência).
    */
   abasContraventamento?: boolean;
+  /**
+   * coxins pela NBR 16868-1, 11.2.4 (lote 4): σ_d com a tensão já aplicada à parede e k = √(A2/A1) ≤ 2,0 no coxim
+   * grauteado. Ausente = ligado; false só reproduz o critério da 0.11.0 (1,2·f_pk* / γm, sem a tensão prévia).
+   */
+  concentradaNbr?: boolean;
   [k: string]: unknown;
 }
 /** nome usado pelo módulo de concreto */
@@ -335,7 +341,8 @@ export interface ContravergaAlvenaria {
   /** a contraverga é sempre de alvenaria armada (campo existe só nas vergas) */ concreto?: undefined;
 }
 /** coxim sob o apoio de viga aérea (nomes do pavimento, da viga e da parede) */
-export interface Coxim { floor: string; beam: string; line: string; Rk: number; Rd: number; sd: number; lim: number; ok: boolean; }
+export interface Coxim { floor: string; beam: string; line: string; Rk: number; Rd: number; sd: number; lim: number; ok: boolean;
+  /** NBR 16868-1, 11.2.4: tensão só da carga concentrada, tensão prévia na parede, fator k e áreas A1 e A2 (cm²) */ sc?: number; sigma0?: number; k?: number; A1?: number; A2?: number; }
 /** vento e desaprumo por nível */
 export interface NivelMeta {
   i: number; name: string; f: Pavimento; z0: number; z1: number; Fx?: number; Fy?: number;
@@ -845,10 +852,29 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
     const cisDe = (fiadas: number): OpcCisalhamento | undefined => P.cisalhamentoArmado === false ? undefined : ({fiadas, fpk: fpkG, fgk: eco ? 15 : specAt(L.i).fgk ?? 15, passo: C.grid});
     // coxins: tensão de contato sob o apoio da viga ≤ 1,2·f_pk*/γm (NBR 16868-1, cargas concentradas)
     for (const pl of F.pts) {
-      const Rd = g * (pl.G + pl.Q), A1 = (pl.b / 100) * (pl.l.t / 100), sd = Rd / A1 / 1000, lim = 1.2 * fpkG / gm;
+      const Rd = g * (pl.G + pl.Q), A1 = (pl.b / 100) * (pl.l.t / 100);
+      let sd = Rd / A1 / 1000, lim = 1.2 * fpkG / gm, extra: Partial<Coxim> = {};
+      if (P.concentradaNbr !== false) {
+        // NBR 16868-1, 11.2.4: tensão prévia na parede, média no comprimento do coxim (decisão do revisor, 22/11/2026):
+        // cargas de cima e as do pavimento nas faixas de BIN cm sob o coxim, sem a própria carga concentrada; e A2
+        // crescendo ao longo da parede o menor entre o espraiamento a 45° na altura do coxim, a região grauteada
+        // (comprimento do coxim) e a distância até a ponta da parede ou uma abertura
+        const l = pl.l, tl = tot.get(l), o = F.own.get(l), nB = o?.n ?? 1, bin = (d: number) => Math.max(0, Math.min(nB - 1, Math.floor((d + l.t / 2) / BIN)));
+        const i0 = bin(pl.d - C.coximL / 2), i1 = bin(pl.d + C.coximL / 2);
+        let carga = 0;
+        for (let i = i0; i <= i1; i++) carga += (tl ? tl.Cg[i]! + tl.Cq[i]! : 0) + (o ? o.G[i]! + o.Q[i]! : 0);
+        carga -= pl.G + pl.Q;
+        const sigma0 = g * Math.max(0, carga) / ((i1 - i0 + 1) * BIN / 100) / (l.t / 100) / 1000;
+        const a = pl.d - pl.b / 2, b = pl.d + pl.b / 2;
+        const esq = Math.max(-l.t / 2, ...l.ops.filter(op => op.pos + op.w <= a + 1).map(op => op.pos + op.w));
+        const dir = Math.min(l.L + l.t / 2, ...l.ops.filter(op => op.pos >= b - 1).map(op => op.pos));
+        const ext = Math.min(C.coximF * ch, (C.coximL - pl.b) / 2, a - esq, dir - b);
+        const r = verificarCargaConcentrada({Rd, b: pl.b, t: l.t, sigma0, fpk: fpkG, gamaM: gm, grauteado: true, extensao: ext, fd: 0.7 * fpkG / gm});
+        sd = r.sd; lim = r.lim; extra = {sc: r.sc, sigma0, k: r.k, A1: r.A1, A2: r.A2};
+      }
       const key = L.f.id + pl.beam.id + pl.l.key;
       const prev = xmap.get(key);
-      const item = {floor: L.f.name, beam: pl.beam.name, line: pl.l.label, Rk: pl.G + pl.Q, Rd, sd, lim, ok: sd <= lim + 1e-9};
+      const item: Coxim = {floor: L.f.name, beam: pl.beam.name, line: pl.l.label, Rk: pl.G + pl.Q, Rd, sd, lim, ok: sd <= lim + 1e-9, ...extra};
       if (!prev || item.sd / item.lim > prev.sd / prev.lim) xmap.set(key, item);
     }
     for (const l of F.lines) {

@@ -16,6 +16,7 @@ export * from './alvenaria/cisalhamento';
 export * from './alvenaria/juntas';
 export * from './alvenaria/detalhamento';
 export * from './alvenaria/flexocompressao';
+export * from './alvenaria/concentradas';
 export * from './lancamento/edicao';
 export * from './lancamento/fundacao';
 export * from './premissas';
