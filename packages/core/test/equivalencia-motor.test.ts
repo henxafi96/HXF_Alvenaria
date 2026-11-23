@@ -21,8 +21,9 @@ import * as N0 from '../src/motor/index';
  */
 const N: typeof N0 = {...N0,
   calcStructure: ((S: any, RES: any) => { const r: any = N0.calcStructure({...S, calc: {...(S.calc || {}), cisalhamentoArmado: false, avisosConstrutivos: false, flexoArmada: false, abasContraventamento: false, concentradaNbr: false, alturaEfetivaLateral: false, combinacoesNbr: false, porticos: false, vigasParede: false, s2Nbr2023: false, gruposNbr: false, pesoGraute: false}}, RES); if (r?.P) { delete r.P.gruposNbr; delete r.P.pesoGraute; delete r.P.vigasParede; delete r.P.s2Nbr2023; delete r.P.cisalhamentoArmado; delete r.P.avisosConstrutivos; delete r.P.flexoArmada; delete r.P.abasContraventamento; delete r.P.concentradaNbr; delete r.P.alturaEfetivaLateral; delete r.P.combinacoesNbr; delete r.P.porticos; } for (const p of r?.panels ?? []) delete p.secao; for (const L of r?.levels ?? []) for (const x of L.rows ?? []) delete x.fpkReqG; for (const v of r?.vergas ?? []) for (const t of [v.rec, ...(v.trial ?? []), ...(v.trialConc ?? [])]) if (t) { delete t.qG; delete t.qQ; } return r; }) as typeof N0.calcStructure,
-  migrate: (S: any) => { const r = N0.migrate(S); if (r?.config) delete r.config.jotas; return r; },
-  defaultConfig: (f?: string) => { const c = N0.defaultConfig(f); delete c.jotas; return c; }};
+  migrate: (S: any) => { const r = N0.migrate(S); if (r?.config) { delete r.config.jotas; delete r.config.pilEncontro; delete r.config.vergaVao2; } return r; },
+  // regras do tijolo ecológico do manual de referência (23/11/2026): desligadas para reproduzir a 0.11.0
+  defaultConfig: (f?: string) => { const c = N0.defaultConfig(f); delete c.jotas; delete c.pilEncontro; delete c.vergaVao2; return c; }};
 const O = legado();
 it('motor/norma.ts ≡ norma.js 0.11.0', () => {
   let n = 0;

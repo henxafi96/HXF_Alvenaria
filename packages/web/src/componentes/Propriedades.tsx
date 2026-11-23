@@ -9,7 +9,7 @@ import {
   excluirElemento, copiarPavimento, pavimentoVazio, sincronizarAtivo, numerarPavimentos, renomearPorPavimento, nomePorPavimento, vincularNivel, novoNivel, definirAlturaNivel, excluirNivel, alturaFiada,
   type PavimentoL, type TipoElemento, type ConfigLancamento
 } from '@hxf/core';
-import {USOS, stairInfo, parseFiadas, floorHeight, avisoJunta, alturaPlatibanda, type ResultadoPaginacao} from '@hxf/core/motor';
+import {vergaNPadrao, USOS, stairInfo, parseFiadas, floorHeight, avisoJunta, alturaPlatibanda, type ResultadoPaginacao} from '@hxf/core/motor';
 import type {Analise} from '../estado/analise';
 import {novoId, type Sel} from '../estado/lancamento';
 import {ResultadoParede} from './Partes';
@@ -185,7 +185,7 @@ function PainelAbertura(p: P) {
       </Dois>
       <Dois>
         <Escolha rotulo="Verga" valor={(o.verga as string) || 'auto'} opcoes={[['auto', 'Automática'], ['alvenaria', 'Alvenaria (canaleta)'], ['concreto', 'Concreto pré-moldado']]} aoMudar={v => set('verga', v)} />
-        <Escolha rotulo="Fiadas da verga" valor={String(o.vergaN || 1)} opcoes={[['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']]} aoMudar={v => set('vergaN', +v)} />
+        <Escolha rotulo="Fiadas da verga" valor={String(o.vergaN || vergaNPadrao(o, C as {vergaVao2?: number}))} opcoes={[['1', '1'], ['2', '2'], ['3', '3'], ['4', '4']]} aoMudar={v => set('vergaN', +v)} />
       </Dois>
       <p className="vazio">Início medido do eixo do nó inicial da parede ({horizontal(w) ? 'esquerda' : 'topo'}). Corta as fiadas {k0} a {k1}{lo?.kVerga != null ? `; verga na fiada ${lo.kVerga + 1}` : ''}{lo?.kContra != null && lo.kContra >= 0 ? `; contraverga na fiada ${lo.kContra + 1}` : ''}.</p>
     </div>
