@@ -53,7 +53,8 @@ export function lerBarra(s: string | undefined): {n: number; phi: number} | null
 export const BARRA_CINTA_PADRAO = '1Ø10';
 
 /** barra horizontal desenhada: trecho reto [a, b] na fiada k, com as ancoragens nas pontas */
-export interface BarraHorizontal { pos: string; tipo: 'cinta' | 'verga' | 'contraverga'; k: number; a: number; b: number; extA: number; extB: number; n: number; phi: number; comp: number; }
+/** tipo 'junta': armadura da junta horizontal acima da fiada k (viga-parede, NBR 16868-1, 11.3.6) */
+export interface BarraHorizontal { pos: string; tipo: 'cinta' | 'verga' | 'contraverga' | 'junta'; k: number; a: number; b: number; extA: number; extB: number; n: number; phi: number; comp: number; }
 
 /** trechos contínuos de canaleta (ou bloco J) da fiada k: [início, fim] em u */
 export function trechosDeCanaleta(l: Linha, k: number): [number, number][] {
@@ -97,6 +98,22 @@ export function barrasHorizontais(l: Linha, el: string, opc: {inicio: number; es
     const sup = (item.rec as {vento?: {sup?: {modo: string; txt: string}}} | undefined)?.vento?.sup;
     const bs = sup?.modo === 'barra' ? lerBarra(sup.txt) : null;
     if (bs) { brutas.push({tipo, k, a: o.pos - opc.apoio, b: o.pos + o.w + opc.apoio, extA: 0, extB: 0, n: bs.n, phi: bs.phi, comp: o.w + 2 * opc.apoio}); notas.push(`${nome} em ${fmt(o.pos)}: ${sup!.txt} (momento negativo do vento).`); }
+    // viga-parede (NBR 16868-1, 11.3.6; revisor, 23/11/2026): barras nas juntas horizontais a partir da face tracionada
+    // até min(0,5·d; 0,5·ℓ_ef), com o comprimento da verga. Verga: da face inferior para cima, pela verga ou pela faixa do
+    // vento (a que pede mais juntas). Contraverga (viga invertida, carregada de baixo para cima): a face tracionada é a
+    // de cima, e as juntas vão da canaleta para baixo. Contraverga de 1 fiada só chega a ter junta com fiada menor
+    // que 0,5·d (hoje não acontece: d = 14 cm), mas a regra fica geral.
+    type J = {juntas: number; zona: number; barras: {n: number; phi: number; txt: string} | null};
+    const jv = (item.rec?.r as {vigaParede?: {juntas: J}} | undefined)?.vigaParede?.juntas;
+    const jf = tipo === 'verga' ? (item.rec as {vento?: {vigaParede?: {juntas: J}}} | undefined)?.vento?.vigaParede?.juntas : undefined;
+    const jj = [jv, jf].filter((x): x is J => !!x && x.juntas > 0 && !!x.barras).sort((u, v) => v.juntas - u.juntas)[0];
+    if (jj) {
+      // tipo 'junta' na fiada kj: junta logo acima da fiada kj
+      const fiadas = tipo === 'verga' ? Array.from({length: jj.juntas}, (_, j) => k + j).filter(kj => kj < l.courses.length - 1)
+        : Array.from({length: jj.juntas}, (_, j) => k - 1 - j).filter(kj => kj >= 0);
+      for (const kj of fiadas) brutas.push({tipo: 'junta', k: kj, a: o.pos - opc.apoio, b: o.pos + o.w + opc.apoio, extA: 0, extB: 0, n: jj.barras!.n, phi: jj.barras!.phi, comp: o.w + 2 * opc.apoio});
+      if (fiadas.length) notas.push(`${nome} em ${fmt(o.pos)} (viga-parede): ${jj.barras!.txt} em ${fiadas.length === 1 ? 'uma junta' : fiadas.length + ' juntas'} ${tipo === 'verga' ? 'acima da face inferior' : 'abaixo da face superior'}, até ${fmt(jj.zona)} cm.`);
+    }
     // estribos de um ramo da verga de 2 ou mais fiadas (NBR 16868-1, 11.4.3), ao longo do vão livre, dentro dos furos;
     // comprimento: altura da verga menos 2 × 1,5 cm de cobrimento (9.1) mais dois ganchos de max(5 cm, 10φ)
     const est = (item.rec?.r as {est?: {phi: number; s: number; txt: string}} | undefined)?.est;
@@ -134,7 +151,7 @@ export function barrasHorizontais(l: Linha, el: string, opc: {inicio: number; es
   let i = opc.inicio;
   for (const lista of grupos.values()) {
     const x = lista[0]!, pos = 'N' + i++, n = lista.reduce((s2, y) => s2 + y.n, 0);
-    const obs = x.tipo === 'cinta' ? `horizontal na cinta${x.extA || x.extB ? `, ancorada ${fmt(Math.max(x.extA, x.extB))} cm nas paredes que chegam` : ''}` : `${x.tipo} de alvenaria armada`;
+    const obs = x.tipo === 'junta' ? 'na junta horizontal (viga-parede)' : x.tipo === 'cinta' ? `horizontal na cinta${x.extA || x.extB ? `, ancorada ${fmt(Math.max(x.extA, x.extB))} cm nas paredes que chegam` : ''}` : `${x.tipo} de alvenaria armada`;
     linhas.push(barRow(el, pos, x.phi, n * rep, x.comp, obs));
     for (const y of lista) barras.push({...y, pos});
   }
@@ -255,14 +272,14 @@ export function desenhoModulacao(l: Linha, R: Pick<ResultadoPaginacao, 'ch'>, op
   const yH0 = topo + esp + 34;
   const hs = opc.aco.horizontais ?? [], posH = [...new Set(hs.map(h => h.pos))];
   hs.forEach(h => {
-    const zc = h.k * ch + bh / 2;
+    const zc = h.tipo === 'junta' ? h.k * ch + bh + (ch - bh) / 2 : h.k * ch + bh / 2;
     prims.push({t: 'linha', c: 'armadura', arm: 'pos', x1: h.a - (h.extA ? 0 : 0), y1: zc, x2: h.b, y2: zc, cor: VERMELHO, espessura: 0.7});
   });
   posH.forEach((pos, j) => {
     const h = hs.find(x => x.pos === pos)!, y = yH0 + j * 30, r = opc.aco.linhas.find(x => x.pos === pos)!, s2 = Math.SQRT1_2;
     const pts = [h.a - h.extA * s2, y + h.extA * s2, h.a, y, h.b, y, h.b + h.extB * s2, y + h.extB * s2];
     prims.push({t: 'poli', c: 'armadura', arm: 'pos', pts: h.extA ? (h.extB ? pts : pts.slice(0, 6)) : (h.extB ? pts.slice(2) : pts.slice(2, 6)), fechada: false});
-    prims.push({...T((h.a + h.b) / 2, y + 3, 6, `${r.n} Ø${fmt(r.phi, 1)} C=${fmt(r.comp, 0)} (${pos}) · ${h.tipo}${h.tipo === 'cinta' ? ` fiada ${h.k + 1}` : ''}`, 'centro', false, undefined, 'armadura'), arm: 'pos'});
+    prims.push({...T((h.a + h.b) / 2, y + 3, 6, `${r.n} Ø${fmt(r.phi, 1)} C=${fmt(r.comp, 0)} (${pos}) · ${h.tipo}${h.tipo === 'cinta' ? ` fiada ${h.k + 1}` : h.tipo === 'junta' ? ` sobre a fiada ${h.k + 1}` : ''}`, 'centro', false, undefined, 'armadura'), arm: 'pos'});
     prims.push(T((h.a + h.b) / 2, y - 8, 5.5, fmt(h.b - h.a, 0), 'centro', false, undefined, 'cota'));
     if (h.extA) prims.push(T(h.a - h.extA * s2 / 2 - 3, y + h.extA * s2 / 2, 5, fmt(h.extA, 0), 'dir', false, undefined, 'cota'));
     if (h.extB) prims.push(T(h.b + h.extB * s2 / 2 + 3, y + h.extB * s2 / 2, 5, fmt(h.extB, 0), 'esq', false, undefined, 'cota'));

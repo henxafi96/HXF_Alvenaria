@@ -108,8 +108,8 @@ export const PREMISSAS: Premissa[] = [
   num('calc.S1', 'vento', 'Fator topográfico S₁', {norma: 'NBR 6123, item 5.2', quando: comVento}),
   opc('calc.cat', 'vento', 'Categoria de rugosidade (S₂)', ['I', 'II', 'III', 'IV', 'V'].map(c => [c, `Categoria ${c}`] as [string, string]), {essencial: true, norma: 'NBR 6123, item 5.3', quando: comVento}),
   opc('calc.classe', 'vento', 'Classe da edificação (S₂)', [['A', 'Classe A (até 20 m)'], ['B', 'Classe B (20 a 50 m)'], ['C', 'Classe C (acima de 50 m)']], {norma: 'NBR 6123, item 5.3', quando: comVento}),
-  num('calc.S3', 'vento', 'Fator estatístico S₃', {norma: 'NBR 6123, Tabela 3', quando: comVento}),
-  num('calc.Ca', 'vento', 'Coeficiente de arrasto Cₐ', {norma: 'NBR 6123, item 6.3', quando: comVento}),
+  num('calc.S3', 'vento', 'Fator estatístico S₃', {norma: 'NBR 6123:2023, Tabela 4', quando: comVento}),
+  num('calc.Ca', 'vento', 'Coeficiente de arrasto Cₐ', {norma: 'NBR 6123:2023, 6.1.2', quando: comVento}),
   num('calc.cp', 'vento', 'Coeficiente de pressão na parede', {norma: 'NBR 6123', quando: comVento}),
   bool('calc.desaprumo', 'vento', 'Desaprumo θ = 1/(100√H)', {norma: 'NBR 16868-1 (imperfeições geométricas)'}),
   // alvenaria
