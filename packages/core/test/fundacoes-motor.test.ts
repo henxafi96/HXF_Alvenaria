@@ -3,7 +3,7 @@ import {describe, expect, it} from 'vitest';
 import {blockDesign, sapataDesign, settle, contBeam, iwRigid, estType, normFund, pickMesh, ceil5} from '../src/motor/fundacoes';
 import {mat} from '../src/motor/concreto';
 
-const M = mat({fck: 25, fyk: 500});
+const M = mat({fck: 25, fyk: 500}), M0 = mat({fck: 25, fyk: 500, nbr2026: false});
 const Fp = normFund({estacas: [{id: 'e', nome: 'E1', tipo: 'escavada', D: 25, L: 8, Padm: 250}], estDef: 'e'} as any);
 const E = estType(Fp, 'e');
 
@@ -15,18 +15,25 @@ describe('motor/fundacoes: estaca do cadastro', () => {
 
 describe('motor/fundacoes: blocos', () => {
   it('2 estacas Ø25, R = 200 kN, baldrame 15 cm (Blévot)', () => {
-    // e = máx(3·25; 25 + 60) = 85; d = máx(ceil5(0,6·77,5); ceil5(0,5·77,5)) = 50; h = 60; 140 × 55 cm
-    // tg θ = 50/(42,5 − 3,75) = 1,290 → θ = 52,2°; R_s = 280·(170 − 15)/(8·50) = 108,5 kN → A_s = 108,5/43,48 = 2,50 cm²
+    // e = máx(3·25; 25 + 60) = 85; d = máx(ceil5(0,6·77,5); ceil5(0,5·77,5)) = 50; h = 60; 140 × 60 cm
+    // (largura ⌈25 + 30⌉₅ = 55 → 60 cm, NBR 6122:2022, 7.7.1)
+    // tg θ = 50/(42,5 − 3,75) = 1,290 → θ = 52,2°; R_s = 1,15·280·(170 − 15)/(8·50) = 1,15·108,5 = 124,775 kN
+    // (acréscimo de 15 % de Blévot, Bastos, Blocos 6.3) → A_s = 124,775/43,48 = 2,87 cm²
     const b = blockDesign('B1', 200, 2, {cob: 4.5}, E, M, 15, 25);
-    expect([b.e, b.d, b.h, b.a, b.b]).toEqual([85, 50, 60, 140, 55]);
-    expect(b.Rs!).toBeCloseTo(108.5, 9); expect(b.As!).toBeCloseTo(108.5 / (50 / 1.15), 9);
+    expect([b.e, b.d, b.h, b.a, b.b]).toEqual([85, 50, 60, 140, 60]);
+    expect(b.Rs!).toBeCloseTo(124.775, 9); expect(b.As!).toBeCloseTo(124.775 / (50 / 1.15), 9);
     expect(b.checks.find(c => c.k === 'ângulo das bielas')!.ok).toBe(true);
-    // (200 + peso do bloco 25·1,4·0,55·0,6 = 11,55)/2 = 105,8 ≤ 250
-    expect(b.w!).toBeCloseTo(11.55, 9); expect(b.ok).toBe(true);
+    // (200 + peso do bloco 25·1,4·0,60·0,6 = 12,6)/2 = 106,3 ≤ 250
+    expect(b.w!).toBeCloseTo(12.6, 9); expect(b.ok).toBe(true);
+    // 0.11.0 (chave nbr2026 = false): 140 × 55 cm e R_s = 108,5 kN
+    const b0 = blockDesign('B1', 200, 2, {cob: 4.5}, E, M0, 15, 25);
+    expect(b0.b).toBe(55); expect(b0.Rs!).toBeCloseTo(108.5, 9); expect(b0.w!).toBeCloseTo(11.55, 9);
   });
   it('1 estaca: fendilhamento T = 0,25·N_d·(1 − b/a), A_s mínimo 1,6 cm²', () => {
+    // a = máx(⌈25 + 30⌉₅; ⌈15 + 20⌉₅; 60) = 60 (NBR 6122:2022, 7.7.1); 55 na 0.11.0
     const b = blockDesign('B2', 200, 1, {cob: 4.5}, E, M, 15, 25);
-    expect([b.a, b.h]).toEqual([55, 40]); expect(b.As).toBe(1.6);
+    expect([b.a, b.h]).toEqual([60, 40]); expect(b.As).toBe(1.6);
+    expect(blockDesign('B2', 200, 1, {cob: 4.5}, E, M0, 15, 25).a).toBe(55);
   });
   it('sem carga admissível informada o bloco não passa e pede o dado', () => {
     const b = blockDesign('B3', 50, 1, {cob: 4.5}, {...E, Pa: null}, M, 15, 25);

@@ -57,21 +57,29 @@ export function normFund<T extends Partial<ParamFund>>(F: T): T {
   if (!F.estacas.some(e => e.id === F.estDef)) F.estDef = F.estacas[0]!.id;
   return F;
 }
-export interface TipoEstaca { nome: string; sig: number | null; a: number[]; b: number[]; }
-/** tipos de estaca: tensão estrutural máxima (MPa, NBR 6122 Tabela 4) e coeficientes α, β de Décourt-Quaresma */
+export interface TipoEstaca {
+  nome: string; sig: number | null; a: number[]; b: number[];
+  /** NBR 6122:2022, Tabela 4 (moldadas in loco): tensão abaixo da qual não é preciso armar (MPa), classe mínima do
+   * concreto para CAA I/II e III/IV (MPa) e comprimento mínimo da armadura (m, incluindo a ligação com o bloco) */
+  t4?: {sig: number; fck: [number, number]; Larm: number};
+}
+/** tipos de estaca: tensão estrutural máxima (MPa, NBR 6122 Tabela 4) e coeficientes α, β de Décourt-Quaresma.
+ * `sig` reproduz a 0.11.0; com a chave nbr2026 vale `t4` (Strauss passa de 4,0 para 5,0 MPa na edição de 2022). */
 export const EST_TIPOS: Record<string, TipoEstaca> = {
-  escavada: {nome: 'Escavada mecanicamente (trado)', sig: 5.0, a: [0.85, 0.60, 0.50], b: [0.80, 0.65, 0.50]},
-  strauss: {nome: 'Strauss', sig: 4.0, a: [0.85, 0.60, 0.50], b: [0.80, 0.65, 0.50]},
-  helice: {nome: 'Hélice contínua', sig: 6.0, a: [0.30, 0.30, 0.30], b: [1.0, 1.0, 1.0]},
+  escavada: {nome: 'Escavada mecanicamente (trado)', sig: 5.0, a: [0.85, 0.60, 0.50], b: [0.80, 0.65, 0.50], t4: {sig: 5.0, fck: [25, 40], Larm: 2}},
+  strauss: {nome: 'Strauss', sig: 4.0, a: [0.85, 0.60, 0.50], b: [0.80, 0.65, 0.50], t4: {sig: 5.0, fck: [20, 20], Larm: 2}},
+  helice: {nome: 'Hélice contínua', sig: 6.0, a: [0.30, 0.30, 0.30], b: [1.0, 1.0, 1.0], t4: {sig: 6.0, fck: [30, 40], Larm: 4}},
   premoldada: {nome: 'Pré-moldada de concreto (cravada)', sig: null, a: [1, 1, 1], b: [1, 1, 1]}
 };
-export interface DadosEstaca { id: string; nome: string; e: TipoEstacaCadastro; T: TipoEstaca; D: number; L: number; Ae: number; Pstr: number | null; Pa: number | null; }
+/** tensão estrutural da estaca (MPa): Tabela 4 da NBR 6122:2022 com `n22`, senão o valor da 0.11.0 */
+export const sigEstaca = (T: TipoEstaca, n22?: boolean): number | null => n22 && T.t4 ? T.t4.sig : T.sig;
+export interface DadosEstaca { id: string; nome: string; e: TipoEstacaCadastro; T: TipoEstaca; D: number; L: number; Ae: number; Pstr: number | null; Pa: number | null; /** tensão estrutural usada (MPa) */ sig?: number | null; }
 /** tipo de estaca do cadastro → dados de cálculo (capacidade geotécnica informada pelo usuário) */
-export function estType(Fp: {estacas: TipoEstacaCadastro[] | null; estDef: string | null}, id: string | null | undefined): DadosEstaca {
+export function estType(Fp: {estacas: TipoEstacaCadastro[] | null; estDef: string | null}, id: string | null | undefined, n22?: boolean): DadosEstaca {
   const L = Fp.estacas!, e = L.find(x => x.id === id) || L.find(x => x.id === Fp.estDef) || L[0]!;
-  const T = EST_TIPOS[e.tipo] || EST_TIPOS.escavada!, D = +e.D || 25, Ae = Math.PI * D * D / 4, Pstr = T.sig ? T.sig / 10 * Ae : null;
+  const T = EST_TIPOS[e.tipo] || EST_TIPOS.escavada!, D = +e.D || 25, Ae = Math.PI * D * D / 4, sg = sigEstaca(T, n22), Pstr = sg ? sg / 10 * Ae : null;
   const Pa = e.Padm != null && e.Padm !== '' && +e.Padm > 0 ? +e.Padm : null;
-  return {id: e.id, nome: e.nome, e, T, D, L: +e.L || 0, Ae, Pstr, Pa};
+  return {id: e.id, nome: e.nome, e, T, D, L: +e.L || 0, Ae, Pstr, Pa, sig: sg};
 }
 export const SOLOS: Record<string, {nome: string; C: number; g: number}> = {argila: {nome: 'Argila', C: 120, g: 0}, silte_arg: {nome: 'Silte argiloso', C: 200, g: 1}, silte_are: {nome: 'Silte arenoso', C: 250, g: 1}, areia: {nome: 'Areia', C: 400, g: 2}};
 export const ceil5 = (v: number): number => Math.ceil(v / 5 - 1e-9) * 5;
@@ -361,6 +369,18 @@ export function fundAuto(S: any, RESALL: Record<string, any>, CALC: any): any {
 // ---------------------------------------------------------------------------------------------------------------
 // radier pelo método rígido (sem dados de deformabilidade do solo)
 
+/**
+ * Fração comprimida da base de uma fundação rasa rígida retangular B_x × B_y (NBR 6122:2022, 7.6.2: solo sem
+ * resistência à tração). Toda comprimida se σ_mín ≥ 0 (distribuição linear); senão, em cada direção, o diagrama
+ * triangular comprime 3·(B/2 − e) (equilíbrio do retângulo sem tração), e as duas frações se multiplicam.
+ * @param exc excentricidades (cm); Bx, By em cm; smin: menor tensão da distribuição linear (kPa)
+ */
+export function areaComprimida(exc: {x: number; y: number}, Bx: number, By: number, smin: number): number {
+  if (smin >= -1e-9) return 1;
+  const f = (e: number, B: number) => Math.max(0, Math.min(1, 3 * (0.5 - Math.abs(e) / B)));
+  return f(exc.x, Bx) * f(exc.y, By);
+}
+
 /** faixa de um painel do radier rígido numa direção (laje invertida, Grashof) */
 export interface DirecaoRadier {
   d: string; k: number; Ls: number; nn: number; Mp: number; Mn: number; top: MalhaFund; bot: MalhaFund;
@@ -375,6 +395,7 @@ export interface RadierRigido {
   molas?: undefined; h: number; A: number; per: number; Nw: number; Ntot: number; smed: number; smax: number; exc: {x: number; y: number};
   sig: number; qPiso: number; pp: number; ppB: number; rects: (RetCm & {id: string; name: string; level: number})[]; ex: RetCm[];
   X0: number; X1: number; Y0: number; Y1: number; checks: Verificacao[]; memo: string[]; panels: PainelRadier[]; walls: ParedeRadier[];
+  /** fração comprimida da base (NBR 6122, 7.6.2; só com a chave nbr2026) */ compr?: number;
   ok: boolean; bars: LinhaFerro[]; /** só no radier em grelha */ mesh?: undefined;
   /** preenchidos por fundAll */ el?: ElRadier; name?: string; hSug?: number; quant?: string[][];
 }
@@ -423,10 +444,18 @@ export function radier(out: {quant: string[][]; warn: string[]; radier?: RadierR
   const Ntot = Nw + (qPiso + pp) * A + ppB, sig = +Fp.sigma || 150;
   const exc = {x: Nw ? mx / Nw - xg : 0, y: Nw ? my / Nw - yg : 0};
   const smed = Ntot / A;
-  let smax = 0; for (const [x, y] of cells) smax = Math.max(smax, smed + Nw * exc.x / 100 * (x - xg) / 100 / Iyy + Nw * exc.y / 100 * (y - yg) / 100 / Ixx);
+  let smax = 0, smin = Infinity; for (const [x, y] of cells) { const sc = smed + Nw * exc.x / 100 * (x - xg) / 100 / Iyy + Nw * exc.y / 100 * (y - yg) / 100 / Ixx; smax = Math.max(smax, sc); smin = Math.min(smin, sc); }
   const R = {h, A, per, Nw, Ntot, smed, smax, exc, sig, qPiso, pp, ppB, rects, ex, X0, X1, Y0, Y1, checks: [] as Verificacao[], memo: [] as string[], panels: [] as PainelRadier[], walls: [] as ParedeRadier[]} as RadierRigido;
   R.checks.push({k: 'tensão média', ok: smed <= sig + 1e-6, txt: `σ_méd = ΣN/A = ${fmt(Ntot)}/${fmt(A)} = ${fmt(smed)} kPa ≤ σ_adm = ${fmt(sig)} kPa`});
-  R.checks.push({k: 'tensão máxima', ok: smax <= 1.3 * sig + 1e-6, txt: `σ_máx (excentricidade ${fmt(exc.x)}; ${fmt(exc.y)} cm) = ${fmt(smax)} kPa ≤ 1,3·σ_adm = ${fmt(1.3 * sig)} kPa`});
+  if (M.lb25) {
+    // NBR 6122:2022, 6.3.2 e 7.6.2: sem vento como ação principal a tensão admissível não pode ser majorada, e a tensão
+    // máxima de borda deve atender σ_adm; com carga excêntrica, área comprimida ≥ 2/3 da total (solicitações
+    // características). Fração comprimida de um retângulo rígido sem tração no solo: 3·(1/2 − e/B) em cada direção,
+    // produto das duas (aproximação a favor da segurança para a envoltória do radier)
+    R.compr = areaComprimida(exc, X1 - X0, Y1 - Y0, smin);
+    R.checks.push({k: 'tensão máxima', ok: smax <= sig + 1e-6, txt: `σ_máx (excentricidade ${fmt(exc.x)}; ${fmt(exc.y)} cm) = ${fmt(smax)} kPa ${smax <= sig + 1e-6 ? '≤' : '>'} σ_adm = ${fmt(sig)} kPa (NBR 6122, 6.3.2 e 7.6.2)`});
+    R.checks.push({k: 'área comprimida', ok: R.compr >= 2 / 3 - 1e-9, txt: `${fmt(100 * R.compr)} % da área ${R.compr >= 2 / 3 - 1e-9 ? '≥' : '<'} 2/3 (NBR 6122, 7.6.2)`});
+  } else R.checks.push({k: 'tensão máxima', ok: smax <= 1.3 * sig + 1e-6, txt: `σ_máx (excentricidade ${fmt(exc.x)}; ${fmt(exc.y)} cm) = ${fmt(smax)} kPa ≤ 1,3·σ_adm = ${fmt(1.3 * sig)} kPa`});
   R.checks.push({k: 'espessura', ok: h >= 10, txt: `h = ${fmt(h)} cm ${h >= 10 ? '≥' : '<'} 10 cm`});
   // apoio local sob as paredes (espraiamento a 45° na espessura)
   for (const l of L0) {
@@ -517,13 +546,16 @@ export interface ResultadoBloco {
   name: string; n: number; Rk: number; Nd: number; checks: Verificacao[]; memo: string[]; E: DadosEstaca;
   a?: number; b?: number; h?: number; e?: number; d?: number; w?: number; As?: number; Rs?: number; bars?: BarrasFund; arm?: string;
   nNeed?: number; ok?: boolean; el?: ElBloco; x?: number; y?: number; direct?: number;
+  /** armadura de distribuição (NBR 6118:2026, 22.7.4.1.2): 20 % das trações de cada direção, em malha (cm²/m e malha) */
+  dist?: {Fx: number; Fy: number; Ax: number; Ay: number; mx: MalhaFund; my: MalhaFund};
 }
 /** bloco sobre 1 estaca (fendilhamento) ou 2, 3 e 4 estacas (método das bielas, Blévot) */
 export function blockDesign(name: string, R: number, n: number, Fp: Pick<ParamFund, 'cob'>, E: DadosEstaca, M: MatMotor, bB: number, gConc: number): ResultadoBloco {
   const D = E.D, Nd = 1.4 * R, bl: ResultadoBloco = {name, n, Rk: R, Nd, checks: [], memo: [], E};
   const Pa = E.Pa || Infinity, PaT = E.Pa ? fmt(E.Pa) + ' kN' : 'não informada';
   if (n <= 1) {
-    const h = Math.max(40, ceil5(D + 15)), a = Math.max(ceil5(D + 30), ceil5(bB + 20)), w = gConc * (a / 100) ** 2 * h / 100;
+    // NBR 6122:2022, 7.7.1: blocos com dimensão em planta ≥ 60 cm (com a chave nbr2026)
+    const h = Math.max(40, ceil5(D + 15)), a = Math.max(ceil5(D + 30), ceil5(bB + 20), M.lb25 ? 60 : 0), w = gConc * (a / 100) ** 2 * h / 100;
     const T1 = 0.25 * Nd * (1 - bB / a), As = Math.max(T1 / M.fyd, 1.6), st = pickMesh(As / (a / 100), false);
     Object.assign(bl, {a, b: a, h, w, As, arm: `estribos horizontais ${st.txt.replace(/c\/\d+/, 'c/10')} nas 2 direções + 4Ø10 verticais (gaiola)`});
     bl.checks.push({k: 'carga na estaca', ok: !!E.Pa && R + w <= Pa + 1e-9, txt: `N_k = ${fmt(R)} + bloco ${fmt(w)} = ${fmt(R + w)} kN ≤ P_adm (${esc0(E.nome)}) = ${PaT}`});
@@ -546,18 +578,45 @@ export function blockDesign(name: string, R: number, n: number, Fp: Pick<ParamFu
     bl.memo.push(`Bloco de ${n} estacas (Blévot): e = ${fmt(e)} cm, ${fmt(a)}×${fmt(b)}×${fmt(h)} cm, d = ${fmt(d)} cm (mín. ${fmt(dmin)}), tg θ = ${fmt(tg)}. Força radial R'_s = N_d/(${n}·tg θ) = ${fmt(Rr)} kN → força em cada lado R_s = ${fmt(Rs)} kN → A_s = ${fmt(As)} cm² por lado → ${bars.txt}.`);
   } else {
     const e = Math.max(3 * D, D + 60), ap = bB;
-    const d = Math.max(ceil5(0.6 * (e - ap / 2)), ceil5(0.5 * (e - ap / 2))), h = ceil5(d + 10), a = ceil5(e + D + 30), b = Math.max(ceil5(D + 30), ceil5(bB + 20));
+    const d = Math.max(ceil5(0.6 * (e - ap / 2)), ceil5(0.5 * (e - ap / 2))), h = ceil5(d + 10), a = ceil5(e + D + 30), b = Math.max(ceil5(D + 30), ceil5(bB + 20), M.lb25 ? 60 : 0);
     const w = gConc * (a / 100) * (b / 100) * h / 100, tg = d / (e / 2 - ap / 4), s2 = tg * tg / (1 + tg * tg);
-    const Rs = Nd * (2 * e - ap) / (8 * d), As = Math.max(Rs / M.fyd, 1.6), Ap = bB * Math.min(e, a), sP = Nd / (Ap * s2), sE = Nd / (2 * E.Ae * s2), th = Math.atan(tg) * 180 / Math.PI;
+    // Bastos (Blocos de Fundação, 6.3): nos ensaios de Blévot a força na armadura foi 15 % maior que a teórica, por
+    // isso R_s = 1,15·N_d·(2e − a_p)/(8d) (com a chave nbr2026; sem ela, o tirante teórico da 0.11.0)
+    const kB = M.lb25 ? 1.15 : 1;
+    const Rs = kB * Nd * (2 * e - ap) / (8 * d), As = Math.max(Rs / M.fyd, 1.6), Ap = bB * Math.min(e, a), sP = Nd / (Ap * s2), sE = Nd / (2 * E.Ae * s2), th = Math.atan(tg) * 180 / Math.PI;
     const bars = pickBars(As, b, Fp.cob, 2);
     Object.assign(bl, {a, b, h, e, d, w, As, Rs, bars, arm: `${bars.txt} (tirante sobre as estacas) + estribos Ø8 c/15 + armadura de pele`});
     bl.checks.push({k: 'carga nas estacas', ok: !!E.Pa && (R + w) / 2 <= Pa + 1e-9, txt: `(N_k + bloco)/2 = ${fmt((R + w) / 2)} kN ≤ P_adm (${esc0(E.nome)}) = ${PaT}`});
     bl.checks.push({k: 'ângulo das bielas', ok: th >= 45 - 1e-6 && th <= 55 + 1e-6, txt: `θ = ${fmt(th)}° (45° a 55°)`});
     bl.checks.push({k: 'biela junto à baldrame', ok: sP <= 1.26 * M.fcd + 1e-9, txt: `σ = ${fmt(sP * 10)} MPa ≤ 1,26·f_cd = ${fmt(1.26 * M.fcd * 10)} MPa`});
     bl.checks.push({k: 'biela junto à estaca', ok: sE <= 0.765 * M.fcd + 1e-9, txt: `σ = ${fmt(sE * 10)} MPa ≤ 0,77·f_cd = ${fmt(0.765 * M.fcd * 10)} MPa`});
-    bl.memo.push(`Bloco de 2 estacas (Blévot): e = ${fmt(e)} cm, ${fmt(a)}×${fmt(b)}×${fmt(h)} cm, d = ${fmt(d)} cm, tg θ = ${fmt(tg)}. Tirante R_s = N_d·(2e − a)/(8d) = ${fmt(Rs)} kN → A_s = ${fmt(As)} cm² → ${bars.txt}.`);
+    bl.memo.push(`Bloco de 2 estacas (Blévot): e = ${fmt(e)} cm, ${fmt(a)}×${fmt(b)}×${fmt(h)} cm, d = ${fmt(d)} cm, tg θ = ${fmt(tg)}. Tirante R_s = ${kB > 1 ? '1,15·' : ''}N_d·(2e − a)/(8d) = ${fmt(Rs)} kN → A_s = ${fmt(As)} cm² → ${bars.txt}.`);
   }
-  if (E.Pstr) bl.checks.push({k: 'tensão na estaca (estrutural)', ok: (R + bl.w!) / n <= E.Pstr + 1e-9, txt: `N/A = ${fmt((R + bl.w!) / n / E.Ae * 10)} MPa ≤ ${fmt(E.T.sig!)} MPa (${esc0(E.T.nome)}, NBR 6122)`});
+  // NBR 6118:2026, 22.7 (conferência de 23/11/2026; ausente com a chave nbr2026 = false, via M.lb25)
+  if (M.lb25 && n >= 2 && bl.Rs != null) {
+    const a = bl.a!, b = bl.b!, h = bl.h!, Rs = bl.Rs;
+    // bloco rígido por critério análogo ao das sapatas (22.7.1 e 22.6.1): h ≥ (a − a_p)/3 nas duas direções
+    const hR = Math.max(a - bB, b - bB) / 3;
+    bl.checks.push({k: 'bloco rígido', ok: h >= hR - 1e-6, txt: `h = ${fmt(h)} cm ${h >= hR - 1e-6 ? '≥' : '<'} (a − a_p)/3 = ${fmt(hR)} cm (NBR 6118, 22.7.1)`});
+    // armadura de distribuição (22.7.4.1.2): malha nas duas direções com 20 % das trações de cada uma. Trações por
+    // direção: 2 estacas, R_s (e o mesmo na transversal, a favor da segurança); 3 estacas, 2R_s em x e √3·R_s em y;
+    // 4 estacas, 2R_s em cada direção
+    const Fx = n === 2 ? Rs : 2 * Rs, Fy = n === 2 ? Rs : n === 3 ? Math.sqrt(3) * Rs : 2 * Rs;
+    const Ax = 0.2 * Fx / M.fyd, Ay = 0.2 * Fy / M.fyd;
+    const mx = pickMesh(Math.max(Ax / (b / 100), 100 * BARR[2]!.A / 15), false), my = pickMesh(Math.max(Ay / (a / 100), 100 * BARR[2]!.A / 15), false);
+    bl.dist = {Fx, Fy, Ax, Ay, mx, my};
+    bl.checks.push({k: 'armadura de distribuição', ok: true, txt: `20 % das trações (NBR 6118, 22.7.4.1.2): ${fmt(Ax)} cm² em x → ${mx.txt}; ${fmt(Ay)} cm² em y → ${my.txt} (mínimo Ø8 c/15)`});
+    // armadura de suspensão (22.7.4.1.3): se a distribuição passar de 25 % ou as estacas estiverem a mais de 3h
+    const susp = n >= 2 && bl.e != null && bl.e > 3 * h;
+    bl.checks.push({k: 'armadura de suspensão', ok: !susp, txt: susp ? `espaçamento entre estacas ${fmt(bl.e!)} cm > 3h = ${fmt(3 * h)} cm: prever armadura de suspensão (NBR 6118, 22.7.4.1.3)` : `distribuição com 20 % (≤ 25 %) e e = ${fmt(bl.e!)} cm ≤ 3h = ${fmt(3 * h)} cm: dispensada (NBR 6118, 22.7.4.1.3)`});
+    bl.arm = (bl.arm ?? '').replace('malha Ø8 c/15', `malha ${mx.txt} (x) e ${my.txt} (y)`) + (n === 2 ? ` + malha inferior ${mx.txt} (x) e ${my.txt} (y)` : '');
+  }
+  if (E.Pstr) {
+    const okE = (R + bl.w!) / n <= E.Pstr + 1e-9, sgE = E.sig ?? E.T.sig!;
+    // NBR 6122:2022, 8.6.3: o valor da Tabela 4 é a tensão abaixo da qual a estaca dispensa armadura (salvo a de ligação);
+    // acima dela a estaca deve ser armada e dimensionada pela NBR 6118, o que o programa não faz: fica como limite
+    bl.checks.push({k: 'tensão na estaca (estrutural)', ok: okE, txt: `N/A = ${fmt((R + bl.w!) / n / E.Ae * 10)} MPa ${okE ? '≤' : '>'} ${fmt(sgE)} MPa (${esc0(E.T.nome)}, NBR 6122` + (M.lb25 ? `, Tabela 4: abaixo deste valor a estaca dispensa armadura, salvo a de ligação com o bloco${okE ? '' : '; acima, armar e dimensionar a estaca como pilar (NBR 6118), fora do escopo do programa'})` : ')')});
+  }
   bl.nNeed = E.Pa ? Math.max(1, Math.ceil((R + (bl.w || 0)) / E.Pa - 1e-9)) : n;
   bl.ok = bl.checks.every(c => c.ok);
   return bl;
@@ -567,6 +626,25 @@ export interface ResultadoSapata {
   name: string; Rk: number; B: number; h: number; d: number; T: number; As: number; mt: MalhaFund; sigE: number; vol: number;
   ok: boolean; checks: Verificacao[]; auto: boolean; memo: string[]; el?: ElSapata; x?: number; y?: number; direct?: number; w?: number;
 }
+/** armadura mínima de uma estaca moldada in loco (só de ligação com o bloco, para compressão até a tensão da Tabela 4) */
+export interface ArmaduraEstaca { As: number; d: number; n: number; L: number; txt: string; }
+/**
+ * NBR 6122:2022, 8.6.3 e Tabela 4: estaca moldada in loco comprimida abaixo da tensão da tabela dispensa armadura,
+ * exceto a de ligação com o bloco: taxa mínima de 0,4 % da seção, no comprimento útil mínimo da tabela (2 m nas
+ * escavadas sem fluido e Strauss, 4 m nas hélices, incluindo o trecho de ligação). Barras soltas, sem estribos
+ * (Anexo G.5); adotadas no mínimo 4 barras (Anexo N), a menor bitola de Ø8 a Ø16 que resolve com até 8 barras.
+ * Pré-moldadas (sem Tabela 4): null.
+ */
+export function armaduraEstaca(E: Pick<DadosEstaca, 'T' | 'Ae'>): ArmaduraEstaca | null {
+  const t4 = E.T.t4; if (!t4) return null;
+  const As = 0.004 * E.Ae;
+  for (const b of BARR.filter(x => x.d >= 8 && x.d <= 16)) {
+    const n = Math.max(4, Math.ceil(As / b.A - 1e-9));
+    if (n <= 8 || b.d === 16) return {As, d: b.d, n, L: t4.Larm * 100, txt: `${n}Ø${fmt(b.d)} × ${fmt(t4.Larm)} m`};
+  }
+  return null;
+}
+
 /** sapata isolada quadrada rígida: dimensões pela tensão admissível, armadura pelo método das bielas (T = N_d·(B − a)/8d) */
 export function sapataDesign(name: string, R: number, Bu: number | null, hu: number | null, Fp: Pick<ParamFund, 'sigma' | 'sapHmin' | 'cob'>, M: MatMotor, ap: number, gConc: number): ResultadoSapata {
   const sig = +Fp.sigma || 150;
@@ -579,6 +657,8 @@ export function sapataDesign(name: string, R: number, Bu: number | null, hu: num
   const checks: Verificacao[] = [{k: 'tensão no solo', ok: sigE <= sig + 1e-6, txt: `σ = ${fmt(sigE)} kPa ≤ σ_adm = ${fmt(sig)} kPa`},
     {k: 'rigidez', ok: h >= (B - ap) / 3 - 1e-6, txt: `h = ${fmt(h)} ${h >= (B - ap) / 3 - 1e-6 ? '≥' : '<'} (B − a)/3 = ${fmt((B - ap) / 3)} cm`},
     {k: 'biela comprimida', ok: tau <= tRd2 + 1e-9, txt: `τ_Sd = ${fmt(tau * 10)} MPa ≤ τ_Rd2 = ${fmt(tRd2 * 10)} MPa`}];
+  // NBR 6122:2022, 7.7.1: sapatas isoladas com dimensão em planta ≥ 60 cm (o automático já parte de 60; vale para B informado)
+  if (M.lb25) checks.splice(1, 0, {k: 'dimensão mínima', ok: B >= 60 - 1e-6, txt: `B = ${fmt(B)} cm ${B >= 60 - 1e-6 ? '≥' : '<'} 60 cm (NBR 6122, 7.7.1)`});
   return {name, Rk: R, B, h, d, T, As, mt, sigE, vol: (B / 100) ** 2 * h / 100, ok: checks.every(c => c.ok), checks, auto: !Bu,
     memo: [`Sapata ${name}: N_k = ${fmt(R)} kN. B = ${fmt(B)} cm${Bu ? ' (informado)' : ' = √(N/σ)'}, h = ${fmt(h)} cm, d = ${fmt(d)} cm. Bielas: T = N_d·(B − a)/(8d) = ${fmt(T)} kN por direção → A_s = ${fmt(As)} cm² → <b>${mt.txt}</b> nas duas direções.`]};
 }
@@ -621,7 +701,7 @@ export interface ResultadoFundacao {
   /** linhas [descrição, quantidade, volume de concreto (m³)] */ quant: string[][];
   /** paredes sem fundação embaixo */ free: {label: string; N: number}[];
   perEl: Map<unknown, unknown>; bars: LinhaFerro[]; settle: Recalque[];
-  Nwalls?: number; estTypes?: DadosEstaca[]; info?: string; nEst?: number; ok?: boolean; empty?: boolean;
+  Nwalls?: number; estTypes?: DadosEstaca[]; info?: string; nEst?: number; /** área de lastro (m², NBR 6122, 7.7.3) */ lastro?: number; ok?: boolean; empty?: boolean;
   anc?: {d: number; lb: number; lbm: number; lbg: number; l50: number; l100: number}[]; resumo?: ReturnType<typeof steelSummary>;
 }
 
@@ -637,11 +717,15 @@ export function fundAll(S: any, RESALL: Record<string, ResultadoPaginacao>, CALC
   for (const r of (CALC.found || [])) { const a = segs.get(r.l); if (a) a.push({a: Math.max(0, r.a), b: Math.min(r.l.L, r.b), G: r.nG, Q: r.nQ}); }
   L0.filter(l => l.kind === 'vedacao').forEach(l => segs.get(l)!.push({a: 0, b: l.L, G: P.pPar * l.top / 100, Q: 0}));
   let Nwalls = 0; L0.forEach(l => segs.get(l)!.forEach(s => { Nwalls += (s.G + s.Q) * (s.b - s.a) / 100; })); out.Nwalls = Nwalls;
-  const estTypes: DadosEstaca[] = out.estTypes = Fp.estacas!.map(e => estType(Fp, e.id));
-  const usedT = new Set(els.blocos.map(b => estType(Fp, b.est).id));
+  const n22 = !!M.lb25, eT = (id: string | null | undefined) => estType(Fp, id, n22);
+  const estTypes: DadosEstaca[] = out.estTypes = Fp.estacas!.map(e => eT(e.id));
+  const usedT = new Set(els.blocos.map(b => eT(b.est).id));
   estTypes.filter(E => usedT.has(E.id)).forEach(E => {
     if (!E.Pa) out.warn.push(`Estaca ${E.nome}: informe a capacidade de carga (carga admissível) no cadastro de estacas.`);
-    else if (E.Pstr && E.Pa > E.Pstr + 1e-6) out.warn.push(`Estaca ${E.nome}: capacidade informada (${fmt(E.Pa)} kN) acima do limite estrutural de ${fmt(E.Pstr)} kN (${fmt(E.T.sig!)} MPa, NBR 6122).`);
+    else if (E.Pstr && E.Pa > E.Pstr + 1e-6) out.warn.push(`Estaca ${E.nome}: capacidade informada (${fmt(E.Pa)} kN) acima do limite estrutural de ${fmt(E.Pstr)} kN (${fmt(E.sig ?? E.T.sig!)} MPa, NBR 6122).`);
+    // NBR 6122:2022, Tabela 4: classe mínima do concreto da estaca moldada in loco conforme a CAA
+    const t4 = n22 ? E.T.t4 : undefined, fMin = t4 ? t4.fck[Pc.caa === 'III' || Pc.caa === 'IV' ? 1 : 0] : 0;
+    if (t4 && Fp.fck < fMin - 1e-9) out.warn.push(`Estaca ${E.nome} (${E.T.nome.split(' (')[0]!.toLowerCase()}): o concreto das fundações (f_ck = ${fmt(Fp.fck)} MPa) está abaixo do mínimo de ${fmt(fMin)} MPa para a CAA ${Pc.caa} (NBR 6122, Tabela 4): especifique ao menos C${fMin} para as estacas.`);
   });
   // geometria dos elementos
   const bOf = (vb: ElBaldrame) => Math.max(10, vb.b || Fp.bB), hOf = (vb: ElBaldrame) => Math.max(20, vb.h || Fp.hB);
@@ -655,7 +739,7 @@ export function fundAll(S: any, RESALL: Record<string, ResultadoPaginacao>, CALC
     if (Math.abs(x - B.x1) > tol || y < B.y1 - 1 || y > B.y2 + 1) return null; return y - B.y1;
   };
   const blkSize = (bl: ElBloco): [number, number] => {
-    const D = estType(Fp, bl.est).D, a1 = Math.max(ceil5(D + 30), ceil5(Fp.bB + 20)), n = +bl.n || 1;
+    const D = eT(bl.est).D, a1 = Math.max(ceil5(D + 30), ceil5(Fp.bB + 20), n22 ? 60 : 0), n = +bl.n || 1;
     if (n <= 1) return [a1, a1];
     const e = Math.max(3 * D, D + 60), a = ceil5(e + D + 30);
     if (n === 3) { const b = ceil5(e * Math.sqrt(3) / 2 + D + 30); return bl.dir === 'y' ? [b, a] : [a, b]; }
@@ -781,7 +865,7 @@ export function fundAll(S: any, RESALL: Record<string, ResultadoPaginacao>, CALC
   for (const f of FO) {
     const bB = Fp.bB;
     if (f.t === 'bloco') {
-      const n = Math.max(1, Math.min(4, +f.el.n || 1)); const bl = blockDesign(f.el.name, f.R, n, Fp, estType(Fp, f.el.est), M, bB, P.gConc); bl.el = f.el; bl.x = f.x; bl.y = f.y; bl.direct = f.direct;
+      const n = Math.max(1, Math.min(4, +f.el.n || 1)); const bl = blockDesign(f.el.name, f.R, n, Fp, eT(f.el.est), M, bB, P.gConc); bl.el = f.el; bl.x = f.x; bl.y = f.y; bl.direct = f.direct;
       if (bl.nNeed! > n) { bl.ok = false; bl.checks.push({k: 'número de estacas', ok: false, txt: `precisa de ${bl.nNeed} estaca(s)${bl.nNeed! > 4 ? ' — aumente diâmetro ou comprimento' : ''}`}); }
       if (f.R < 0.1) bl.checks.push({k: 'carga', ok: true, txt: 'bloco sem carga — confira se está sob uma baldrame'});
       const c = Fp.cob, nm = bl.name, a = bl.a!, b = bl.b!, h = bl.h!;
@@ -789,7 +873,15 @@ export function fundAll(S: any, RESALL: Record<string, ResultadoPaginacao>, CALC
       else {
         const nl = n === 2 ? 1 : n, bars = bl.bars!;
         out.bars.push(barRow(nm, 'N1', bars.d, bars.n * nl, (n === 2 ? a : bl.e! + 40) - 2 * c + 2 * (h - 2 * c), n === 2 ? 'tirante sobre as estacas, ganchos até o topo' : `faixas sobre as estacas (${n} lados), ganchos até o topo`));
-        out.bars.push(barRow(nm, 'N2', 8, Math.floor((a - 2 * c) / 15) + 1 + (n > 2 ? Math.floor((b - 2 * c) / 15) + 1 : 0), n > 2 ? Math.max(a, b) - 2 * c + 2 * hook90(8) : stirrupLen(b, h, c, 8), n > 2 ? 'malha inferior c/15' : 'estribo vertical c/15'));
+        if (bl.dist && n > 2) {
+          // malha de distribuição (NBR 6118, 22.7.4.1.2), de face a face com ganchos
+          out.bars.push(barRow(nm, 'N2', bl.dist.mx.d, Math.floor((b - 2 * c) / bl.dist.mx.s) + 1, a - 2 * c + 2 * hook90(bl.dist.mx.d), `malha inferior x (${bl.dist.mx.txt})`));
+          out.bars.push(barRow(nm, 'N4', bl.dist.my.d, Math.floor((a - 2 * c) / bl.dist.my.s) + 1, b - 2 * c + 2 * hook90(bl.dist.my.d), `malha inferior y (${bl.dist.my.txt})`));
+        } else out.bars.push(barRow(nm, 'N2', 8, Math.floor((a - 2 * c) / 15) + 1 + (n > 2 ? Math.floor((b - 2 * c) / 15) + 1 : 0), n > 2 ? Math.max(a, b) - 2 * c + 2 * hook90(8) : stirrupLen(b, h, c, 8), n > 2 ? 'malha inferior c/15' : 'estribo vertical c/15'));
+        if (bl.dist && n === 2) {
+          out.bars.push(barRow(nm, 'N4', bl.dist.mx.d, Math.floor((b - 2 * c) / bl.dist.mx.s) + 1, a - 2 * c + 2 * hook90(bl.dist.mx.d), `malha inferior x (${bl.dist.mx.txt})`));
+          out.bars.push(barRow(nm, 'N5', bl.dist.my.d, Math.floor((a - 2 * c) / bl.dist.my.s) + 1, b - 2 * c + 2 * hook90(bl.dist.my.d), `malha inferior y (${bl.dist.my.txt})`));
+        }
         out.bars.push(barRow(nm, 'N3', 8, Math.floor((h - 2 * c) / 15) + 1, stirrupLen(a, b, c, 8), 'estribo horizontal (pele) c/15'));
       }
       out.blocks.push(bl as BlocoLancado);
@@ -838,17 +930,24 @@ export function fundAll(S: any, RESALL: Record<string, ResultadoPaginacao>, CALC
     R.quant = tmp.quant; out.radiers.push(R as RadierRigidoLancado); out.bars.push(...(R.bars ?? []));
   }
   // quantitativo
-  const q = out.quant;
+  const q = out.quant, cor = out.beams.filter(b => b.corr);
   if (out.blocks.length) {
     const nE = out.blocks.reduce((a: number, b: ResultadoBloco) => a + b.n, 0); out.nEst = nE;
     const byT = new Map<string, {E: DadosEstaca; n: number}>(); out.blocks.forEach((b: ResultadoBloco) => { const k = b.E.id; if (!byT.has(k)) byT.set(k, {E: b.E, n: 0}); byT.get(k)!.n += b.n; });
     for (const {E, n} of byT.values()) q.push([`Estacas ${E.nome}`, `${n} × ${E.T.nome.split(' (')[0]!.toLowerCase()} Ø${fmt(E.D)} cm × ${fmt(E.L)} m (${fmt(n * E.L)} m)`, fmt(n * E.Ae * E.L * 100 / 1e6)]);
-    q.push(['Blocos de coroamento', `${out.blocks.length} un. (${out.blocks.filter((b: ResultadoBloco) => b.n === 2).length} de 2 estacas)`, fmt(out.blocks.reduce((a: number, b: ResultadoBloco) => a + b.a! * b.b! * b.h! / 1e6, 0))]);
+    q.push(['Blocos de coroamento', `${out.blocks.length} un. (${out.blocks.filter((b: ResultadoBloco) => b.n === 2).length} de 2 estacas)`, fmt(out.blocks.reduce((a: number, b: ResultadoBloco) => a + b.a! * b.b! * b.h! / 1e6, 0))]);    // NBR 6122:2022, Tabela 4: armadura de ligação das estacas com o bloco (0,4 %), no quadro de ferros
+    if (n22) for (const {E, n} of byT.values()) { const ar = armaduraEstaca(E); if (ar) out.bars.push(barRow(`Estacas ${E.nome}`, 'N1', ar.d, ar.n * n, ar.L, `ligação com o bloco, ${ar.n} por estaca (${n} estacas), 0,4 % da seção (NBR 6122, Tabela 4)`)); }
   }
   if (out.sapatas.length) q.push(['Sapatas isoladas', `${out.sapatas.length} un.`, fmt(out.sapatas.reduce((a: number, s: ResultadoSapata) => a + s.vol, 0))]);
-  const cor = out.beams.filter(b => b.corr); if (cor.length) q.push(['Sapatas corridas', `${fmt(cor.reduce((a: number, b) => a + b.L, 0) / 100)} m`, fmt(cor.reduce((a: number, b) => a + b.volC!, 0))]);
+  if (cor.length) q.push(['Sapatas corridas', `${fmt(cor.reduce((a: number, b) => a + b.L, 0) / 100)} m`, fmt(cor.reduce((a: number, b) => a + b.volC!, 0))]);
   if (out.beams.length) q.push(['Vigas baldrame', `${fmt(out.beams.reduce((a: number, b) => a + b.L, 0) / 100)} m`, fmt(out.beams.reduce((a: number, b) => a + b.vol, 0))]);
   out.radiers.forEach(R => R.quant.forEach((x: string[]) => q.push([x[0] + ' ' + R.name, x[1]!, x[2]!])));
+  // NBR 6122:2022, 7.7.3 e 8.5.5: lastro de concreto magro ≥ 5 cm sob sapatas e blocos (fora do volume estrutural)
+  if (n22) {
+    const Al = out.blocks.reduce((a: number, b: ResultadoBloco) => a + b.a! * b.b!, 0) / 1e4 + out.sapatas.reduce((a: number, x: ResultadoSapata) => a + x.B * x.B, 0) / 1e4 + cor.reduce((a: number, b) => a + b.Bc! * b.L, 0) / 1e4;
+    out.lastro = Al;
+    if (Al > 0) q.push(['Lastro de concreto magro (5 cm)', `${fmt(Al)} m² · ${fmt(Al * 0.05)} m³`, '—']);
+  }
   out.ok = !out.free.length && [...out.blocks, ...out.sapatas, ...out.beams, ...out.radiers].every(x => x.ok);
   out.empty = !els.blocos.length && !els.sapatas.length && !els.baldrames.length && !els.radiers.length;
   const ds = [...new Set<number>(out.bars.map((r: LinhaFerro) => r.phi))].filter(d => d >= 6.3).sort((a, b) => a - b);

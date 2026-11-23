@@ -98,12 +98,12 @@ describe('concreto da fundação na lista de materiais (blocos e sapatas corrida
     const vol = L.find(i => i.num.startsWith('1.') && i.nivel === 3 && i.desc.startsWith('CONCRETO'))!.q[0]!.v;
     return {fund, vol};
   }
-  it('11 blocos de 1 estaca Ø25: a = max(⌈D + 30⌉₅, ⌈b_B + 20⌉₅) = 55, h = max(40, ⌈D + 15⌉₅) = 40 → 0,121 m³ cada, 1,331 m³ somados aos baldrames', () => {
+  it('11 blocos de 1 estaca Ø25: a = max(⌈D + 30⌉₅, ⌈b_B + 20⌉₅, 60) = 60, h = max(40, ⌈D + 15⌉₅) = 40 → 0,144 m³ cada, 1,584 m³ somados aos baldrames', () => {
     const {fund, vol} = casaEstacas(false);
-    expect(fund.blocks.map(b => [b.n, b.a, b.b, b.h])).toEqual(Array(11).fill([1, 55, 55, 40]));
+    expect(fund.blocks.map(b => [b.n, b.a, b.b, b.h])).toEqual(Array(11).fill([1, 60, 60, 40]));
     // baldrames 15 × 30 cm: b·h·L
     const bald = fund.beams.reduce((a, r) => a + 15 * 30 * r.L / 1e6, 0);
-    expect(vol).toBeCloseTo(11 * 0.55 * 0.55 * 0.40 + bald, 9);
+    expect(vol).toBeCloseTo(11 * 0.60 * 0.60 * 0.40 + bald, 9);
   });
   it('sapata corrida B = 60 cm sob VB1 (600 cm): h = max(25, ⌈(60 − 15)/3⌉₅) = 25 → 0,60 × 0,25 × 6,00 = 0,9 m³ a mais', () => {
     const sem = casaEstacas(false), com = casaEstacas(true);

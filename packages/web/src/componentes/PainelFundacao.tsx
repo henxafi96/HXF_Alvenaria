@@ -5,7 +5,7 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {fmt, excluirFundacao, editarFundacao, type ElementosFundacao, type TipoFundacao} from '@hxf/core';
-import {EST_TIPOS, estType, fundAutoEls, type Verificacao} from '@hxf/core/motor';
+import {EST_TIPOS, estType, fundAutoEls, sigEstaca, type Verificacao} from '@hxf/core/motor';
 import type {Analise} from '../estado/analise';
 import {novoId, ehFundacao, type Sel} from '../estado/lancamento';
 import {Campo, Escolha, Dois, Titulo, Aviso} from './Campos';
@@ -184,7 +184,7 @@ function Visao(p: Props & {els: ElementosFundacao}) {
     <section className="cartao">
       <div className="rotulo">Estacas ({Fp.estacas.length} tipo(s))</div>
       {Fp.estacas.map((e: any) => {
-        const T = EST_TIPOS[e.tipo] ?? EST_TIPOS.escavada!, Pstr = T.sig ? T.sig / 10 * Math.PI * e.D * e.D / 4 : null, n = usadas(e.id), padrao = e.id === Fp.estDef;
+        const T = EST_TIPOS[e.tipo] ?? EST_TIPOS.escavada!, sg = sigEstaca(T, S.conc?.nbr2026 !== false), Pstr = sg ? sg / 10 * Math.PI * e.D * e.D / 4 : null, n = usadas(e.id), padrao = e.id === Fp.estDef;
         return (
           <div key={e.id} className="estaca">
             <Dois>

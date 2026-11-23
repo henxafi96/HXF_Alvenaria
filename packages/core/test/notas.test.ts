@@ -42,3 +42,17 @@ describe('notas de projeto', () => {
     expect(n[2]).toContain('por pavimento — Térreo: f_bk ≥ 8 MPa');
   });
 });
+
+describe('notas da NBR 6122:2022 (fundações)', () => {
+  const base = {config: {system: 'bloco'}};
+  it('sapatas: lastro de 5 cm e profundidade mínima de 1,5 m nas divisas (7.7.2); estacas: armadura de ligação', () => {
+    const sap = notasDeProjeto({...base, fund: {tipo: 'sapata', els: {sapatas: [{}]}}}, null).join('\n');
+    expect(sap).toMatch(/lastro de concreto magro com espessura mínima de 5 cm/); expect(sap).toMatch(/1,5 m.*7\.7\.2/); expect(sap).toMatch(/NBR 6122:2022/);
+    const est = notasDeProjeto({...base, fund: {tipo: 'estaca', els: {blocos: [{}]}}}, null).join('\n');
+    expect(est).toMatch(/armadura de ligação/); expect(est).not.toMatch(/7\.7\.2/);
+  });
+  it('chave nbr2026 = false: sem as notas novas e com a NBR 6122:2019', () => {
+    const t = notasDeProjeto({...base, conc: {nbr2026: false}, fund: {tipo: 'sapata', els: {sapatas: [{}]}}}, null).join('\n');
+    expect(t).not.toMatch(/lastro de concreto magro/); expect(t).toMatch(/NBR 6122:2019/);
+  });
+});

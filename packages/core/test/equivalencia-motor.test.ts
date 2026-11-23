@@ -162,6 +162,9 @@ describe('motor/fundacoes.ts ≡ fund.js 0.11.0', () => {
       for (const [S] of [[a.S], [b.S]] as any[]) { S.fund = O.normFund({...S.fund, tipo, sapModo: modo || S.fund.sapModo}); S.fund.els = JSON.parse(JSON.stringify(elsO)); mod(S.fund, S.fund.els); }
       b.S.conc = {...(b.S.conc || {}), nbr2026: false};   // critérios da NBR 6118:2026 desligados (ℓ_b ≥ 25φ)
       const ra = O.fundAll(a.S, a.RES, a.C), rn = (N as any).fundAll(b.S, b.RES, b.C); if (rn.Pc) delete rn.Pc.nbr2026;
+      // campos novos da conferência da NBR 6122:2022 (Tabela 4 e tensão usada), sem efeito com a chave desligada
+      const tSem = new Map<any, any>(), semT4 = (E: any) => { if (!E) return; delete E.sig; if (E.T?.t4) { if (!tSem.has(E.T)) { const {t4: _t4, ...T} = E.T; tSem.set(E.T, T); } E.T = tSem.get(E.T); } };
+      (rn.estTypes ?? []).forEach(semT4); (rn.blocks ?? []).forEach((bl: any) => semT4(bl.E));
       // mudança intencional (aprovada pelo revisor em 11/11/2026): o radier pelo método rígido passou a lançar as
       // barras das malhas no quadro. Compara-se o resto com o 0.11.0; as barras novas são conferidas à parte.
       const rigidos = rn.radiers.filter((r: any) => !r.mesh).map((r: any) => r.name);
