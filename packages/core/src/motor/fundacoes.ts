@@ -517,6 +517,8 @@ export interface ResultadoBloco {
   name: string; n: number; Rk: number; Nd: number; checks: Verificacao[]; memo: string[]; E: DadosEstaca;
   a?: number; b?: number; h?: number; e?: number; d?: number; w?: number; As?: number; Rs?: number; bars?: BarrasFund; arm?: string;
   nNeed?: number; ok?: boolean; el?: ElBloco; x?: number; y?: number; direct?: number;
+  /** armadura de distribuição (NBR 6118:2026, 22.7.4.1.2): 20 % das trações de cada direção, em malha (cm²/m e malha) */
+  dist?: {Fx: number; Fy: number; Ax: number; Ay: number; mx: MalhaFund; my: MalhaFund};
 }
 /** bloco sobre 1 estaca (fendilhamento) ou 2, 3 e 4 estacas (método das bielas, Blévot) */
 export function blockDesign(name: string, R: number, n: number, Fp: Pick<ParamFund, 'cob'>, E: DadosEstaca, M: MatMotor, bB: number, gConc: number): ResultadoBloco {
@@ -556,6 +558,25 @@ export function blockDesign(name: string, R: number, n: number, Fp: Pick<ParamFu
     bl.checks.push({k: 'biela junto à baldrame', ok: sP <= 1.26 * M.fcd + 1e-9, txt: `σ = ${fmt(sP * 10)} MPa ≤ 1,26·f_cd = ${fmt(1.26 * M.fcd * 10)} MPa`});
     bl.checks.push({k: 'biela junto à estaca', ok: sE <= 0.765 * M.fcd + 1e-9, txt: `σ = ${fmt(sE * 10)} MPa ≤ 0,77·f_cd = ${fmt(0.765 * M.fcd * 10)} MPa`});
     bl.memo.push(`Bloco de 2 estacas (Blévot): e = ${fmt(e)} cm, ${fmt(a)}×${fmt(b)}×${fmt(h)} cm, d = ${fmt(d)} cm, tg θ = ${fmt(tg)}. Tirante R_s = N_d·(2e − a)/(8d) = ${fmt(Rs)} kN → A_s = ${fmt(As)} cm² → ${bars.txt}.`);
+  }
+  // NBR 6118:2026, 22.7 (conferência de 23/11/2026; ausente com a chave nbr2026 = false, via M.lb25)
+  if (M.lb25 && n >= 2 && bl.Rs != null) {
+    const a = bl.a!, b = bl.b!, h = bl.h!, Rs = bl.Rs;
+    // bloco rígido por critério análogo ao das sapatas (22.7.1 e 22.6.1): h ≥ (a − a_p)/3 nas duas direções
+    const hR = Math.max(a - bB, b - bB) / 3;
+    bl.checks.push({k: 'bloco rígido', ok: h >= hR - 1e-6, txt: `h = ${fmt(h)} cm ${h >= hR - 1e-6 ? '≥' : '<'} (a − a_p)/3 = ${fmt(hR)} cm (NBR 6118, 22.7.1)`});
+    // armadura de distribuição (22.7.4.1.2): malha nas duas direções com 20 % das trações de cada uma. Trações por
+    // direção: 2 estacas, R_s (e o mesmo na transversal, a favor da segurança); 3 estacas, 2R_s em x e √3·R_s em y;
+    // 4 estacas, 2R_s em cada direção
+    const Fx = n === 2 ? Rs : 2 * Rs, Fy = n === 2 ? Rs : n === 3 ? Math.sqrt(3) * Rs : 2 * Rs;
+    const Ax = 0.2 * Fx / M.fyd, Ay = 0.2 * Fy / M.fyd;
+    const mx = pickMesh(Math.max(Ax / (b / 100), 100 * BARR[2]!.A / 15), false), my = pickMesh(Math.max(Ay / (a / 100), 100 * BARR[2]!.A / 15), false);
+    bl.dist = {Fx, Fy, Ax, Ay, mx, my};
+    bl.checks.push({k: 'armadura de distribuição', ok: true, txt: `20 % das trações (NBR 6118, 22.7.4.1.2): ${fmt(Ax)} cm² em x → ${mx.txt}; ${fmt(Ay)} cm² em y → ${my.txt} (mínimo Ø8 c/15)`});
+    // armadura de suspensão (22.7.4.1.3): se a distribuição passar de 25 % ou as estacas estiverem a mais de 3h
+    const susp = n >= 2 && bl.e != null && bl.e > 3 * h;
+    bl.checks.push({k: 'armadura de suspensão', ok: !susp, txt: susp ? `espaçamento entre estacas ${fmt(bl.e!)} cm > 3h = ${fmt(3 * h)} cm: prever armadura de suspensão (NBR 6118, 22.7.4.1.3)` : `distribuição com 20 % (≤ 25 %) e e = ${fmt(bl.e!)} cm ≤ 3h = ${fmt(3 * h)} cm: dispensada (NBR 6118, 22.7.4.1.3)`});
+    bl.arm = (bl.arm ?? '').replace('malha Ø8 c/15', `malha ${mx.txt} (x) e ${my.txt} (y)`) + (n === 2 ? ` + malha inferior ${mx.txt} (x) e ${my.txt} (y)` : '');
   }
   if (E.Pstr) bl.checks.push({k: 'tensão na estaca (estrutural)', ok: (R + bl.w!) / n <= E.Pstr + 1e-9, txt: `N/A = ${fmt((R + bl.w!) / n / E.Ae * 10)} MPa ≤ ${fmt(E.T.sig!)} MPa (${esc0(E.T.nome)}, NBR 6122)`});
   bl.nNeed = E.Pa ? Math.max(1, Math.ceil((R + (bl.w || 0)) / E.Pa - 1e-9)) : n;
@@ -789,7 +810,15 @@ export function fundAll(S: any, RESALL: Record<string, ResultadoPaginacao>, CALC
       else {
         const nl = n === 2 ? 1 : n, bars = bl.bars!;
         out.bars.push(barRow(nm, 'N1', bars.d, bars.n * nl, (n === 2 ? a : bl.e! + 40) - 2 * c + 2 * (h - 2 * c), n === 2 ? 'tirante sobre as estacas, ganchos até o topo' : `faixas sobre as estacas (${n} lados), ganchos até o topo`));
-        out.bars.push(barRow(nm, 'N2', 8, Math.floor((a - 2 * c) / 15) + 1 + (n > 2 ? Math.floor((b - 2 * c) / 15) + 1 : 0), n > 2 ? Math.max(a, b) - 2 * c + 2 * hook90(8) : stirrupLen(b, h, c, 8), n > 2 ? 'malha inferior c/15' : 'estribo vertical c/15'));
+        if (bl.dist && n > 2) {
+          // malha de distribuição (NBR 6118, 22.7.4.1.2), de face a face com ganchos
+          out.bars.push(barRow(nm, 'N2', bl.dist.mx.d, Math.floor((b - 2 * c) / bl.dist.mx.s) + 1, a - 2 * c + 2 * hook90(bl.dist.mx.d), `malha inferior x (${bl.dist.mx.txt})`));
+          out.bars.push(barRow(nm, 'N4', bl.dist.my.d, Math.floor((a - 2 * c) / bl.dist.my.s) + 1, b - 2 * c + 2 * hook90(bl.dist.my.d), `malha inferior y (${bl.dist.my.txt})`));
+        } else out.bars.push(barRow(nm, 'N2', 8, Math.floor((a - 2 * c) / 15) + 1 + (n > 2 ? Math.floor((b - 2 * c) / 15) + 1 : 0), n > 2 ? Math.max(a, b) - 2 * c + 2 * hook90(8) : stirrupLen(b, h, c, 8), n > 2 ? 'malha inferior c/15' : 'estribo vertical c/15'));
+        if (bl.dist && n === 2) {
+          out.bars.push(barRow(nm, 'N4', bl.dist.mx.d, Math.floor((b - 2 * c) / bl.dist.mx.s) + 1, a - 2 * c + 2 * hook90(bl.dist.mx.d), `malha inferior x (${bl.dist.mx.txt})`));
+          out.bars.push(barRow(nm, 'N5', bl.dist.my.d, Math.floor((a - 2 * c) / bl.dist.my.s) + 1, b - 2 * c + 2 * hook90(bl.dist.my.d), `malha inferior y (${bl.dist.my.txt})`));
+        }
         out.bars.push(barRow(nm, 'N3', 8, Math.floor((h - 2 * c) / 15) + 1, stirrupLen(a, b, c, 8), 'estribo horizontal (pele) c/15'));
       }
       out.blocks.push(bl as BlocoLancado);
