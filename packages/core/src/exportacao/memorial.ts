@@ -135,7 +135,11 @@ export function memorialDeCalculo(E: EntradaEntregaveis, D: DadosProjeto, M: Pic
 
   // 6 paredes
   h1(`6 ${eco ? 'PAREDES (TIJOLO ECOLÓGICO)' : 'PAREDES DE ALVENARIA ESTRUTURAL'}`);
-  if (eco) B.push(p('No modo tijolo ecológico o programa faz só a paginação e o detalhamento padronizado, sem verificação estrutural (decisão de produto).', 'nota'));
+  if (eco) {
+    B.push(p('No modo tijolo ecológico o programa faz só a paginação e o detalhamento padronizado, sem verificação estrutural (decisão de produto).', 'nota'));
+    const Cc = S.config as {pilMax?: number; pilEncontro?: number; grampoEsp?: number};
+    B.push(p(`Detalhamento padronizado (manual de referência: Buson, Autoconstrução com tijolos prensados de solo estabilizado, 6.6 a 6.9): colunas de sustentação grauteadas e armadas nos furos dos tijolos a cada ${Cc.pilMax ? fmt(Cc.pilMax) + ' cm' : 'espaçamento livre'} no máximo, nas laterais dos vãos e ${(Cc.pilEncontro ?? 0) >= 2 ? `com no mínimo ${Cc.pilEncontro} em cada canto ou encontro de paredes` : 'nos cantos e encontros'}; grampos metálicos ${Cc.grampoEsp ? `a cada ${fmt(Cc.grampoEsp)} cm ` : ''}nos encontros e entre colunas vizinhas; vergas com 1 fiada até 1,0 m de vão e 2 acima, salvo escolha no projeto; cintas corridas nas alturas de verga e contraverga e no respaldo. Traspasses e ancoragens das barras pela NBR 6118.`));
+  }
   niveis.forEach((L, i) => {
     h2(`6.${i + 1} ${L.name}`);
     const rows = L.rows ?? [];

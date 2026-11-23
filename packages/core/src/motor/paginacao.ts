@@ -36,6 +36,8 @@ export interface Familia {
 export interface ConfigPag {
   system: string; family: string; joint: number; t: number; bh: number; wallH: number; grid: number;
   respaldoL: boolean; cintasCorridas: boolean; pilMax: number; grampoEsp: number; cola: number; canalCada: number;
+  /** pilaretes mínimos em cada canto ou encontro de paredes (tijolo ecológico: 2; 0 ou 1 = só o do encontro) */ pilEncontro?: number;
+  /** vão (cm) acima do qual a verga sem escolha do usuário tem 2 fiadas (tijolo ecológico: 100; 0 = sempre 1) */ vergaVao2?: number;
   respaldo: boolean; apoio: number; flip: boolean; folgaVed: number; apoioViga: number; coximL: number; coximF: number;
   autoGraute: boolean; barra: string; espelho: number;
   blocks: Bloco[]; lines: Record<string, Bloco[]> | null; alt9: BlocoAlt[] | null;
@@ -51,7 +53,7 @@ export interface AberturaLinha {
   vBeam?: string | null; vBeamH?: number; vBeamGap?: number; cBeam?: boolean;
 }
 export interface GrauteLinha { id: string; wallId: string; type: string; pos: number; len?: number; y0?: number; y1?: number; cada?: number; bar?: string; }
-export interface PontoGraute { d: number; manual: boolean; bar?: string; id?: string; dup?: boolean; pil?: boolean; }
+export interface PontoGraute { d: number; manual: boolean; bar?: string; id?: string; dup?: boolean; pil?: boolean; /** 2º pilarete do canto ou encontro */ enc?: boolean; }
 /** faixa de canaleta numa fiada */
 export interface Banda { k: number; a: number; b: number; lab: string; }
 /** viga de concreto na parede: respaldo (fiadas do topo) ou intermediária */
@@ -169,9 +171,10 @@ export const FAMILIES: Record<string, Familia> = {
     {name: '15×30', L: 30, kind: 'inteiro'},
     {name: '15×15', L: 15, kind: 'meio'}]}
 };
-export const SYS_DEFAULTS: Record<string, {respaldoL: boolean; cintasCorridas: boolean; pilMax: number; grampoEsp: number; cola: number; canalCada: number}> = {
-  bloco: {respaldoL: true, cintasCorridas: false, pilMax: 0, grampoEsp: 0, cola: 0, canalCada: 0},
-  ecologico: {respaldoL: false, cintasCorridas: true, pilMax: 100, grampoEsp: 50, cola: 0.53, canalCada: 0}
+export const SYS_DEFAULTS: Record<string, {respaldoL: boolean; cintasCorridas: boolean; pilMax: number; grampoEsp: number; cola: number; canalCada: number; pilEncontro: number; vergaVao2: number}> = {
+  bloco: {respaldoL: true, cintasCorridas: false, pilMax: 0, grampoEsp: 0, cola: 0, canalCada: 0, pilEncontro: 0, vergaVao2: 0},
+  // tijolo ecológico (Buson, Autoconstrução com tijolos prensados, 6.6): colunas a cada 1,0 m (térrea), 2 nos cantos e encontros
+  ecologico: {respaldoL: false, cintasCorridas: true, pilMax: 100, grampoEsp: 50, cola: 0.53, canalCada: 0, pilEncontro: 2, vergaVao2: 100}
 };
 /** custo relativo de cada tipo de peça no otimizador */
 export const KCOST: Record<string, number> = {inteiro: 1, meio: 1.5, especial: 3, compensador: 8};
@@ -350,6 +353,11 @@ export function moduleOf(C: {blocks: Bloco[]; joint: number; grid: number}): num
   return act.length ? Math.min(...act) + C.joint : C.grid;
 }
 export const snapMod = (v: number, m: number): number => Math.round(v / m) * m;
+/**
+ * fiadas da verga quando o usuário não escolhe: 1, ou 2 acima do vão `vergaVao2` da configuração (tijolo ecológico:
+ * 100 cm, Buson, Autoconstrução com tijolos prensados, 6.8: até 1,0 m uma fiada, duas ou mais para vãos maiores)
+ */
+export const vergaNPadrao = (o: {w: number}, C?: {vergaVao2?: number} | null): number => (C?.vergaVao2 ?? 0) > 0 && o.w > C!.vergaVao2! + 1e-6 ? 2 : 1;
 
 // ---------------------------------------------------------------------------------------------------------------
 // alinhamentos (paredes colineares contíguas do mesmo tipo) e topologia
@@ -644,7 +652,7 @@ export function paginate(S: any): ResultadoPaginacao {
       const kContra = o.kContra = (o.type === 'janela' && o.sill > 0) ? Math.floor((o.sill - bh) / ch + 1e-9) : -1;
       const issues = o.issues = openingIssues(o, l, C, M);
       issues.forEach(msg => W('warn', l.label, `${o.type === 'porta' ? 'Porta' : 'Janela'} em ${fmt(o.pos)} cm: ${msg}`));
-      const vN = o.vN = Math.max(1, Math.round(o.vergaN || 1));
+      const vN = o.vN = Math.max(1, Math.round(o.vergaN || vergaNPadrao(o, C)));
       const vb = l.cbeams.find(d => kVerga >= d.k0 && kVerga <= d.k1 && o.sill + o.h <= d.y0 + 1e-6);
       o.vBeam = vb ? vb.name : null;
       if (vb) { vb.ops.push(o.id); o.vBeamH = vb.y1 - vb.y0; o.vBeamGap = vb.y0 - (o.sill + o.h); }
@@ -787,6 +795,11 @@ export function paginate(S: any): ResultadoPaginacao {
       l.pts.push(...extra); l.pts.sort((p, q) => p.d - q.d);
     }
   }
+  // 4b) tijolo ecológico (Buson, 6.6): "em todos os cantos ou encontros de paredes devem ter no mínimo duas colunas de
+  // sustentação". Para cada encontro, contam-se os pilaretes a até um módulo do ponto (em todas as paredes que chegam
+  // ali); faltando, acrescenta-se o seguinte, a um módulo do encontro, na primeira parede que termina nele (senão na
+  // que passa), fora dos vãos e dos pilares.
+  if ((C.pilEncontro ?? 0) >= 2 && C.autoGraute) acrescentarPilaretesEncontro(lines.filter(l => l.kind !== 'vedacao'), C.pilEncontro!, M, C.barra);
 
   // 5) paginação fiada a fiada
   for (const l of lines) {
@@ -989,8 +1002,47 @@ export function paginate(S: any): ResultadoPaginacao {
       add(0, l.startO); add(l.L, l.endO); l.nodes.forEach(n => add(n.d, n.others));
     }
     nodes.forEach(h => { grampos += Math.max(1, Math.floor(h / C.grampoEsp)); });
+    // colunas próximas (vizinhas a um módulo, como o par do canto): grampos entre elas na mesma altura (Buson, 6.6)
+    if ((C.pilEncontro ?? 0) >= 2) for (const l of lines) {
+      if (l.kind === 'vedacao') continue;
+      const ds = l.pts.filter(p => !p.dup).map(p => p.d).sort((a, b) => a - b);
+      for (let i = 1; i < ds.length; i++) if (ds[i]! - ds[i - 1]! <= M + 0.5) grampos += Math.max(1, Math.floor(l.top / C.grampoEsp));
+    }
   }
   return {lines, maxC, ch, warnings, beams, slabs, grampos, pillars};
+}
+
+/** pilaretes mínimos por encontro de paredes (tijolo ecológico, Buson 6.6); ver o passo 4b de paginate */
+export function acrescentarPilaretesEncontro(lines: Linha[], nMin: number, M: number, barra?: string): number {
+  type Ref = {l: Linha; d: number; ponta: -1 | 0 | 1};
+  const enc = new Map<string, {x: number; y: number; refs: Ref[]}>();
+  const reg = (l: Linha, d: number, ponta: -1 | 0 | 1, outros: Linha[]) => {
+    if (!outros.some(o => o.kind !== 'vedacao')) return;
+    const [x, y] = lineAt(l, d, 0), k = Math.round(x * 10) + ',' + Math.round(y * 10);
+    const e = enc.get(k) ?? {x, y, refs: []}; e.refs.push({l, d, ponta}); enc.set(k, e);
+  };
+  for (const l of lines) { reg(l, 0, -1, l.startO); reg(l, l.L, 1, l.endO); l.nodes.forEach(n => reg(l, n.d, 0, n.others)); }
+  let novos = 0;
+  for (const e of enc.values()) {
+    const perto = new Set<string>();
+    for (const l of lines) for (const p of l.pts) { if (p.dup) continue; const [x, y] = lineAt(l, p.d, 0); if (Math.hypot(x - e.x, y - e.y) <= M + 0.5) perto.add(Math.round(x * 10) + ',' + Math.round(y * 10)); }
+    let falta = nMin - perto.size;
+    // primeiro nas paredes que terminam no encontro (para dentro delas), depois nos dois lados da que passa
+    const cands: {l: Linha; d: number}[] = [];
+    for (const r of e.refs.filter(r => r.ponta !== 0)) cands.push({l: r.l, d: r.ponta < 0 ? r.d + M : r.d - M});
+    for (const r of e.refs.filter(r => r.ponta === 0)) cands.push({l: r.l, d: r.d + M}, {l: r.l, d: r.d - M});
+    for (const c of cands) {
+      if (falta <= 0) break;
+      const l = c.l, d = c.d;
+      if (d < 0 || d > l.L) continue;
+      if (l.ops.some(o => d > o.pos - 1 && d < o.pos + o.w + 1)) continue;
+      if (l.pils.some(p => d > p.a - 1 && d < p.b + 1)) continue;
+      if (l.pts.some(p => Math.abs(p.d - d) < M / 2)) continue;
+      l.pts.push({d, manual: false, bar: barra, pil: true, enc: true}); l.pts.sort((p, q) => p.d - q.d);
+      falta--; novos++;
+    }
+  }
+  return novos;
 }
 
 /** problemas de modulação de uma abertura (posição, largura, peitoril, topo, encontros) */

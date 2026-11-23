@@ -4,7 +4,7 @@
  * Funções puras: a interface só chama `analisar` quando o projeto muda.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import {migrate, floorView, paginate, calcStructure, concAll, fundAll, nPavs, LIMITE_PAV, type ResultadoAlvenaria, type ResultadoConcreto, type ResultadoFundacao, type ResultadoPaginacao} from '@hxf/core/motor';
+import {migrate, floorView, paginate, calcStructure, concAll, fundAll, nPavs, LIMITE_PAV, avisosEcologico, type ResultadoAlvenaria, type ResultadoConcreto, type ResultadoFundacao, type ResultadoPaginacao} from '@hxf/core/motor';
 import {atualizarCriterios, avisosPlacasRadier, conferirEntradas, fmt, numerarPavimentos, verificacoesInvalidas} from '@hxf/core';
 
 export type Gravidade = 'bloqueia' | 'decisao' | 'conferir';
@@ -69,6 +69,8 @@ export function analisar(S: any): Analise {
   const eco = S.config.system === 'ecologico', excede = nPavs(S) > LIMITE_PAV;
   let calculoBloqueado: string | null = eco ? 'Tijolo ecológico: o programa faz só a paginação.' : excede ? `Mais de ${LIMITE_PAV} pavimentos: fora do escopo atual do cálculo.`
     : entradas.length ? `Dados de entrada inválidos (${entradas.length}): corrija para calcular. Ver pendências.` : extra.length ? 'Erro na paginação: o cálculo não foi feito. Ver pendências.' : null;
+  // tijolo ecológico: sem cálculo, só avisos (dois pavimentos com colunas espaçadas; sobrecarga elevada)
+  if (eco) { try { avisosEcologico(S, pag).forEach(a => extra.push({id: a.id, gravidade: 'conferir', etapa: 'alvenaria', titulo: a.titulo, detalhe: a.detalhe})); } catch { /* aviso apenas */ } }
   let alv: ResultadoAlvenaria | null = null, conc: ResultadoConcreto | null = null, fund: ResultadoFundacao | null = null;
   if (!calculoBloqueado) {
     try {

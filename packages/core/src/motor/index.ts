@@ -9,3 +9,4 @@ export * from './alvenaria';
 export * from './concreto';
 export * from './norma';
 export * from './fundacoes';
+export * from './ecologico';
