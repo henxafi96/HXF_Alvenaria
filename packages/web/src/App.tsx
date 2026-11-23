@@ -357,7 +357,12 @@ export function App() {
       </div>}
       {assistente && <Assistente aoFechar={() => setAssistente(false)} aoCriar={N => { carregar(N); setAssistente(false); setPagina('trabalho'); setFundacao(false); setVista('planta'); }} />}
       {pend.aberta && <Pendencias lista={A.pendencias} filtro={pend.filtro} aoFechar={() => setPend({aberta: false, filtro: null})}
-        aoIrPara={p => { irParede(p); setFerramenta('selecionar'); setPend({aberta: false, filtro: null}); }} />}
+        aoIrPara={p => { irParede(p); setFerramenta('selecionar'); setPend({aberta: false, filtro: null}); }}
+        aoAcao={p => {
+          setPend({aberta: false, filtro: null});
+          if (p.id === 'fund-vazia' || p.id === 'fund-livre') { setPagina('trabalho'); setEtapa('fundacoes'); irPara('fundacao'); }
+          else escolherEtapa(p.etapa);
+        }} />}
       <Comandos aberto={busca} aoMudar={setBusca} itens={comandos} />
     </div>
     </Tooltip.Provider>

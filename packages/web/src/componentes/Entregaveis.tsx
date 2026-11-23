@@ -75,18 +75,48 @@ export function Entregaveis({A, S, calculando = false, trocar, aoPendencias}: {A
   return (
     <div className="resultado entregaveis">
       <Conclusao etapa="Etapa 6 de 6 · Entregáveis" tom={bloqueantes.length ? 'arm' : 'ok'}
-        titulo={bloqueantes.length ? `${bloqueantes.length} pendência(s) impedem a emissão final` : `${desenhos.length} desenho(s) prontos para o HXF_OPD`}
+        titulo={bloqueantes.length ? (bloqueantes.length === 1 ? '1 pendência impede a emissão final' : `${bloqueantes.length} pendências impedem a emissão final`) : `${desenhos.length} desenho(s) prontos para o HXF_OPD`}
         texto={bloqueantes.length ? 'Dá para exportar para conferência: o arquivo .hxfd leva as pendências e o HXF_OPD marca as pranchas como PRELIMINAR.'
           : 'As pranchas são montadas no HXF_OPD: exporte o arquivo .hxfd, com os desenhos, as propriedades das peças, o quadro de ferros e as tabelas.'}
-        acao={<div className="acoes">
-          {bloqueantes.length > 0 && <button type="button" className="bt-secundario" onClick={aoPendencias}>Ver pendências</button>}
-          <button type="button" className="bt-principal" onClick={hxfd} disabled={calculando || !desenhos.length}>Exportar para o HXF_OPD (.hxfd)</button>
-          <button type="button" className="bt-escuro" onClick={dxf} disabled={calculando || !desenhos.length}>DXF dos desenhos</button>
-          <button type="button" className="bt-escuro" onClick={lm} disabled={calculando || !A.pag || !S.floors.length}>Lista de materiais (.xlsx)</button>
-          <button type="button" className="bt-escuro" onClick={mem} disabled={calculando || !A.alv}>Memorial de cálculo (.docx)</button>
-        </div>} />
-      <p className="nota responsabilidade">{AVISO_RESPONSABILIDADE}</p>
-      <div className="entregaveis-corpo">
+        acao={bloqueantes.length > 0 ? <button type="button" className="bt-secundario" onClick={aoPendencias}>Ver pendências</button> : undefined} />
+      <section className="arquivos" aria-label="Arquivos para baixar">
+        {([
+          ['.hxfd', 'Projeto para o HXF_OPD', 'Desenhos, propriedades das peças, quadro de ferros e tabelas; as pranchas são montadas no HXF_OPD', 'Exportar para o HXF_OPD (.hxfd)', hxfd, calculando || !desenhos.length, true],
+          ['.dxf', 'Desenhos em DXF', 'AutoCAD 2018, em escala real, com as camadas do escritório', 'DXF dos desenhos', dxf, calculando || !desenhos.length, false],
+          ['.xlsx', 'Lista de materiais', 'Blocos, aço, concreto, graute e lastro, no formato da LM', 'Lista de materiais (.xlsx)', lm, calculando || !A.pag || !S.floors.length, false],
+          ['.docx', 'Memorial de cálculo', 'Premissas, critérios e resultados, editável', 'Memorial de cálculo (.docx)', mem, calculando || !A.alv, false]
+        ] as const).map(([ext, tit, desc, nome, fn, desat, principal]) => (
+          <div key={ext} className={`arquivo ${principal ? 'principal' : ''}`}>
+            <span className="ext">{ext}</span><strong>{tit}</strong><span>{desc}</span>
+            <button type="button" className={principal ? 'bt-principal' : 'bt-secundario'} aria-label={nome} onClick={fn} disabled={desat}>{principal ? 'Exportar' : 'Baixar'}</button>
+          </div>
+        ))}
+      </section>
+      <div className="entregaveis-previa">
+
+          <nav className="lista-desenhos" aria-label="Desenhos do projeto">
+            {familias.map(fam => (
+              <div key={fam} className="grupo-desenhos">
+                <div className="rotulo">{fam}</div>
+                {desenhos.filter(d => d.familia === fam).map(d => (
+                  <button key={d.chave} type="button" className="no-desenho" aria-selected={d === atual} onClick={() => setVer(d.chave)}>
+                    {d.desenho.titulo}<small>{TIPOS[d.tipo]} · {d.tipo === 'perspectiva' ? 'sem escala' : `1:${d.escala}`}</small>
+                  </button>
+                ))}
+              </div>
+            ))}
+            {!desenhos.length && <p className="vazio">Lance as paredes para gerar os desenhos.</p>}
+          </nav>
+          {atual && (
+            <div className="folha">
+              <div className="cab-previa"><strong>{atual.desenho.titulo}</strong>{bloqueantes.length > 0 && <span className="preliminar">PRELIMINAR</span>}
+                <span>{TIPOS[atual.tipo]} · {atual.tipo === 'perspectiva' ? 'sem escala' : `escala recomendada 1:${atual.escala}`} · {nomePav(atual.pavimento)}{atual.elementos.length ? ` · ${atual.elementos.length} elemento(s)` : ''}</span></div>
+              <DesenhoSvg desenho={atual.desenho} escala={atual.escala} />
+            </div>
+          )}
+        </div>
+      <details className="entregaveis-opcoes">
+        <summary>Dados do projeto e opções de exportação</summary>
         <div className="entregaveis-modelo">
           <section className="cartao">
             <div className="rotulo">Dados do projeto (selo das pranchas no HXF_OPD)</div>
@@ -133,29 +163,8 @@ export function Entregaveis({A, S, calculando = false, trocar, aoPendencias}: {A
             <p className="vazio" style={{margin: 0, fontSize: 13}}>As opções ficam gravadas no projeto; "Salvar como padrão" as usa nos próximos projetos deste computador.</p>
           </section>
         </div>
-        <div className="entregaveis-previa">
-          <nav className="lista-desenhos" aria-label="Desenhos do projeto">
-            {familias.map(fam => (
-              <div key={fam} className="grupo-desenhos">
-                <div className="rotulo">{fam}</div>
-                {desenhos.filter(d => d.familia === fam).map(d => (
-                  <button key={d.chave} type="button" className="no-desenho" aria-selected={d === atual} onClick={() => setVer(d.chave)}>
-                    {d.desenho.titulo}<small>{TIPOS[d.tipo]} · {d.tipo === 'perspectiva' ? 'sem escala' : `1:${d.escala}`}</small>
-                  </button>
-                ))}
-              </div>
-            ))}
-            {!desenhos.length && <p className="vazio">Lance as paredes para gerar os desenhos.</p>}
-          </nav>
-          {atual && (
-            <div className="folha">
-              <div className="cab-previa"><strong>{atual.desenho.titulo}</strong>
-                <span>{TIPOS[atual.tipo]} · {atual.tipo === 'perspectiva' ? 'sem escala' : `escala recomendada 1:${atual.escala}`} · {nomePav(atual.pavimento)}{atual.elementos.length ? ` · ${atual.elementos.length} elemento(s)` : ''}</span></div>
-              <DesenhoSvg desenho={atual.desenho} escala={atual.escala} />
-            </div>
-          )}
-        </div>
-      </div>
+      </details>
+      <p className="nota responsabilidade">{AVISO_RESPONSABILIDADE}</p>
     </div>
   );
 }

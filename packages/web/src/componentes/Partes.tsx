@@ -259,7 +259,13 @@ export function PainelOpcoes3D({op, aoMudar, nFiadas}: {op: Opcoes3D; aoMudar: (
 
 const GRUPO_PEND: [Gravidade, string, string][] = [['bloqueia', 'Impedem os entregáveis', 'var(--vermelho)'], ['decisao', 'Pedem uma decisão', 'var(--decisao)'], ['conferir', 'Para conferir', 'var(--texto-2)']];
 const NOME_ETAPA: Record<EtapaId, string> = {lancamento: 'Lançamento', paginacao: 'Paginação', alvenaria: 'Alvenaria', concreto: 'Concreto', fundacoes: 'Fundações', entregaveis: 'Entregáveis'};
-export function Pendencias({lista, filtro, aoFechar, aoIrPara}: {lista: Pendencia[]; filtro: EtapaId | null; aoFechar: () => void; aoIrPara: (parede: string) => void}) {
+/** ação direta de cada pendência: rótulo do botão (a navegação fica com quem abriu o painel) */
+export function acaoPendencia(p: Pendencia): string {
+  if (p.id === 'fund-vazia' || p.id === 'fund-livre') return 'Lançar no nível Fundação';
+  if (p.id === 'alv-vergas') return 'Revisar as vergas';
+  return ({lancamento: 'Ir ao lançamento', paginacao: 'Ver as fiadas', alvenaria: 'Abrir Alvenaria', concreto: 'Abrir Concreto', fundacoes: 'Abrir Fundações', entregaveis: 'Abrir Entregáveis'} as Record<EtapaId, string>)[p.etapa];
+}
+export function Pendencias({lista, filtro, aoFechar, aoIrPara, aoAcao}: {lista: Pendencia[]; filtro: EtapaId | null; aoFechar: () => void; aoIrPara: (parede: string) => void; aoAcao: (p: Pendencia) => void}) {
   const ps = filtro ? lista.filter(p => p.etapa === filtro) : lista;
   return (
     <Dialog.Root open onOpenChange={v => { if (!v) aoFechar(); }}>
@@ -283,7 +289,10 @@ export function Pendencias({lista, filtro, aoFechar, aoIrPara}: {lista: Pendenci
                     <h4><Notacao t={p.titulo} /></h4>
                     {p.detalhe && <p><Notacao t={p.detalhe} /></p>}
                     {p.itens && <div className="itens">{p.itens.map((x, i) => <span key={i}><strong><Notacao t={x.rotulo} /></strong>{x.valor ? <> · <Notacao t={x.valor} /></> : ''}</span>)}</div>}
-                    {p.parede && <div><button type="button" className="bt-secundario" onClick={() => aoIrPara(p.parede!)}>Ir para {p.parede}</button></div>}
+                    <div className="acoes">
+                      <button type="button" className={p.gravidade === 'bloqueia' ? 'bt-principal' : 'bt-acao'} onClick={() => aoAcao(p)}>{acaoPendencia(p)}</button>
+                      {p.parede && <button type="button" className="bt-secundario" onClick={() => aoIrPara(p.parede!)}>Ir para {p.parede}</button>}
+                    </div>
                   </article>
                 ))}
               </div>
