@@ -45,5 +45,7 @@ describe('no motor (escada-patamar, viga VP1 apoiada em P5 e P2)', () => {
       expect(c.lim).toBeCloseTo(velho[i].lim * c.k, 9);
     }
     expect(novo.some((c: any) => c.sigma0 > 0)).toBe(true);
+    // tensão prévia: média no comprimento do coxim (45 cm), sem a própria reação: VP1 em P5 ≈ 0,096 MPa
+    expect(novo.find((c: any) => c.line === 'P5').sigma0).toBeCloseTo(0.096, 3);
   });
 });

@@ -855,13 +855,16 @@ export function calcStructure(S: any, RESALL: Record<string, any>): ResultadoAlv
       const Rd = g * (pl.G + pl.Q), A1 = (pl.b / 100) * (pl.l.t / 100);
       let sd = Rd / A1 / 1000, lim = 1.2 * fpkG / gm, extra: Partial<Coxim> = {};
       if (P.concentradaNbr !== false) {
-        // NBR 16868-1, 11.2.4: tensão prévia na parede no ponto (cargas de cima e as distribuídas do pavimento, sem as
-        // cargas concentradas da faixa), e A2 crescendo ao longo da parede o menor entre o espraiamento a 45° na altura
-        // do coxim, a região grauteada (comprimento do coxim) e a distância até a ponta da parede ou uma abertura
-        const l = pl.l, tl = tot.get(l), o = F.own.get(l), i = Math.max(0, Math.min((o?.n ?? 1) - 1, Math.floor((pl.d + l.t / 2) / BIN)));
-        const conc = F.pts.filter(q => q.l === l && Math.max(0, Math.min((o?.n ?? 1) - 1, Math.floor((q.d + l.t / 2) / BIN))) === i).reduce((a, q) => a + q.G + q.Q, 0);
-        const carga = (tl ? tl.Cg[i]! + tl.Cq[i]! : 0) + (o ? o.G[i]! + o.Q[i]! : 0) - conc;
-        const sigma0 = g * Math.max(0, carga) / (BIN / 100) / (l.t / 100) / 1000;
+        // NBR 16868-1, 11.2.4: tensão prévia na parede, média no comprimento do coxim (decisão do revisor, 22/11/2026):
+        // cargas de cima e as do pavimento nas faixas de BIN cm sob o coxim, sem a própria carga concentrada; e A2
+        // crescendo ao longo da parede o menor entre o espraiamento a 45° na altura do coxim, a região grauteada
+        // (comprimento do coxim) e a distância até a ponta da parede ou uma abertura
+        const l = pl.l, tl = tot.get(l), o = F.own.get(l), nB = o?.n ?? 1, bin = (d: number) => Math.max(0, Math.min(nB - 1, Math.floor((d + l.t / 2) / BIN)));
+        const i0 = bin(pl.d - C.coximL / 2), i1 = bin(pl.d + C.coximL / 2);
+        let carga = 0;
+        for (let i = i0; i <= i1; i++) carga += (tl ? tl.Cg[i]! + tl.Cq[i]! : 0) + (o ? o.G[i]! + o.Q[i]! : 0);
+        carga -= pl.G + pl.Q;
+        const sigma0 = g * Math.max(0, carga) / ((i1 - i0 + 1) * BIN / 100) / (l.t / 100) / 1000;
         const a = pl.d - pl.b / 2, b = pl.d + pl.b / 2;
         const esq = Math.max(-l.t / 2, ...l.ops.filter(op => op.pos + op.w <= a + 1).map(op => op.pos + op.w));
         const dir = Math.min(l.L + l.t / 2, ...l.ops.filter(op => op.pos >= b - 1).map(op => op.pos));
