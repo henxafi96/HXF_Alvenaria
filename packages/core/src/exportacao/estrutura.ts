@@ -129,9 +129,9 @@ export function desenhoFormas(R: ResultadoPaginacao, pav: {name: string; stairs?
 }
 
 /** linhas do quadro de ferros de um elemento e posição */
-const linhasDe = (rows: readonly LinhaFerro[], el: string, pos?: string) => rows.filter(r => r.el === el && (pos == null || r.pos === pos));
+export const linhasDe = (rows: readonly LinhaFerro[], el: string, pos?: string) => rows.filter(r => r.el === el && (pos == null || r.pos === pos));
 /** "N1 2Ø10 C=388" (quantidade total do quadro, já com as repetições do pavimento tipo) */
-function chamada(r: LinhaFerro | undefined, extra = ''): string {
+export function chamada(r: LinhaFerro | undefined, extra = ''): string {
   return r ? `${r.pos} ${r.n}Ø${bitola(r.phi)}${extra} C=${fmt(r.comp, 0)}` : '';
 }
 
