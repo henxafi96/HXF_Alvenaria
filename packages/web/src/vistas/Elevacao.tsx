@@ -59,8 +59,8 @@ export function Elevacao({l, ch, bh, medidas}: {l: Linha; ch: number; bh: number
       {/* vigas de concreto na parede (respaldo e intermediárias) */}
       {l.cbeams.map(b => b.segs.map(([a, c], i) => (
         <g key={b.id + i}>
-          <rect x={a} y={-b.y1} width={c - a} height={b.y1 - b.y0} fill="#b7beb9" stroke="#3f4d49" strokeWidth={0.8} />
-          <text x={a + 6} y={-b.y1 + Math.min(b.y1 - b.y0, fs * 1.4) - 4} fontSize={fs * 0.8} fill="#152826">{b.name}</text>
+          <rect x={a} y={-b.y1} width={c - a} height={b.y1 - b.y0} fill="var(--d-concreto)" stroke="var(--d-concreto-traco)" strokeWidth={0.8} />
+          <text x={a + 6} y={-b.y1 + Math.min(b.y1 - b.y0, fs * 1.4) - 4} fontSize={fs * 0.8} fill="var(--d-tinta)">{b.name}</text>
         </g>
       )))}
       {/* vãos */}
@@ -71,11 +71,11 @@ export function Elevacao({l, ch, bh, medidas}: {l: Linha; ch: number; bh: number
         </g>
       ))}
       {/* nichos de vigas aéreas e pilares */}
-      {l.pockets.map((p, i) => <rect key={'n' + i} x={p.a} y={-p.top} width={p.b - p.a} height={p.top - p.bot} fill="var(--d-vao)" stroke="var(--vermelho)" strokeWidth={0.8} strokeDasharray="4 3"><title>Nicho da viga {p.name}</title></rect>)}
+      {l.pockets.map((p, i) => <rect key={'n' + i} x={p.a} y={-p.top} width={p.b - p.a} height={p.top - p.bot} fill="var(--d-concreto)" stroke="var(--d-concreto-traco)" strokeWidth={0.8}><title>Viga {p.name} apoiada no nicho</title></rect>)}
       {/* apoios: viga no nicho, coxim grauteado e laje nos blocos J (pedido do dono, 23/11/2026) */}
       {apoios.filter(a => a.tipo === 'coxim').map((a, i) => <rect key={'cx' + i} x={a.u0} y={-a.z1} width={a.u1 - a.u0} height={a.z1 - a.z0} fill="none" stroke="var(--laranja)" strokeWidth={1.2}><title>Coxim grauteado da viga {a.nome}</title></rect>)}
       {jLajes.map((a, i) => <path key={'jb' + i} d={`M${a.u0} ${-(l.top + 3)}V${-(l.top + 7)}H${a.u1}V${-(l.top + 3)}`} fill="none" stroke="var(--d-cota)" strokeWidth={0.8}><title>Laje {a.nome} apoiada nos blocos J</title></path>)}
-      {l.pils.map(p => <rect key={p.id} x={p.a} y={-p.top} width={p.b - p.a} height={p.top - p.bot} fill="#8a9a93" stroke="#c9d1cb" strokeWidth={0.8}><title>Pilar {p.name}</title></rect>)}
+      {l.pils.map(p => <rect key={p.id} x={p.a} y={-p.top} width={p.b - p.a} height={p.top - p.bot} fill="var(--d-concreto)" stroke="var(--d-concreto-traco)" strokeWidth={0.8}><title>Pilar {p.name}</title></rect>)}
       {/* armaduras verticais nos pontos de graute */}
       {l.pts.map((p, i) => <line key={'a' + i} x1={p.d} y1={0} x2={p.d} y2={-topo} stroke="var(--vermelho)" strokeWidth={1.2} strokeDasharray={p.manual ? undefined : '6 3'}><title>{p.manual ? `Ponto lançado${p.bar ? ' · ' + p.bar : ''}` : 'Graute automático'}</title></line>)}
       {/* lajes apoiadas abaixo do respaldo (platibanda acima delas) */}
@@ -85,7 +85,7 @@ export function Elevacao({l, ch, bh, medidas}: {l: Linha; ch: number; bh: number
           <text x={u1 + 24} y={-x.s.level + fs * 0.35} fontSize={fs * 0.85} fill="var(--d-cota)">laje {x.s.name} · {fmt(x.s.level)}</text>
         </g>
       ))}
-      {apoios.map((a, i) => a.tipo === 'nicho' ? etiqueta((a.u0 + a.u1) / 2, -(a.z0 + a.z1) / 2 + fs * 0.3, `viga ${a.nome}`, 'var(--vermelho)', 'en' + i)
+      {apoios.map((a, i) => a.tipo === 'nicho' ? etiqueta((a.u0 + a.u1) / 2, -(a.z0 + a.z1) / 2 + fs * 0.3, `viga ${a.nome}`, 'var(--d-tinta)', 'en' + i)
         : a.tipo === 'coxim' ? etiqueta((a.u0 + a.u1) / 2, -a.z0 + fs * 0.95, `coxim ${a.nome}`, 'var(--laranja)', 'ec' + i)
         : jRotulo.has(a) ? etiqueta((a.u0 + a.u1) / 2, -(l.top + 7 + fs * 0.45), `laje ${a.nome} nos J`, 'var(--d-cota)', 'ej' + i) : null)}
       {/* cotas */}
