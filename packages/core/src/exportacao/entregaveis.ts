@@ -10,6 +10,7 @@ import {BARRA_CINTA_PADRAO, barrasDaParede, barrasHorizontais, desenhoModulacao,
 import {concretoEForma, decimais, desenhoArmacaoLajes, desenhoFormas, desenhoSecaoViga, desenhoViga, ESCALA_SECAO, vigasParaDetalhe, type VigaDetalhe} from './estrutura';
 import {floorHeight} from '../motor/paginacao';
 import {arranquesDasParedes, desenhoArmaduraRadier, desenhoSecaoRadier, embutimentoArranque} from './fundacao';
+import {desenhoBloco, desenhoSapata, desenhoSapataCorrida, gruposDeBlocos, gruposDeSapatas} from './detalheFundacao';
 import {arranqueDaEscada, desenhoCorteEscada, desenhoPatamar, desenhoPlantaEscada, geometriaLance, linhaArranqueEscada, type ArranqueEscada, type GeometriaLance, type PatamarDetalhe} from './escada';
 import {desenhoPlantaVigotas, desenhoSecaoTrelicada, desenhoTabelasTrelicadas, desenhoVigota, tabelasTrelicadas, telasNegativas, vigotasDosPaineis} from './trelicadas';
 import type {BlocoJ, Linha, ResultadoPaginacao} from '../motor/paginacao';
@@ -132,6 +133,13 @@ export function desenhosDoProjeto(E: EntradaEntregaveis, M: Pick<ModeloExportaca
     const r0 = els.radiers[0]!, R = (E.fund?.radiers ?? []).find(r => r.el?.id === r0.id);
     add({chave: 'radier-secao', familia: 'Fundação', tipo: 'secao', pavimento: null, escala: 20, elementos: fundIds.filter(x => x.startsWith('arranque|')),
       desenho: desenhoSecaoRadier({h: R?.h ?? r0.h ?? Fp.radH ?? 12, bb: Fp.radBb ?? 25, hb: Fp.radHb ?? 30, cob: Fp.cob ?? 4.5, t: E.S.config.t, arranque: arr}, 'Seção típica do radier com o arranque da alvenaria')});
+  }
+  // Detalhamento dos blocos, sapatas e sapatas corridas (pedido do dono, 23/11/2026; as estacas ficam fora)
+  if (inc.fundacao && E.fund) {
+    const F = E.fund, rowsF = F.bars ?? [], cobF = F.Fp?.cob ?? 4.5, bBF = F.Fp?.bB ?? 20;
+    for (const g of gruposDeBlocos(F.blocks ?? [], rowsF)) add({chave: `bloco|${g.nomes.join(',')}`, familia: 'Fundação', tipo: 'secao', pavimento: null, escala: ESCALA_SECAO, elementos: g.nomes.map(n => elementoId('bloco', n)), desenho: desenhoBloco(g.nomes, g.bl, rowsF, cobF)});
+    for (const g of gruposDeSapatas(F.sapatas ?? [], rowsF)) add({chave: `sapata|${g.nomes.join(',')}`, familia: 'Fundação', tipo: 'secao', pavimento: null, escala: ESCALA_SECAO, elementos: g.nomes.map(n => elementoId('sapata', n)), desenho: desenhoSapata(g.nomes, g.sp, rowsF, cobF, bBF)});
+    for (const r of (F.beams ?? []).filter(b => b.corr && b.Bc && b.mt)) add({chave: `corrida|${r.vb.name}`, familia: 'Fundação', tipo: 'secao', pavimento: null, escala: ESCALA_SECAO, elementos: [elementoId('baldrame', r.vb.name)], desenho: desenhoSapataCorrida(r, rowsF, cobF)});
   }
   // Formas por pavimento
   const conc = E.conc;

@@ -38,6 +38,7 @@ export * from './exportacao/notas';
 export * from './exportacao/modulacao';
 export * from './exportacao/trelicadas';
 export * from './exportacao/fundacao';
+export * from './exportacao/detalheFundacao';
 export * from './exportacao/escada';
 export * from './exportacao/zip';
 export * from './exportacao/xlsx';
