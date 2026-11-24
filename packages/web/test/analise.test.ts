@@ -24,8 +24,10 @@ describe('análise do projeto para a interface', () => {
     // flexão fora do plano (antes 2: P2·2 e P3·3, que continuam)
     // peso do graute nas paredes (NBR 6120:2019, Tabela 2, nota; revisor, 23/11/2026): a pré-compressão a mais dispensa
     // a armadura vertical de P1·2 (n_g de P1·1 passa de 13,17 para 14,55 kN/m); ficam 9 trechos
-    expect(A.pendencias.map(p => [p.gravidade, p.etapa, p.itens?.length])).toEqual([['bloqueia', 'fundacoes', 7], ['decisao', 'alvenaria', 9], ['conferir', 'alvenaria', undefined], ['conferir', 'alvenaria', undefined]]);
-    expect(A.pendencias.slice(2).every(p => /juntas verticais de controle/.test(p.titulo))).toBe(true);
+    // conferir da paginação (regra do dono de 23/11/2026): o ponto lançado em x = 450 cai dentro da janela da P1
+    expect(A.pendencias.map(p => [p.gravidade, p.etapa, p.itens?.length])).toEqual([['bloqueia', 'fundacoes', 7], ['decisao', 'alvenaria', 9], ['conferir', 'paginacao', undefined], ['conferir', 'alvenaria', undefined], ['conferir', 'alvenaria', undefined]]);
+    expect(A.pendencias[2]!.titulo).toMatch(/^P1: Ponto de graute lançado em x = 450 cm cai dentro de uma abertura/);
+    expect(A.pendencias.slice(3).every(p => /juntas verticais de controle/.test(p.titulo))).toBe(true);
     expect(A.pendencias[1]!.itens!.map(i => i.rotulo)).toEqual(['P1·1', 'P1·3', 'P2·1', 'P2·2', 'P3·1', 'P3·2', 'P3·3', 'P4·1', 'P4·2']);
     expect(A.alv!.wind!.q).toBeCloseTo(0.4703, 4);
   });
