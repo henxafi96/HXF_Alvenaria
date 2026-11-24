@@ -431,3 +431,15 @@ sub { font-size: .72em; line-height: 0; vertical-align: -.3em; }
 .memo-conclusao.ok { border-color: var(--verde); } .memo-conclusao.arm { border-color: var(--decisao); } .memo-conclusao.nok { border-color: var(--vermelho); }
 .memo-verifs summary { cursor: pointer; color: var(--texto-2); }
 @media (max-width: 760px) { .memo-passo { grid-template-columns: 1fr; } .memo-res { text-align: left; } }
+
+/* prévia dos entregáveis com zoom (DesenhoSvg) */
+.previa-caixa { display: flex; flex-direction: column; gap: 6px; background: var(--painel); }
+.previa-zoom { display: flex; align-items: center; gap: 6px; }
+.previa-zoom button { min-width: 32px; height: 30px; padding: 0 10px; border: 1px solid var(--linha-2); border-radius: var(--raio); background: var(--painel-2); color: var(--texto); }
+.previa-zoom button:hover:not(:disabled) { border-color: var(--laranja); }
+.previa-zoom button:disabled { opacity: .45; }
+.previa-zoom .num { min-width: 52px; text-align: center; color: var(--texto-2); font-size: 13px; }
+.previa-zoom button:last-child { margin-left: auto; }
+.previa-desenho { width: 100%; height: auto; max-height: 70vh; background: #fff; touch-action: none; user-select: none; }
+.previa-caixa:fullscreen { padding: 12px; }
+.previa-caixa:fullscreen .previa-desenho { flex: 1; max-height: none; height: 100%; aspect-ratio: auto !important; }

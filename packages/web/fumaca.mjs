@@ -129,6 +129,8 @@ await passo('entregáveis', async () => {
   await pg.locator('[aria-label^="Prévia: Planta da 1ª fiada"]').waitFor({timeout: 5000});
   await pg.locator('.lista-desenhos .no-desenho', {hasText: 'Modulação da parede'}).first().click();
   await pg.locator('[aria-label^="Prévia: Modulação da parede"]').waitFor({timeout: 5000});
+  await pg.getByRole('button', {name: 'Aproximar'}).click(); if (await pg.locator('.previa-zoom .num').innerText() === '100 %') throw new Error('zoom da prévia não aproximou');
+  await pg.getByRole('button', {name: 'Ajustar'}).click();
   const {readFile} = await import('node:fs/promises');
   // arquivo .hxfd para o HXF_OPD: JSON do formato HXF Desenhos, um desenho por item da lista
   const [h] = await Promise.all([pg.waitForEvent('download'), pg.getByRole('button', {name: 'Exportar para o HXF_OPD (.hxfd)'}).click()]);
