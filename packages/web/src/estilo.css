@@ -20,7 +20,7 @@
   /* blocos (os desenhos de bloco continuam claros, como na prancha) */
   --b-inteiro: #cfd4bf; --b-meio: #a8d3ba; --b-especial: #6f9c94; --b-comp: #d9b45a; --b-canaleta: #f7a37f; --b-j: #e98559;
   /* desenho sobre o fundo escuro */
-  --d-tinta: #e6e8de; --d-tinta-2: #a8b8af; --d-cota: #ff9a6e; --d-vao: #0c1916; --d-base: #6f8a80; --d-transversal: #2a4a43;
+  --d-tinta: #e6e8de; --d-tinta-2: #a8b8af; --d-cota: #ff9a6e; --d-vao: #0c1916; --d-base: #6f8a80; --d-transversal: #2a4a43; --d-concreto: #5b6461; --d-concreto-traco: #c9d1cb;
   --fonte-titulo: 'Saira Variable', 'Saira', 'Helvetica Neue', Arial, sans-serif;
   --fonte: 'Saira Variable', 'Saira', 'Helvetica Neue', Arial, sans-serif;
   /* forma: cantos de 6 px; o chanfro fica só na marca e no botão principal */

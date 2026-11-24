@@ -118,7 +118,7 @@ export function Planta({R, pav, pavBaixo, C, sel, fiada, medidas, previa, intera
         const r = pillarRect(p);
         return (
           <g key={p.id} data-el={`pilar:${p.id}`} style={{cursor: 'pointer'}} aria-label={`Pilar ${p.name}`}>
-            <rect x={r.x1} y={r.y1} width={r.x2 - r.x1} height={r.y2 - r.y1} fill="#8a9a93" stroke="#c9d1cb" strokeWidth={1} />
+            <rect x={r.x1} y={r.y1} width={r.x2 - r.x1} height={r.y2 - r.y1} fill="var(--d-concreto)" stroke="var(--d-concreto-traco)" strokeWidth={1} />
             <path d={`M${r.x1} ${r.y1}L${r.x2} ${r.y2}M${r.x1} ${r.y2}L${r.x2} ${r.y1}`} stroke="#c9d1cb" strokeWidth={0.6} pointerEvents="none" />
           </g>
         );
