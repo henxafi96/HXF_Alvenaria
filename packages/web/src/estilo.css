@@ -406,3 +406,28 @@ sub { font-size: .72em; line-height: 0; vertical-align: -.3em; }
 .nivel-desenho.oculto { color: var(--texto-2); }
 .nivel-desenho.vazio { color: var(--texto-3); }
 .nivel-chip.vazio { border-style: dashed; color: var(--texto-3); background: transparent; }
+
+/* memória didática do trecho de parede (memoriaTrecho) */
+.memo-didatica { gap: 12px; max-width: 980px; }
+.memo-resumo { display: flex; align-items: baseline; gap: 8px; padding: 8px 12px; border-radius: var(--raio); border: 1px solid var(--linha); background: var(--painel-2); font-size: 14px; }
+.memo-resumo.ok { border-color: var(--verde); } .memo-resumo.arm { border-color: var(--decisao); } .memo-resumo.nok { border-color: var(--vermelho); }
+.memo-resumo > span { font-weight: 700; }
+.memo-resumo.ok > span { color: var(--verde); } .memo-resumo.arm > span { color: var(--decisao); } .memo-resumo.nok > span { color: var(--vermelho); }
+.memo-dados { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; }
+.memo-dados > div { display: flex; gap: 6px; } .memo-dados dt { color: var(--texto-2); } .memo-dados dd { margin: 0; }
+.memo-secao { display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid var(--linha); }
+.memo-secao h4 { margin: 0; display: flex; align-items: center; gap: 8px; font-family: var(--fonte-titulo); font-size: 14px; }
+.memo-secao h4 small { margin-left: auto; font-weight: 400; font-size: 12px; color: var(--texto-3); }
+.memo-num { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--laranja-fundo); color: var(--laranja); font-size: 12px; }
+.memo-exp { margin: 0; color: var(--texto-2); }
+.memo-passos { display: flex; flex-direction: column; }
+.memo-passo { display: grid; grid-template-columns: minmax(180px, 1.1fr) minmax(200px, 1.6fr) minmax(150px, 1fr); gap: 4px 14px; align-items: baseline; padding: 4px 0; border-bottom: 1px dashed var(--linha); }
+.memo-passo:last-child { border-bottom: 0; }
+.memo-rot { color: var(--texto-2); }
+.memo-conta { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.memo-conta code.sub { color: var(--texto-2); }
+.memo-res { text-align: right; font-weight: 600; }
+.memo-conclusao { padding: 4px 10px; border-left: 3px solid var(--linha-2); background: var(--painel-2); }
+.memo-conclusao.ok { border-color: var(--verde); } .memo-conclusao.arm { border-color: var(--decisao); } .memo-conclusao.nok { border-color: var(--vermelho); }
+.memo-verifs summary { cursor: pointer; color: var(--texto-2); }
+@media (max-width: 760px) { .memo-passo { grid-template-columns: 1fr; } .memo-res { text-align: left; } }
