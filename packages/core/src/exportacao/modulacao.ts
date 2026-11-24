@@ -170,17 +170,19 @@ export const lajeNoTopo = (l: Pick<Linha, 'sup' | 'top'>): number => Math.max(0,
  * Comprimento = l.top + laje no topo + espera (esperaPhi·φ) quando há pavimento acima.
  */
 export function barrasDaParede(l: Linha, el: string, opc: {esperaPhi?: number; temAcima: boolean; rep?: number}): {linhas: LinhaFerro[]; posDoPonto: Map<number, string>} {
-  const grupos = new Map<string, {n: number; phi: number; idx: number[]}>();
+  // barra que morre no peitoril (tijolo ecológico, barrasNasAberturas) é outra posição, com o comprimento até lá
+  const grupos = new Map<string, {n: number; phi: number; idx: number[]; ate?: number}>();
   l.pts.forEach((p, i) => {
     if (p.dup || p.d < -l.t || p.d > l.L + l.t) return;
     const b = lerBarra(p.bar); if (!b) return;
-    const k = `${b.n}|${b.phi}`, g = grupos.get(k) ?? {n: b.n, phi: b.phi, idx: []};
+    const k = `${b.n}|${b.phi}|${p.ate ?? ''}`, g = grupos.get(k) ?? {n: b.n, phi: b.phi, idx: [], ...(p.ate != null ? {ate: p.ate} : {})};
     g.idx.push(i); grupos.set(k, g);
   });
   const linhas: LinhaFerro[] = [], posDoPonto = new Map<number, string>(), esp = lajeNoTopo(l), rep = opc.rep ?? 1;
-  [...grupos.values()].sort((a, b) => a.phi - b.phi || a.n - b.n).forEach((g, i) => {
-    const pos = 'N' + (i + 1), espera = opc.temAcima ? Math.ceil((opc.esperaPhi ?? ESPERA_PADRAO_PHI) * g.phi / 10) : 0;
-    linhas.push(barRow(el, pos, g.phi, g.n * g.idx.length * rep, l.top + esp + espera, `vertical nos pontos de graute${espera ? `, espera de ${espera} cm` : ''}`));
+  [...grupos.values()].sort((a, b) => a.phi - b.phi || a.n - b.n || (a.ate ?? Infinity) - (b.ate ?? Infinity)).forEach((g, i) => {
+    const pos = 'N' + (i + 1), espera = opc.temAcima && g.ate == null ? Math.ceil((opc.esperaPhi ?? ESPERA_PADRAO_PHI) * g.phi / 10) : 0;
+    if (g.ate != null) linhas.push(barRow(el, pos, g.phi, g.n * g.idx.length * rep, g.ate, 'vertical sob a abertura, até o peitoril'));
+    else linhas.push(barRow(el, pos, g.phi, g.n * g.idx.length * rep, l.top + esp + espera, `vertical nos pontos de graute${espera ? `, espera de ${espera} cm` : ''}`));
     g.idx.forEach(j => posDoPonto.set(j, pos));
   });
   return {linhas, posDoPonto};
@@ -274,7 +276,7 @@ export function desenhoModulacao(l: Linha, R: Pick<ResultadoPaginacao, 'ch'>, op
   // armadura vertical: linha por ponto e chamada embaixo ("1 (N1)")
   l.pts.forEach((p, i) => {
     const pos = opc.aco.posDoPonto.get(i), b = lerBarra(p.bar), dono = opc.aco.donoDoPonto?.get(i);
-    prims.push({t: 'linha', c: 'armadura', arm: 'long', x1: p.d, y1: 0, x2: p.d, y2: topo + esp, tracejado: !!p.dup, cor: VERMELHO, espessura: 0.7});
+    prims.push({t: 'linha', c: 'armadura', arm: 'long', x1: p.d, y1: 0, x2: p.d, y2: p.ate ?? topo + esp, tracejado: !!p.dup, cor: VERMELHO, espessura: 0.7});
     if (pos && b) prims.push({...T(p.d + 2, -4, 5.5, `${b.n} (${pos})`, 'dir', false, 90, 'armadura'), arm: 'long'});
     else if (p.dup && dono) prims.push({...T(p.d + 2, -4, 5, `ver ${dono}`, 'dir', false, 90, 'armadura'), arm: 'long'});
   });

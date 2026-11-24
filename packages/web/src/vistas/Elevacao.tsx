@@ -77,7 +77,7 @@ export function Elevacao({l, ch, bh, medidas}: {l: Linha; ch: number; bh: number
       {jLajes.map((a, i) => <path key={'jb' + i} d={`M${a.u0} ${-(l.top + 3)}V${-(l.top + 7)}H${a.u1}V${-(l.top + 3)}`} fill="none" stroke="var(--d-cota)" strokeWidth={0.8}><title>Laje {a.nome} apoiada nos blocos J</title></path>)}
       {l.pils.map(p => <rect key={p.id} x={p.a} y={-p.top} width={p.b - p.a} height={p.top - p.bot} fill="var(--d-concreto)" stroke="var(--d-concreto-traco)" strokeWidth={0.8}><title>Pilar {p.name}</title></rect>)}
       {/* armaduras verticais nos pontos de graute */}
-      {l.pts.map((p, i) => <line key={'a' + i} x1={p.d} y1={0} x2={p.d} y2={-topo} stroke="var(--vermelho)" strokeWidth={1.2} strokeDasharray={p.manual ? undefined : '6 3'}><title>{p.manual ? `Ponto lançado${p.bar ? ' · ' + p.bar : ''}` : 'Graute automático'}</title></line>)}
+      {l.pts.map((p, i) => <line key={'a' + i} x1={p.d} y1={0} x2={p.d} y2={-(p.ate ?? topo)} stroke="var(--vermelho)" strokeWidth={1.2} strokeDasharray={p.manual ? undefined : '6 3'}><title>{p.manual ? `Ponto lançado${p.bar ? ' · ' + p.bar : ''}` : 'Graute automático'}</title></line>)}
       {/* lajes apoiadas abaixo do respaldo (platibanda acima delas) */}
       {l.sup.filter(x => !x.s.nv && x.s.level < topo - 1).map(x => (
         <g key={'lj' + x.s.id}>

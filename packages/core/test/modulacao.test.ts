@@ -135,7 +135,9 @@ describe('armadura horizontal e quinas sem barra repetida', () => {
     expect(contadas).toBe(fisico.size);
     const interna = A.get('F1|' + R.lines.find(x => x.label === 'PAR005')!.key)!;
     expect(interna.linhas.filter(r => r.obs.startsWith('vertical'))).toHaveLength(0);
-    expect([...interna.donoDoPonto!.values()].sort()).toEqual(['PAR001', 'PAR004']);
+    // a janela da PAR001 cobre o encontro com a PAR005: pela regra do dono (23/11/2026, nenhuma barra atravessa um vão)
+    // esse ponto sai das duas paredes; fica só o encontro com a PAR004
+    expect([...interna.donoDoPonto!.values()].sort()).toEqual(['PAR004']);
   });
   it('verga na fiada do respaldo (porta de 260): sai a barra da cinta e também a da verga, uma vez', () => {
     const f = pavimentoVazio('F1', 'Térreo');

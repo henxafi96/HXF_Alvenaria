@@ -20,8 +20,8 @@
         "U 14×9 (compensador)": 1
       },
       "juntasAPrumo": 0,
-      "grauteL": 573.16,
-      "avisos": 0
+      "grauteL": 565.3,
+      "avisos": 1
     }
   },
   "alvenaria": {
@@ -35,7 +35,7 @@
         "naoAtende": []
       }
     ],
-    "cargaBase_kN": 341.4,
+    "cargaBase_kN": 341.23,
     "vergas": [
       "J 121×120 · P1 x=97: 2 fiada(s), M_d 3.22, ok",
       "J 106×120 · P1 x=412: 1 fiada(s), M_d 2.11, ok",
@@ -68,14 +68,14 @@
   },
   "fundacao": {
     "tipo": "estaca",
-    "cargaParedes_kN": 342.19,
+    "cargaParedes_kN": 342.02,
     "semFundacao": 0,
     "blocos": [
       "B1: 26.86 kN, 1 estaca(s) ok",
-      "B2: 23.75 kN, 1 estaca(s) ok",
-      "B3: 52.23 kN, 1 estaca(s) ok",
-      "B4: 22.2 kN, 1 estaca(s) ok",
-      "B5: 42.46 kN, 1 estaca(s) ok",
+      "B2: 23.69 kN, 1 estaca(s) ok",
+      "B3: 52.15 kN, 1 estaca(s) ok",
+      "B4: 22.21 kN, 1 estaca(s) ok",
+      "B5: 42.45 kN, 1 estaca(s) ok",
       "B6: 30.34 kN, 1 estaca(s) ok",
       "B7: 56.1 kN, 1 estaca(s) ok",
       "B8: 11.76 kN, 1 estaca(s) ok",

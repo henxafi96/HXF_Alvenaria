@@ -161,7 +161,7 @@ export function desenhoElevacao(l: Linha, ch: number, bh: number, medidas = fals
   for (const o of l.ops) { prims.push(ret('vao', o.pos, o.sill, o.pos + o.w, o.sill + o.h, CORES.vao)); prims.push({t: 'texto', c: 'texto', x: o.pos + o.w / 2, y: o.sill + o.h / 2 - 4, h: 8, s: `${o.type === 'porta' ? 'P' : 'J'} ${fmt(o.w)}×${fmt(o.h)}`, al: 'centro'}); }
   for (const p of l.pockets) prims.push(ret('concreto', p.a, p.bot, p.b, p.top));
   for (const p of l.pils) prims.push(ret('concreto', p.a, p.bot, p.b, p.top, CORES.pilar));
-  for (const p of l.pts) prims.push({t: 'linha', c: 'armadura', arm: 'long', x1: p.d, y1: 0, x2: p.d, y2: topo, tracejado: !p.manual});
+  for (const p of l.pts) prims.push({t: 'linha', c: 'armadura', arm: 'long', x1: p.d, y1: 0, x2: p.d, y2: p.ate ?? topo, tracejado: !p.manual});
   prims.push({t: 'linha', c: 'cota', x1: u0, y1: -15, x2: u1, y2: -15});
   prims.push({t: 'texto', c: 'cota', x: (u0 + u1) / 2, y: -27, h: 8, s: `${fmt(l.L)} (eixo) · ${fmt(u1 - u0)} (faces)`, al: 'centro'});
   prims.push({t: 'linha', c: 'cota', x1: u1 + 10, y1: 0, x2: u1 + 10, y2: topo});

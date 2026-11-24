@@ -119,8 +119,9 @@ export function Vista3D({pavs, C, fund, op, selecionado, aoSelecionar}: {pavs: P
       });
       if (l.kind !== 'vedacao') for (const p of l.pts) {
         if (p.dup || p.d < 0 || p.d > l.L) continue;
-        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, l.top + 30, 8), materiais.aco);
-        cyl.position.set(H ? l.x1 + p.d : l.x1, zb + (l.top + 30) / 2, H ? l.y1 : l.y1 + p.d); cyl.userData = {zb, fb, h: l.top + 30};
+        const hb = p.ate ?? l.top + 30; // barra sob a abertura morre no peitoril (barrasNasAberturas)
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, hb, 8), materiais.aco);
+        cyl.position.set(H ? l.x1 + p.d : l.x1, zb + hb / 2, H ? l.y1 : l.y1 + p.d); cyl.userData = {zb, fb, h: hb};
         grupos.armaduras!.add(cyl);
       }
     }

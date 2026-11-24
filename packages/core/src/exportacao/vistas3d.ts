@@ -123,7 +123,7 @@ export function corposDaCena(cena: Cena3D, modo: ModoVista3D): {corpos: Corpo[];
         if (modo === 'transparente' && l.kind !== 'vedacao') for (const p of l.pts) {
           if (p.dup || p.d < 0 || p.d > l.L) continue;
           const x = l.o === 'H' ? l.x1 + p.d : l.x1, y = l.o === 'H' ? l.y1 : l.y1 + p.d;
-          barras.push([[x, -y, z0], [x, -y, z0 + l.top + 30]]);
+          barras.push([[x, -y, z0], [x, -y, z0 + (p.ate ?? l.top + 30)]]);
         }
       }
       for (const s of pav.R.slabs) corpos.push(caixa(s.x1, s.y1, z0 + s.level, s.x2, s.y2, z0 + s.level + s.esp, COR_LAJE, 'concreto', false));

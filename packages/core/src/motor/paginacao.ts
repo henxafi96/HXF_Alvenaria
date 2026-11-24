@@ -38,6 +38,7 @@ export interface ConfigPag {
   respaldoL: boolean; cintasCorridas: boolean; pilMax: number; grampoEsp: number; cola: number; canalCada: number;
   /** pilaretes mínimos em cada canto ou encontro de paredes (tijolo ecológico: 2; 0 ou 1 = só o do encontro) */ pilEncontro?: number;
   /** regras de amarração do revisor (23/11/2026): peça de T obrigatória no T e peças de encontro só como último recurso, a partir das pontas; ausente = regra da 0.11.0 */ amarracaoT?: boolean;
+  /** nenhuma barra vertical atravessa uma abertura (dono, 23/11/2026; barrasNasAberturas); ausente = 0.11.0 */ barrasForaDosVaos?: boolean;
   /** vão (cm) acima do qual a verga sem escolha do usuário tem 2 fiadas (tijolo ecológico: 100; 0 = sempre 1) */ vergaVao2?: number;
   respaldo: boolean; apoio: number; flip: boolean; folgaVed: number; apoioViga: number; coximL: number; coximF: number;
   autoGraute: boolean; barra: string; espelho: number;
@@ -54,7 +55,8 @@ export interface AberturaLinha {
   vBeam?: string | null; vBeamH?: number; vBeamGap?: number; cBeam?: boolean;
 }
 export interface GrauteLinha { id: string; wallId: string; type: string; pos: number; len?: number; y0?: number; y1?: number; cada?: number; bar?: string; }
-export interface PontoGraute { d: number; manual: boolean; bar?: string; id?: string; dup?: boolean; pil?: boolean; /** 2º pilarete do canto ou encontro */ enc?: boolean; }
+export interface PontoGraute { d: number; manual: boolean; bar?: string; id?: string; dup?: boolean; pil?: boolean; /** 2º pilarete do canto ou encontro */ enc?: boolean;
+  /** tijolo ecológico: a barra morre no peitoril da abertura acima dela (cm, a partir da base da parede); ausente = até o topo */ ate?: number; }
 /** faixa de canaleta numa fiada */
 export interface Banda { k: number; a: number; b: number; lab: string; }
 /** viga de concreto na parede: respaldo (fiadas do topo) ou intermediária */
@@ -242,7 +244,7 @@ export function defaultConfig(fam?: string): ConfigPag {
     ...SYS_DEFAULTS[F.sys]!,
     respaldo: true, apoio: 30, flip: false,
     folgaVed: 1, apoioViga: 20, coximL: 45, coximF: 1,
-    autoGraute: true, barra: '1Ø10', espelho: 17.5, amarracaoT: true,
+    autoGraute: true, barra: '1Ø10', espelho: 17.5, amarracaoT: true, barrasForaDosVaos: true,
     blocks: F.blocks.map(b => ({...b, active: true})),
     lines: F.lines ? Object.fromEntries(Object.entries(F.lines).map(([t, bs]) => [t, bs.map(b => ({...b, active: true}))])) : null,
     alt9: F.alt9 ? F.alt9.map(b => ({...b})) : null, jotas: F.jotas ? F.jotas.map(b => ({...b})) : null};
@@ -936,6 +938,8 @@ export function paginate(S: any): ResultadoPaginacao {
   // ali); faltando, acrescenta-se o seguinte, a um módulo do encontro, na primeira parede que termina nele (senão na
   // que passa), fora dos vãos e dos pilares.
   if ((C.pilEncontro ?? 0) >= 2 && C.autoGraute) acrescentarPilaretesEncontro(lines.filter(l => l.kind !== 'vedacao'), C.pilEncontro!, M, C.barra);
+  // 4c) nenhuma barra vertical atravessa uma abertura (regra do dono, 23/11/2026)
+  if (C.barrasForaDosVaos) for (const [l, w] of barrasForaDosVaos(lines, C.system === 'ecologico', h0)) W('warn', l.label, w);
 
   // 5) paginação fiada a fiada
   for (const l of lines) {
@@ -1048,6 +1052,7 @@ export function paginate(S: any): ResultadoPaginacao {
             if (full || cox) { pc.gall = true; pc.cox = cox; pc.gc = hc.map((_, i) => i); }
             else for (const g of l.pts) {
               if (g.d < x0 - 0.5 || g.d > x1 + 0.5) continue;
+              if (g.ate != null && yb >= g.ate - 0.5) continue; // barra que morre no peitoril (barrasNasAberturas)
               let bi = 0, bd = Infinity; hc.forEach((h, i) => { const d = Math.abs(h - g.d); if (d < bd) { bd = d; bi = i; } });
               if (bd <= 6 && !pc.gc.includes(bi)) pc.gc.push(bi);
             }
@@ -1135,7 +1140,7 @@ export function paginate(S: any): ResultadoPaginacao {
       liters += p.gc.length * cellArea * bh / 1000;
     }
     l.grautL = liters + (l.grfL || 0);
-    l.acoM = l.pts.filter(p => !p.dup).length * l.top / 100;
+    l.acoM = l.pts.filter(p => !p.dup).reduce((s, p) => s + (p.ate ?? l.top), 0) / 100;
   }
   // grampos de amarração (tijolo ecológico): por encontro físico de paredes, a cada grampoEsp de altura
   let grampos = 0;
@@ -1187,6 +1192,86 @@ export function acrescentarPilaretesEncontro(lines: Linha[], nMin: number, M: nu
     }
   }
   return novos;
+}
+
+/**
+ * Armadura vertical e aberturas (regra do dono, 23/11/2026): nenhuma barra pode atravessar uma abertura.
+ * - Alvenaria estrutural: ponto de graute com a posição dentro do vão (entre as faces da abertura, folga de 0,5 cm)
+ *   vai para o furo junto da borda mais próxima (o.pos − h0 ou o.pos + o.w + h0, o mesmo dos pontos automáticos de
+ *   borda de vão); se já há ponto a menos de 5 cm dali, sai. Nos dois casos fica o aviso.
+ * - Tijolo ecológico: a barra pode nascer abaixo da abertura e morre no nível em que a abertura começa (peitoril):
+ *   ate = menor peitoril das aberturas sobre o ponto. Abertura que começa no piso (porta): como na alvenaria estrutural.
+ * Devolve os avisos. Altera l.pts.
+ */
+export function barrasNasAberturas(l: Linha, eco: boolean, h0: number): string[] {
+  const avisos: string[] = [], tol = 0.5;
+  const dentro = (d: number) => l.ops.filter(o => d > o.pos + tol && d < o.pos + o.w - tol);
+  const novos: PontoGraute[] = [], removidos = new Set<PontoGraute>();
+  for (const p of l.pts) {
+    if (removidos.has(p)) continue;
+    const ops = dentro(p.d);
+    if (!ops.length) { novos.push(p); continue; }
+    const peitoril = Math.min(...ops.map(o => o.sill));
+    if (eco && peitoril > tol) {
+      novos.push({...p, ate: peitoril});
+      avisos.push(`Barra vertical em x = ${fmt(p.d)} cm sob a abertura: termina no peitoril, a ${fmt(peitoril)} cm (não atravessa o vão)`);
+      continue;
+    }
+    // vai para a borda mais próxima da abertura que contém o ponto
+    const o = ops.reduce((a, b) => (Math.min(Math.abs(p.d - b.pos), Math.abs(b.pos + b.w - p.d)) < Math.min(Math.abs(p.d - a.pos), Math.abs(a.pos + a.w - p.d)) ? b : a));
+    const d = p.d - o.pos <= o.pos + o.w - p.d ? o.pos - h0 : o.pos + o.w + h0;
+    const vizinho = (q: PontoGraute) => q !== p && Math.abs(q.d - d) < 5;
+    const ja = [...novos, ...l.pts.filter(q => !removidos.has(q))].some(vizinho);
+    // ponto lançado pelo usuário tem a barra especificada: substitui o automático da borda, com a especificação dele
+    const trocaAuto = ja && p.manual && ![...novos, ...l.pts].some(q => vizinho(q) && q.manual);
+    if (trocaAuto) { for (let i = novos.length - 1; i >= 0; i--) if (vizinho(novos[i]!)) novos.splice(i, 1); for (const q of l.pts) if (vizinho(q)) removidos.add(q); }
+    if ((!ja || trocaAuto) && d >= -l.t / 2 && d <= l.L + l.t / 2 && !dentro(d).length) novos.push({...p, d});
+    avisos.push(`${p.manual ? 'Ponto de graute lançado' : 'Ponto de graute'} em x = ${fmt(p.d)} cm cai dentro de uma abertura: a armadura não pode atravessar o vão, ${ja && !trocaAuto ? 'retirado (já há ponto na borda)' : `levado para a borda, x = ${fmt(d)} cm${trocaAuto ? `, no lugar do ponto automático, com ${p.bar ?? 'a barra lançada'}` : ''}`}`);
+  }
+  novos.sort((a, b) => a.d - b.d);
+  l.pts = novos;
+  return avisos;
+}
+
+/**
+ * A regra de barrasNasAberturas em todas as paredes do pavimento, e também entre paredes: o ponto de outra parede que
+ * cai sobre a abertura desta (encontro lançado dentro de um vão) não pode subir pelo vão. Ele sai (ou, no tijolo
+ * ecológico sob janela, morre no peitoril). Depois, o ponto físico que era contado por uma parede e saiu passa a ser
+ * contado pela outra (dup recalculado). Devolve [parede, aviso].
+ */
+export function barrasForaDosVaos(lines: Linha[], eco: boolean, h0: number): [Linha, string][] {
+  const out: [Linha, string][] = [];
+  for (const l of lines) for (const w of barrasNasAberturas(l, eco, h0)) out.push([l, w]);
+  for (const l of lines) {
+    const fica: PontoGraute[] = [];
+    for (const p of l.pts) {
+      const [x, y] = lineAt(l, p.d, 0);
+      let ate: number | null = null, sai = false, onde = '';
+      for (const m of lines) {
+        if (m === l) continue;
+        const dm = onLine(m, x, y); if (dm == null) continue;
+        for (const o of m.ops) {
+          if (!(dm > o.pos + 0.5 && dm < o.pos + o.w - 0.5)) continue;
+          onde = m.label;
+          if (eco && o.sill > 0.5) ate = Math.min(ate ?? Infinity, o.sill); else sai = true;
+        }
+      }
+      if (sai) { out.push([l, `Ponto de graute em x = ${fmt(p.d)} cm cai na abertura da ${onde} (encontro dentro do vão): a armadura não pode atravessar o vão, retirado`]); continue; }
+      if (ate != null && (p.ate == null || ate < p.ate)) { fica.push({...p, ate}); out.push([l, `Barra vertical em x = ${fmt(p.d)} cm sob a abertura da ${onde}: termina no peitoril, a ${fmt(ate)} cm`]); continue; }
+      fica.push(p);
+    }
+    l.pts = fica;
+  }
+  // ponto físico contado uma vez: o que era "dup" passa a contar se a parede dona perdeu o ponto
+  const contados = new Set<string>();
+  for (const l of lines) for (const p of l.pts) if (!p.dup) { const [x, y] = lineAt(l, p.d, 0); contados.add(x + ',' + y); }
+  for (const l of lines) l.pts = l.pts.map(p => {
+    if (!p.dup) return p;
+    const [x, y] = lineAt(l, p.d, 0), k = x + ',' + y;
+    if (contados.has(k)) return p;
+    contados.add(k); return {...p, dup: false};
+  });
+  return out;
 }
 
 /** problemas de modulação de uma abertura (posição, largura, peitoril, topo, encontros) */
