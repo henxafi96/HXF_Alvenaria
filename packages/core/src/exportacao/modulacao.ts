@@ -31,7 +31,7 @@ import {holeCenters, type Linha, type Peca, type ResultadoPaginacao} from '../mo
 import {barRow, type LinhaFerro} from '../motor/norma';
 import type {ContravergaAlvenaria, VergaAlvenaria} from '../motor/alvenaria';
 import {nomePeca} from '../resultados/quantitativo';
-import {blocosTransversais, CORES, limitesDe, type CamadaId, type Cor, type Desenho, type Primitiva} from './desenho';
+import {apoiosNaElevacao, blocosTransversais, CORES, limitesDe, type CamadaId, type Cor, type Desenho, type Primitiva} from './desenho';
 
 /** espera padrão das barras verticais, em φ (projeto de referência do escritório: Ø10 → 55 cm) */
 export const ESPERA_PADRAO_PHI = 55;
@@ -265,6 +265,11 @@ export function desenhoModulacao(l: Linha, R: Pick<ResultadoPaginacao, 'ch'>, op
     prims.push(T(o.pos + o.w / 2, o.sill + o.h / 2 - 4, 8, `${fmt(o.w)}x${fmt(o.h)}${o.sill > 0 ? `x${fmt(o.sill)}` : ''}`, 'centro'));
   }
   for (const p of l.pockets) prims.push(ret('concreto', p.a, p.bot, p.b, p.top));
+  // apoios (pedido do dono, 23/11/2026): nome da viga no nicho e contorno do coxim com a chamada
+  for (const a of apoiosNaElevacao(l, ch, bh)) {
+    if (a.tipo === 'nicho') prims.push(T((a.u0 + a.u1) / 2 + 2.5, (a.z0 + a.z1) / 2, 6, a.nome, 'centro', true, 90));
+    else if (a.tipo === 'coxim') prims.push({t: 'poli', c: 'texto', pts: [a.u0, a.z0, a.u1, a.z0, a.u1, a.z1, a.u0, a.z1], fechada: true}, T((a.u0 + a.u1) / 2, a.z0 - 8, 5.5, `COXIM ${a.nome}`, 'centro'));
+  }
   for (const p of l.pils) prims.push(ret('concreto', p.a, p.bot, p.b, p.top, CORES.pilar));
   // armadura vertical: linha por ponto e chamada embaixo ("1 (N1)")
   l.pts.forEach((p, i) => {

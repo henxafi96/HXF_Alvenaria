@@ -202,3 +202,34 @@ export function desenhoFundacao(R0: ResultadoPaginacao, els: ElementosFundacao, 
   cotasGerais(prims);
   return {titulo: 'Locação da fundação', prims, limites: limitesDe(prims)};
 }
+
+/** apoio indicado na elevação: trecho u0–u1 ao longo do eixo, alturas z0–z1 (cm) e o nome do elemento apoiado */
+export interface ApoioElevacao { tipo: 'nicho' | 'coxim' | 'lajeJ'; u0: number; u1: number; z0: number; z1: number; nome: string; }
+/**
+ * Apoios para indicar na elevação e na modulação da parede (pedido do dono de 23/11/2026):
+ * - nicho da viga aérea (l.pockets), com o nome da viga;
+ * - coxim grauteado sob a viga (l.coxins, fiadas k0 a k1: z0 = k0·ch, z1 = k1·ch + bh), com o nome da viga;
+ * - laje apoiada nos blocos J da fiada de respaldo: trechos contínuos de J agrupados pela laje do topo (nível a ±1 cm
+ *   do topo da parede) que cobre o trecho (faixa apoiada l.sup.r alargada em t/2), com o nome da laje.
+ */
+export function apoiosNaElevacao(l: Linha, ch: number, bh: number): ApoioElevacao[] {
+  const out: ApoioElevacao[] = [];
+  for (const p of l.pockets) out.push({tipo: 'nicho', u0: p.a, u1: p.b, z0: p.bot, z1: p.top, nome: p.name});
+  for (const c of l.coxins) out.push({tipo: 'coxim', u0: c.a, u1: c.b, z0: c.k0 * ch, z1: c.k1 * ch + bh, nome: c.name});
+  const k = l.courses.length - 1, ps = l.courses[k]?.pieces ?? [];
+  const lajes = l.sup.filter(x => Math.abs(x.s.level - l.top) <= 1);
+  const lajeDe = (a: number, b: number) => {
+    let melhor: string | null = null, ov = 0;
+    for (const x of lajes) { const o = Math.min(b, x.r[1] + l.t / 2) - Math.max(a, x.r[0] - l.t / 2); if (o > ov + 1e-9) { ov = o; melhor = x.s.name; } }
+    return melhor;
+  };
+  const z0 = k * ch, z1 = z0 + bh;
+  for (const p of ps) {
+    if (!p.lb) continue;
+    const nome = lajeDe(p.x0, p.x1); if (!nome) continue;
+    const ult = out[out.length - 1];
+    if (ult && ult.tipo === 'lajeJ' && ult.nome === nome && p.x0 - ult.u1 < 2.5) ult.u1 = p.x1;
+    else out.push({tipo: 'lajeJ', u0: p.x0, u1: p.x1, z0, z1, nome});
+  }
+  return out;
+}
