@@ -350,7 +350,7 @@ export function App() {
         {vista === 'fiadas' && !sel ? <ListaFiadas R={R} fiada={fiada} aoEscolher={setFiada} />
           : vista === '3d' && !sel ? <PainelOpcoes3D op={op} aoMudar={o => setOp(x => ({...x, ...o}))} nFiadas={Math.max(...Object.values(A.pag).map(r => r.maxC)) * nPav} />
           : emFundacao || (vista === '3d' && sel && ehFundacao(sel.tipo)) ? <PainelFundacao sel={sel} A={A} S={S} setSel={setSel} editarFund={ed.editarFund} trocar={ed.trocar} aoSair={() => irPara(S.floors[0].id)} rotuloVoltar={vista === '3d' ? 'Opções do 3D' : undefined} />
-          : <Propriedades sel={sel} A={A} S={S} pav={f} R={R} C={C} setSel={setSel} editar={ed.editar} trocar={ed.trocar} aoPavimento={id => { setPav(id); setSel(null); setNivelId(null); }}
+          : <Propriedades sel={sel} A={A} S={S} pav={f} R={R} C={C} setSel={setSel} editar={ed.editar} trocar={ed.trocar} aoPavimento={id => { setPav(id); setSel(null); setNivelId(null); }} aoFundacao={() => irPara('fundacao')}
               nivel={nivel?.id ?? null} aoNivel={id => { setNivelId(id); setSel(null); planta.cancelar(); }}
               aoFechar={vista === '3d' || vista === 'fiadas' ? () => setSel(null) : undefined} rotuloFechar={vista === '3d' ? 'Opções do 3D' : 'Lista de fiadas'} />}
         </div>
