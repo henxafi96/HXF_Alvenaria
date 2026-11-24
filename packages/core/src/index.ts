@@ -12,6 +12,7 @@ export * from './concreto/flexao';
 export * from './concreto/detalhamento';
 export * from './alvenaria/materiais';
 export * from './alvenaria/compressao';
+export * from './alvenaria/memoria';
 export * from './alvenaria/cisalhamento';
 export * from './alvenaria/juntas';
 export * from './alvenaria/detalhamento';

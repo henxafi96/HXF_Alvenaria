@@ -6,7 +6,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {Notacao} from './ui';
 import {useState} from 'react';
-import {fmt, quantitativoAlvenaria, sincronizarAtivo} from '@hxf/core';
+import {fmt, memoriaTrecho, quantitativoAlvenaria, sincronizarAtivo} from '@hxf/core';
 import {FBK_LIST, matSpec, parseFiadas, type ContravergaAlvenaria, type Coxim, type LinhaVerif, type NivelMeta, type NivelResultado, type ResultadoAlvenaria, type VergaAlvenaria} from '@hxf/core/motor';
 import type {Analise} from '../estado/analise';
 import {Cartoes, Conclusao, PremissasUsadas, Situacao, Tabela, f2, f3, milhar, type Coluna} from './ResultadoComum';
@@ -218,16 +218,34 @@ function Materiais({Q, eco}: {Q: ReturnType<typeof quantitativoAlvenaria>; eco: 
   );
 }
 
+const SIMBOLO: Record<string, string> = {ok: '✓', arm: '◐', nok: '✗', info: 'i'};
+/** memória didática do trecho (memoriaTrecho, core): resumo, dados e, por verificação, o porquê, a fórmula, a conta e o resultado */
 function MemoParede({r, L, R, eco}: {r: LinhaVerif; L: NivelResultado; R: ResultadoAlvenaria; eco: boolean}) {
-  const p = r.p, P = R.P;
+  const m = memoriaTrecho(r, L, R, eco);
   return (
-    <div className="memo">
-      <div><b>{p.name}</b>: trecho de {f2(p.a)} a {f2(p.b)} cm do eixo, L = {f2(p.L)} m, t = {f2(p.t * 100)} cm{p.group ? `, grupo ${p.group.name}` : ''}.</div>
-      <div>Cargas acumuladas no trecho: G = {f2(r.NG)} kN, Q = {f2(r.NQ)} kN → na base de {L.name}: n<sub>g</sub> = {f2(r.nG)} kN/m, n<sub>q</sub> = {f2(r.nQ)} kN/m{P.grupos ? ' (homogeneizado no grupo)' : ''}.</div>
-      <div>Compressão: <code>σ<sub>d</sub> = 1,4(n<sub>g</sub> + n<sub>q</sub>)/t = {f3(r.sd)} MPa</code>; <code>λ = {f2(r.h! * 100)}/{f2(p.t * 100)} = {f2(r.lam)}</code>; <code>R = 1 − (λ/40)³ = {f3(r.R)}</code>; <code>f<sub>pk</sub> ≥ σ<sub>d</sub>·γm/(0,7·R) = {f3(r.fpkReq)} MPa</code>{eco ? '' : ` → f_bk ${r.fbk || '> 24'} MPa; o nível adota f_bk ${R.levels[L.i - 1]!.fbkReq} MPa`}.</div>
-      {r.fora && <div>Vento fora do plano (faixa de 1 m biapoiada): <code>w = {f3(r.fora.w)} kN/m²</code>, <code>M<sub>k</sub> = w·h²/8 = {f3(r.fora.Mk)} kN·m/m</code>; tração <code>σ<sub>t</sub> = {f3(r.fora.tens)} MPa</code> vs <code>f<sub>td</sub> = {f3(r.fora.ftd)} MPa</code>{r.foraBar ? ` → armar: ${r.foraBar}` : ''}.</div>}
-      {r.plano && <div>Contraventamento{p.lat ? ` (direção ${String(p.lat.dir).toUpperCase()}, ${f2(p.lat.share * 100)}% da rigidez)` : ''}: <code>V<sub>k</sub> = {f2(r.plano.V)} kN</code>, <code>M<sub>k</sub> = {f2(r.plano.M)} kN·m</code>; <code>τ<sub>vd</sub> = {f3(r.plano.tau)} ≤ f<sub>vd</sub> = {f3(r.plano.fvd)} MPa</code>{r.plano.As ? `; A_s = ${f2(r.plano.As)} cm² em cada extremidade` : ''}.</div>}
-      {r.checks.map((c, i) => <div key={i} className={c.ok ? (c.arm ? 'arm' : 'ok') : 'nok'}>{c.ok ? (c.arm ? '◐' : '✓') : '✗'} <b><Notacao t={c.k} /></b>: <Notacao t={c.txt} /></div>)}
+    <div className="memo memo-didatica">
+      <div className={`memo-resumo ${m.resumo.estado}`}><span aria-hidden>{SIMBOLO[m.resumo.estado]}</span><b>{m.titulo}</b> <Notacao t={m.resumo.texto} /></div>
+      <dl className="memo-dados">{m.dados.map(d => <div key={d.rotulo}><dt><Notacao t={d.rotulo} /></dt><dd><Notacao t={d.valor} /></dd></div>)}</dl>
+      {m.secoes.map((sec, i) => (
+        <section key={sec.titulo} className="memo-secao">
+          <h4><span className="memo-num">{i + 1}</span>{sec.titulo}{sec.norma && <small>{sec.norma}</small>}</h4>
+          <p className="memo-exp"><Notacao t={sec.explicacao} /></p>
+          <div className="memo-passos">
+            {sec.passos.map((ps, j) => (
+              <div key={j} className="memo-passo">
+                <span className="memo-rot"><Notacao t={ps.rotulo} /></span>
+                <span className="memo-conta">{ps.formula && <code><Notacao t={ps.formula} /></code>}{ps.conta && <code className="sub">= <Notacao t={ps.conta} /></code>}</span>
+                <b className="memo-res"><Notacao t={ps.resultado} /></b>
+              </div>
+            ))}
+          </div>
+          {sec.conclusao && <div className={`memo-conclusao ${sec.conclusao.estado}`}>{SIMBOLO[sec.conclusao.estado]} <Notacao t={sec.conclusao.texto} /></div>}
+        </section>
+      ))}
+      <details className="memo-verifs">
+        <summary>Todas as verificações do trecho ({r.checks.length})</summary>
+        {r.checks.map((c, i) => <div key={i} className={c.ok ? (c.arm ? 'arm' : 'ok') : 'nok'}>{c.ok ? (c.arm ? '◐' : '✓') : '✗'} <b><Notacao t={c.k} /></b>: <Notacao t={c.txt} /></div>)}
+      </details>
     </div>
   );
 }
