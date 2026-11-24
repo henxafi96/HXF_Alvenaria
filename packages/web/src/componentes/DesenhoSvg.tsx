@@ -2,8 +2,13 @@
  * Prévia de um desenho do projeto (cm de obra, y para cima), como ele vai no arquivo .hxfd e no DXF. Barras na cor do
  * tipo de armadura (as mesmas do HXF_OPD: positiva vermelha, negativa laranja, estribos verde-escuro, distribuição
  * verde-claro); o resto em preto, com os preenchimentos de cada peça.
+ * Zoom pela roda do mouse no ponto do cursor (ou pelos botões), arrasto para mover, duplo clique ou "Ajustar" para
+ * voltar ao desenho inteiro, e tela cheia para ver os detalhes (pedido do dono, 23/11/2026).
  */
+import {useEffect, useMemo, useRef, useState} from 'react';
 import type {Desenho, Primitiva, TipoArmadura} from '@hxf/core';
+
+interface Vb { x: number; y: number; w: number; h: number; }
 
 const COR_ARM: Record<TipoArmadura, string> = {pos: '#7c1614', neg: '#f1662e', est: '#065148', long: '#7c1614', dist: '#67ae86', trel: '#065148'};
 const rgb = (c?: readonly number[]) => (c ? `rgb(${c.map(v => Math.round(v * 255)).join(',')})` : 'none');
@@ -29,10 +34,49 @@ export function DesenhoSvg({desenho, escala}: {desenho: Desenho; escala: number}
     return <text key={i} x={q.x} y={Y(q.y)} transform={q.rot ? `rotate(${-q.rot} ${q.x} ${Y(q.y)})` : undefined} fontSize={q.h} fontWeight={q.negrito ? 700 : 400}
       fill={q.c === 'armadura' ? COR_ARM[q.arm ?? 'long'] : q.cor ? rgb(q.cor) : '#111'} fontFamily="Helvetica, Arial, sans-serif" textAnchor={q.al === 'centro' ? 'middle' : q.al === 'dir' ? 'end' : 'start'}>{q.s}</text>;
   };
+  const inteiro: Vb = useMemo(() => ({x: L.x0 - m, y: -L.y1 - m, w, h}), [L.x0, L.y1, m, w, h]);
+  const [vb, setVb] = useState<Vb>(inteiro);
+  useEffect(() => setVb(inteiro), [inteiro, desenho.titulo]);
+  const svg = useRef<SVGSVGElement>(null), caixa = useRef<HTMLDivElement>(null);
+  const arrasto = useRef<{x: number; y: number; vb: Vb} | null>(null);
+  /** ponto da tela (px) em coordenadas do desenho */
+  const ponto = (cx: number, cy: number, v: Vb) => {
+    const r = svg.current!.getBoundingClientRect(), s = Math.min(r.width / v.w, r.height / v.h);
+    const ox = (r.width - v.w * s) / 2, oy = (r.height - v.h * s) / 2;
+    return {x: v.x + (cx - r.left - ox) / s, y: v.y + (cy - r.top - oy) / s, s};
+  };
+  /** zoom por fator f em torno do ponto (x, y) do desenho; limitado entre o desenho inteiro e 40× */
+  const zoom = (f: number, x?: number, y?: number) => setVb(v => {
+    const nw = Math.min(inteiro.w, Math.max(inteiro.w / 40, v.w * f)), k = nw / v.w, nh = v.h * k;
+    const px = x ?? v.x + v.w / 2, py = y ?? v.y + v.h / 2;
+    return {x: px - (px - v.x) * k, y: py - (py - v.y) * k, w: nw, h: nh};
+  });
+  useEffect(() => {
+    const el = svg.current; if (!el) return;
+    const roda = (e: WheelEvent) => { e.preventDefault(); setVb(v => { const p = ponto(e.clientX, e.clientY, v), f = Math.exp(e.deltaY * 0.001);
+      const nw = Math.min(inteiro.w, Math.max(inteiro.w / 40, v.w * f)), k = nw / v.w; return {x: p.x - (p.x - v.x) * k, y: p.y - (p.y - v.y) * k, w: nw, h: v.h * k}; }); };
+    el.addEventListener('wheel', roda, {passive: false});
+    return () => el.removeEventListener('wheel', roda);
+  }, [inteiro]);
+  const telaCheia = () => { const c = caixa.current; if (!c) return; if (document.fullscreenElement) void document.exitFullscreen(); else void c.requestFullscreen?.(); };
+  const ampliado = vb.w < inteiro.w - 1e-6;
   return (
-    <svg viewBox={`${L.x0 - m} ${-L.y1 - m} ${w} ${h}`} role="img" aria-label={`Prévia: ${desenho.titulo}`} className="previa-desenho"
-      style={{width: '100%', height: 'auto', maxHeight: '70vh', background: '#fff'}}>
-      {desenho.prims.map(el)}
-    </svg>
+    <div className="previa-caixa" ref={caixa}>
+      <div className="previa-zoom" role="toolbar" aria-label="Zoom da prévia">
+        <button type="button" aria-label="Aproximar" onClick={() => zoom(1 / 1.5)}>+</button>
+        <button type="button" aria-label="Afastar" onClick={() => zoom(1.5)} disabled={!ampliado}>−</button>
+        <button type="button" onClick={() => setVb(inteiro)} disabled={!ampliado}>Ajustar</button>
+        <span className="num">{Math.round(inteiro.w / vb.w * 100)} %</span>
+        <button type="button" onClick={telaCheia}>Tela cheia</button>
+      </div>
+      <svg ref={svg} viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} role="img" aria-label={`Prévia: ${desenho.titulo}`} className="previa-desenho"
+        style={{aspectRatio: `${w} / ${h}`, cursor: ampliado ? (arrasto.current ? 'grabbing' : 'grab') : 'zoom-in'}}
+        onPointerDown={e => { if (e.button !== 0) return; (e.currentTarget as Element).setPointerCapture(e.pointerId); arrasto.current = {x: e.clientX, y: e.clientY, vb}; }}
+        onPointerMove={e => { const a = arrasto.current; if (!a) return; const s = ponto(0, 0, a.vb).s; setVb({...a.vb, x: a.vb.x - (e.clientX - a.x) / s, y: a.vb.y - (e.clientY - a.y) / s}); }}
+        onPointerUp={() => { arrasto.current = null; }}
+        onDoubleClick={() => setVb(inteiro)}>
+        {desenho.prims.map(el)}
+      </svg>
+    </div>
   );
 }
