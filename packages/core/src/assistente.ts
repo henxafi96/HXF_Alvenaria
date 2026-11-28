@@ -3,7 +3,8 @@
  * resto nos padrões do motor 0.11.0. As escolhas de ambiente e vizinhança são traduzidas pelas tabelas da norma:
  * - classe de agressividade pelo ambiente (NBR 6118, Tabela 6.1), cobrimentos mínimos (Tabela 7.2) e f_ck mínimo
  *   (Tabela 7.1), sem baixar dos padrões do programa (critério conservador);
- * - categoria de rugosidade pela vizinhança (NBR 6123, item 5.3.1); V₀ é informado (isopletas da NBR 6123);
+ * - categoria de rugosidade pela vizinhança (NBR 6123, item 5.3.1); V₀ sugerido pelo município da obra nas isopletas
+ *   da NBR 6123:2023, Figura 1 (norma/nbr6123.ts), e sempre editável;
  * - sobrecarga de uso: residencial 1,5 kN/m² e escritórios 2,5 kN/m² (NBR 6120:2019, Tabela 10).
  * Unidades: cm, kN/m², m/s, kPa (σ_adm, como o motor guarda).
  */
@@ -32,6 +33,8 @@ export interface RespostasAssistente {
   uso: UsoEdificacao;
   ambiente: Ambiente;
   vizinhanca: Vizinhanca;
+  /** município e UF da obra (opcionais): guardados em meta.local e usados para sugerir V₀ */ municipio: string;
+  uf: string;
   /** velocidade básica do vento (m/s) */ V0: number;
   fundacao: TipoFundacaoAssistente;
   /** tensão admissível do solo (kPa), se já conhecida */ sigma: number | null;
@@ -56,7 +59,7 @@ const FCK_MIN: Record<string, number> = {I: 20, II: 25, III: 30, IV: 40};
 
 export function respostasPadrao(): RespostasAssistente {
   return {nome: '', sistema: 'bloco', familia: '29', peDireito: 280, pavimentos: 1, tipo: false, uso: 'residencial', ambiente: 'urbano', vizinhanca: 'urbana',
-    V0: 35, fundacao: 'depois', sigma: null, Padm: null, base: null};
+    municipio: '', uf: '', V0: 35, fundacao: 'depois', sigma: null, Padm: null, base: null};
 }
 
 /** confere as respostas: lista de problemas (vazia = pode criar) */
@@ -88,7 +91,9 @@ export function criarProjeto(r: RespostasAssistente, novoId: () => string, agora
   if (r.fundacao !== 'depois') fund.tipo = r.fundacao;
   if (r.sigma != null) fund.sigma = r.sigma;
   const floors = pavimentos(r, novoId);
-  const S = migrate({config, floors, calc, conc, fund, meta: {descricao: r.nome.trim() || 'Projeto novo', criado: agora.toISOString(), assistente: true}});
+  const meta: Record<string, unknown> = {descricao: r.nome.trim() || 'Projeto novo', criado: agora.toISOString(), assistente: true};
+  if (r.municipio.trim() && r.uf) meta.local = {municipio: r.municipio.trim(), uf: r.uf};
+  const S = migrate({config, floors, calc, conc, fund, meta});
   if (r.Padm != null && Array.isArray(S.fund.estacas) && S.fund.estacas[0]) S.fund.estacas[0].Padm = r.Padm;
   if (r.base) S.floors[0].base = r.base;
   numerarPavimentos(S); // térreo 00X, superior 10X
@@ -105,6 +110,7 @@ export function resumoAssistente(r: RespostasAssistente): [string, string][] {
     ['Pé-direito', `${fmt(r.peDireito)} cm`],
     ['Uso', r.uso === 'escritorio' ? 'Escritórios: sobrecarga 2,5 kN/m² (NBR 6120, Tabela 10)' : 'Residencial: sobrecarga 1,5 kN/m² (NBR 6120, Tabela 10)'],
     ['Agressividade', `Classe ${caa} (NBR 6118, Tabela 6.1) · C${fck} · cobrimentos lajes ${fmt(Math.max(CONC_DEF.cLaje, C.cL))}, vigas ${fmt(Math.max(CONC_DEF.cViga, C.cV))} e fundação ${fmt(Math.max(FUND_DEF.cob, C.cS))} cm`],
+    ...(r.municipio.trim() && r.uf ? [['Local da obra', `${r.municipio.trim()}/${r.uf}`] as [string, string]] : []),
     ['Vento', `V₀ = ${fmt(r.V0)} m/s · categoria ${viz.cat} (${viz.nome.toLowerCase()}, NBR 6123)`],
     ['Fundação', r.fundacao === 'depois' ? 'Definir depois, no nível Fundação' : `${{estaca: 'Blocos sobre estacas', sapata: 'Sapatas', radier: 'Radier'}[r.fundacao]}${r.sigma != null ? ` · σ_adm ${fmt(r.sigma)} kPa` : ''}${r.Padm != null ? ` · estaca ${fmt(r.Padm)} kN` : ''}`],
     ['Planta base', r.base ? `${r.base.nome} · escala ${fmt(r.base.escala, 4)} cm por unidade` : 'Sem planta base']

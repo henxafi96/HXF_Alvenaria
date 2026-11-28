@@ -12,6 +12,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
-    "./motor": "./src/motor/index.ts"
+    "./motor": "./src/motor/index.ts",
+    "./municipios": "./src/norma/municipios.ts"
   }
 }

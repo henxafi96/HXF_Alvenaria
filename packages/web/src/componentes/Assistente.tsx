@@ -11,6 +11,7 @@ import {FAMILIES, SYSTEMS} from '@hxf/core/motor';
 import {novoId} from '../estado/lancamento';
 import {ImportarBase} from './ImportarBase';
 import {Campo} from './Campos';
+import {LocalObra} from './LocalObra';
 
 const PASSOS = ['Sistema e família', 'Edificação e uso', 'Planta base', 'Local e solo', 'Revisar'];
 
@@ -54,14 +55,11 @@ export function Assistente({aoCriar, aoFechar}: {aoCriar: (S: unknown) => void; 
     </>,
     <ImportarBase base={r.base} aoMudar={b => set({base: b})} />,
     <>
+      <LocalObra municipio={r.municipio} uf={r.uf} V0={r.V0} aoMudar={set} />
       <Cartoes rotulo="Ambiente (classe de agressividade, NBR 6118)" valor={r.ambiente} aoMudar={v => set({ambiente: v})}
         opcoes={AMBIENTES.map(a => ({v: a.id, t: a.nome, d: `classe ${a.caa}`}))} />
       <Cartoes rotulo="Vizinhança (rugosidade do terreno, NBR 6123)" valor={r.vizinhanca} aoMudar={v => set({vizinhanca: v})}
         opcoes={VIZINHANCAS.map(z => ({v: z.id, t: z.nome, d: `categoria ${z.cat}: ${z.exemplo}`}))} />
-      <div className="dois estreito">
-        <Campo rotulo="Velocidade básica do vento V₀" sufixo="m/s" valor={r.V0} faixa="V0" aoMudar={v => set({V0: v})} />
-        <p className="vazio" style={{alignSelf: 'end', margin: 0}}>Pelas isopletas da NBR 6123 (Figura 1) para o município da obra.</p>
-      </div>
       <Cartoes rotulo="Fundação" valor={r.fundacao} aoMudar={v => set({fundacao: v})}
         opcoes={[{v: 'estaca', t: 'Blocos sobre estacas'}, {v: 'sapata', t: 'Sapatas'}, {v: 'radier', t: 'Radier'}, {v: 'depois', t: 'Decidir depois'}]} />
       <div className="dois estreito">
