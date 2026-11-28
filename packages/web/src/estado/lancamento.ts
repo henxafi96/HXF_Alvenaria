@@ -12,7 +12,7 @@ import {
   novoBloco, novaSapata, novaBaldrame, novoRadier, moverFundacao, moverAlcaFundacao, LISTA_FUND,
   type PavimentoL, type TipoElemento, type TipoFundacao, type Ponto, type TipoEncaixe, type ConfigLancamento, type ParedeL,
   type NivelL, type ElementosFundacao, pontosDaBase, pontoNoQuadrante, type MedidasAbertura,
-  pontosDeMedida, encaixarMedida, larguraMedida
+  pontosDeMedida, encaixarMedida, larguraMedida, pontoPeloComprimento
 } from '@hxf/core';
 import type {Interacao, PontoDesenho} from '../vistas/Desenho2D';
 
@@ -99,9 +99,11 @@ interface Args {
   medidas?: MedidasAberturas;
   /** largura da porta ou janela medida na planta (dois cliques) */
   aoLargura?: (w: number) => void;
+  /** encaixe na malha da família ligado (padrão) ou desligado (ponto livre a 0,1 cm) */
+  malhaAtiva?: boolean;
 }
 
-export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarFund, ferramenta, setFerramenta, sel, setSel, quadrante = QUADRANTE_PADRAO, medidas = MEDIDAS_PADRAO, aoLargura}: Args) {
+export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarFund, ferramenta, setFerramenta, sel, setSel, quadrante = QUADRANTE_PADRAO, medidas = MEDIDAS_PADRAO, aoLargura, malhaAtiva = true}: Args) {
   const [inicio, setInicio] = useState<Ponto | null>(null);
   /** referência já clicada (quadrante): o próximo clique escolhe o quadrante */
   const [refQ, setRefQ] = useState<Ponto | null>(null);
@@ -118,7 +120,9 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
   const [fundArrasto, setFundArrasto] = useState<ElementosFundacao | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const arrasto = useRef<{sel: Sel; alca: Alca; p0: Ponto; op: ((f: any) => void) | null} | null>(null);
-  const malha = C.grid || 5;
+  const malha = malhaAtiva ? C.grid || 5 : 0;
+  /** último ponto do cursor (para a direção do comprimento digitado) */
+  const ultimo = useRef<Ponto | null>(null);
   const els: ElementosFundacao = useMemo(() => ({...vaziosFund(), ...(S.fund?.els ?? {})}), [S]);
 
   // vértices e cruzamentos de linhas da planta base (DXF) entram como pontas para o encaixe
@@ -134,7 +138,7 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
   const medindo = ferramenta === 'medir' || !!largura;
 
   const cancelar = useCallback(() => { setInicio(null); setRefQ(null); setPontaAb(null); setMed(null); setLargura(null); setPrevia(p => ({...SEM_PREVIA, cursor: p.cursor})); }, []);
-  const passo = (v: number) => Math.round(v / malha) * malha;
+  const passo = (v: number) => malha > 0 ? Math.round(v / malha) * malha : Math.round(v * 10) / 10;
 
   /** operação de arrasto de um elemento de fundação */
   const operacaoFund = useCallback((s: Sel, alca: Alca, p0: Ponto, p: PontoDesenho): ((e: ElementosFundacao) => void) | null => {
@@ -203,6 +207,34 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
     return {parede: w, graute: novoPontoGraute(C, w, a, 'previa')};
   }, [pav, C, ferramenta, prender, pontaAb, medidas]);
 
+  /** trechos (paredes, barras, vigas, baldrames): fecha o trecho do início até `b` (já horizontal ou vertical) */
+  const ehTrecho = ferramenta === 'parede' || ferramenta === 'vedacao' || ferramenta === 'viga' || ferramenta === 'barra' || ferramenta === 'baldrame';
+  const concluirTrecho = (b: Ponto) => {
+    if (!inicio || (b.x === inicio.x && b.y === inicio.y)) return;
+    const id = novoId(), a = inicio, fim = {x: b.x, y: b.y}, cur = {...fim, tipo: 'ponta' as TipoEncaixe};
+    if (ferramenta === 'baldrame') {
+      editarFund(e => { const v = novaBaldrame(e, a, fim, id); if (v) e.baldrames.push(v); });
+      setSel({tipo: 'baldrame', id}); setInicio(fim); setPrevia({...SEM_PREVIA, cursor: cur}); return;
+    }
+    if (ferramenta === 'barra') {
+      editar(pav.id, f => { const r = novaBarra(f, a, fim, id, nivel); if (r) (f.barras ??= []).push(r); });
+      setSel({tipo: 'barra', id}); setInicio(fim); setPrevia({...SEM_PREVIA, cursor: cur}); return;
+    }
+    if (ferramenta === 'viga') {
+      editar(pav.id, f => { const v = novaViga(f, a, fim, C, id, nivel); if (v) f.beams.push(v); });
+      setSel({tipo: 'viga', id}); setInicio(null); setFerramenta('selecionar'); return;
+    }
+    const tipo = ferramenta === 'vedacao' ? 'vedacao' : 'estrutural';
+    editar(pav.id, f => { const w = novaParede(f, a, fim, tipo, id, nivel); if (w) f.walls.push(w); });
+    setSel({tipo: 'parede', id}); setInicio(fim); setPrevia({...SEM_PREVIA, cursor: cur});
+  };
+  /** comprimento digitado (cm): o trecho sai do início na direção do cursor */
+  const aceitaComprimento = ehTrecho && !!inicio && !porQuadrante;
+  const digitarComprimento = (L: number) => {
+    if (!aceitaComprimento || !inicio || !(L > 0)) return;
+    concluirTrecho(pontoPeloComprimento(inicio, ultimo.current ?? inicio, Math.round(L * 10) / 10));
+  };
+
   const interacao: Interacao = {
     cursor: ferramenta === 'selecionar' ? 'default' : 'crosshair',
     aoPressionar: (p, alvo) => {
@@ -234,6 +266,7 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
       if (ehFundacao(a.sel.tipo)) editarFund(a.op); else editar(pav.id, a.op);
     },
     aoPairar: p => {
+      ultimo.current = {x: p.x, y: p.y};
       if (medindo) {
         const q = prenderMedida(p), a = largura ? largura.a : med?.a;
         const medida = med?.b && !largura ? {a: med.a, b: med.b} : a ? {a, b: q, largura: !!largura} : null;
@@ -300,11 +333,7 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
       }
       if (ferramenta === 'baldrame') {
         if (!inicio) { setInicio({x: q.x, y: q.y}); setPrevia({...SEM_PREVIA, cursor: q}); return; }
-        const b = ortogonal(inicio, q);
-        if (b.x === inicio.x && b.y === inicio.y) return;
-        const id = novoId(), a = inicio;
-        editarFund(e => { const v = novaBaldrame(e, a, b, id); if (v) e.baldrames.push(v); });
-        setSel({tipo: 'baldrame', id}); setInicio(b); setPrevia({...SEM_PREVIA, cursor: q}); return;
+        concluirTrecho(ortogonal(inicio, q)); return;
       }
       if (ferramenta === 'radier') {
         if (!inicio) { setInicio({x: q.x, y: q.y}); return; }
@@ -329,20 +358,7 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
       }
       if (ferramenta === 'parede' || ferramenta === 'vedacao' || ferramenta === 'viga' || ferramenta === 'barra') {
         if (!inicio) { setInicio({x: q.x, y: q.y}); setPrevia({...SEM_PREVIA, cursor: q}); return; }
-        const b = ortogonal(inicio, q);
-        if (b.x === inicio.x && b.y === inicio.y) return;
-        const id = novoId(), a = inicio;
-        if (ferramenta === 'barra') {
-          editar(pav.id, f => { const r = novaBarra(f, a, b, id, nivel); if (r) (f.barras ??= []).push(r); });
-          setSel({tipo: 'barra', id}); setInicio(b); setPrevia({...SEM_PREVIA, cursor: q}); return;
-        }
-        if (ferramenta === 'viga') {
-          editar(pav.id, f => { const v = novaViga(f, a, b, C, id, nivel); if (v) f.beams.push(v); });
-          setSel({tipo: 'viga', id}); setInicio(null); setFerramenta('selecionar'); return;
-        }
-        const tipo = ferramenta === 'vedacao' ? 'vedacao' : 'estrutural';
-        editar(pav.id, f => { const w = novaParede(f, a, b, tipo, id, nivel); if (w) f.walls.push(w); });
-        setSel({tipo: 'parede', id}); setInicio(b); setPrevia({...SEM_PREVIA, cursor: q});
+        concluirTrecho(ortogonal(inicio, q));
         return;
       }
       if (ferramenta === 'laje' && !inicio) {
@@ -428,6 +444,8 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
     /** liga a medição da largura da porta ou janela a lançar (dois cliques na planta) */
     medirLargura: () => { setPontaAb(null); setLargura({a: null}); setPrevia(x => ({...x, alvo: null})); },
     medindoLargura: !!largura,
+    /** pode digitar o comprimento do trecho em andamento */
+    aceitaComprimento, digitarComprimento,
     previa: {...previa, medida: medindo ? previa.medida : null, segmento: inicio ? previa.segmento : null, retangulo: inicio || ferramenta === 'laje' ? previa.retangulo : null, partes: ferramenta === 'laje' && !inicio ? previa.partes : null}
   };
 }

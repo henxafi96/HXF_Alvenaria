@@ -146,7 +146,8 @@ export function referenciasDeEncaixe(segs: Seg[]): ReferenciasEncaixe {
 export type TipoEncaixe = 'ponta' | 'alinhamento' | 'malha';
 /**
  * Prende o cursor: primeiro numa ponta de parede a até `tol`; senão, cada coordenada no alinhamento de um eixo
- * a até `tol` ou na malha de `malha` cm (a malha da família: 15 cm na 29, 20 cm na 39).
+ * a até `tol` ou na malha de `malha` cm (a malha da família: 15 cm na 29, 20 cm na 39). Com `malha` = 0 (encaixe na
+ * malha desligado, pedido do dono de 28/11/2026), a coordenada livre fica a 0,1 cm.
  */
 export function encaixar(p: Ponto, ref: ReferenciasEncaixe, tol: Cm, malha: Cm): Ponto & {tipo: TipoEncaixe} {
   let best: Ponto | null = null, bd = tol;
@@ -154,8 +155,19 @@ export function encaixar(p: Ponto, ref: ReferenciasEncaixe, tol: Cm, malha: Cm):
   if (best) return {x: best.x, y: best.y, tipo: 'ponta'};
   const perto = (v: Cm, eixos: Cm[]): Cm | null => { let m: Cm | null = null, md = tol; for (const e of eixos) { const d = Math.abs(e - v); if (d <= md) { md = d; m = e; } } return m; };
   const ax = perto(p.x, ref.eixosX), ay = perto(p.y, ref.eixosY);
-  const g = malha > 0 ? malha : 1;
-  return {x: ax ?? Math.round(p.x / g) * g, y: ay ?? Math.round(p.y / g) * g, tipo: ax != null || ay != null ? 'alinhamento' : 'malha'};
+  const solto = (v: Cm) => malha > 0 ? Math.round(v / malha) * malha : Math.round(v * 10) / 10;
+  return {x: ax ?? solto(p.x), y: ay ?? solto(p.y), tipo: ax != null || ay != null ? 'alinhamento' : 'malha'};
+}
+/**
+ * Comprimento digitado no lançamento de paredes, barras, vigas e baldrames (pedido do dono, 28/11/2026): o fim do
+ * trecho fica a `L` cm do início, na direção horizontal ou vertical em que está o cursor (a maior componente, como em
+ * `ortogonal`) e no sentido dele. Cursor sobre o início: segue para +x. Ex.: início (100, 50), cursor (90, 300),
+ * L = 250 → (100, 300).
+ */
+export function pontoPeloComprimento(a: Ponto, cursor: Ponto, L: Cm): Ponto {
+  const dx = cursor.x - a.x, dy = cursor.y - a.y;
+  if (Math.abs(dx) >= Math.abs(dy)) return {x: a.x + (dx < 0 ? -L : L), y: a.y};
+  return {x: a.x, y: a.y + (dy < 0 ? -L : L)};
 }
 /**
  * Lançamento por quadrante (pedido do dono de 12/11/2026): o ponto

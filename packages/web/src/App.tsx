@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {fmt, CALC_VERSION, excluirElemento, excluirFundacao, type PavimentoL, type ConfigLancamento, type TipoElemento, type TipoFundacao} from '@hxf/core';
+import {fmt, CALC_VERSION, pontoPeloComprimento, excluirElemento, excluirFundacao, type PavimentoL, type ConfigLancamento, type TipoElemento, type TipoFundacao} from '@hxf/core';
 import {prepararProjeto, type EtapaId} from './estado/analise';
 import {useAnalise} from './estado/useAnalise';
 import {floorView, paginate} from '@hxf/core/motor';
@@ -77,6 +77,11 @@ export function App() {
   // medidas das portas e janelas a lançar: preferência de quem lança, guardada no navegador
   const [medAb, setMedAb] = useState<MedidasAberturas>(() => { try { return {...MEDIDAS_PADRAO, ...JSON.parse(localStorage.getItem('hxf-web-aberturas') ?? '{}')}; } catch { return MEDIDAS_PADRAO; } });
   useEffect(() => { try { localStorage.setItem('hxf-web-aberturas', JSON.stringify(medAb)); } catch { /* sem armazenamento */ } }, [medAb]);
+  /** encaixe na malha da família (F9 liga e desliga); preferência de quem lança, guardada no navegador */
+  const [malhaAtiva, setMalhaAtiva] = useState<boolean>(() => { try { return localStorage.getItem('hxf-web-malha') !== 'nao'; } catch { return true; } });
+  useEffect(() => { try { localStorage.setItem('hxf-web-malha', malhaAtiva ? 'sim' : 'nao'); } catch { /* sem armazenamento */ } }, [malhaAtiva]);
+  /** comprimento sendo digitado para o trecho em andamento (null = caixa fechada) */
+  const [compTxt, setCompTxt] = useState<string | null>(null);
   useEffect(() => { try { localStorage.setItem(CHAVE_QUADRANTE, JSON.stringify(quadrante)); } catch { /* sem armazenamento */ } }, [quadrante]);
 
   const {A, calculando} = useAnalise(S);
@@ -94,7 +99,7 @@ export function App() {
   const sel3D = sel && sel.tipo !== 'parede' ? chaveElemento3D(sel.tipo, sel.id, ehFundacao(sel.tipo) ? 'fundacao' : pav) : null;
 
   const planta = usePlanta({S, pav: f, pavBaixo, C, fundacao: emFundacao, nivel, editar: ed.editar, editarFund: ed.editarFund, ferramenta, setFerramenta: id => setFerramentaBruta(id), sel, setSel, quadrante, medidas: medAb,
-    aoLargura: w => { if (ferramenta === 'porta' || ferramenta === 'janela') { const t = ferramenta; setMedAb(x => ({...x, [t]: {...x[t], w}})); } }});
+    malhaAtiva, aoLargura: w => { if (ferramenta === 'porta' || ferramenta === 'janela') { const t = ferramenta; setMedAb(x => ({...x, [t]: {...x[t], w}})); } }});
   const listaFerr = emFundacao ? FERRAMENTAS_FUND : FERRAMENTAS;
   const setFerramenta = useCallback((id: FerramentaId) => {
     planta.cancelar(); setFerramentaBruta(id);
@@ -144,6 +149,9 @@ export function App() {
         return;
       }
       if (e.altKey || pend.aberta || assistente || busca || pagina !== 'trabalho') return;
+      if (e.key === 'F9') { e.preventDefault(); setMalhaAtiva(m => !m); return; }
+      // trecho em andamento: número digitado vira o comprimento (antes dos atalhos 1 a 4 das vistas)
+      if (planta.aceitaComprimento && /^[0-9.,]$/.test(e.key) && !e.shiftKey) { e.preventDefault(); setCompTxt(e.key); return; }
       if (e.key === 'Escape') {
         if (planta.emAndamento) planta.cancelar();
         else if (ferramenta !== 'selecionar') setFerramenta('selecionar');
@@ -266,6 +274,11 @@ export function App() {
   const nPend = A.pendencias.length, nPav = S.floors.reduce((a: number, x: any) => a + (x.repeat || 1), 0);
   const dica = listaFerr.find(x => x.id === ferramenta) ?? listaFerr[0]!;
   const cursor = planta.previa.cursor;
+  // com o comprimento sendo digitado, a prévia do trecho já mostra o tamanho digitado
+  const previaPlanta = useMemo(() => {
+    const v = compTxt == null ? NaN : Number(compTxt.trim().replace(',', '.')), sg = planta.previa.segmento;
+    return sg && planta.aceitaComprimento && v > 0 ? {...planta.previa, segmento: {...sg, b: pontoPeloComprimento(sg.a, sg.b, v)}} : planta.previa;
+  }, [planta.previa, planta.aceitaComprimento, compTxt]);
   return (
     <Tooltip.Provider delayDuration={300}>
     <div className="app">
@@ -309,8 +322,24 @@ export function App() {
                 ))}
               </div>
             )}
+            {vista === 'planta' && compTxt !== null && planta.aceitaComprimento && (
+              <div className="campos-quadrante" role="group" aria-label="Comprimento do trecho">
+                <label className="campo" style={{flexDirection: 'row', alignItems: 'center', gap: 6}}><span>Comprimento</span>
+                  <input type="text" inputMode="decimal" aria-label="Comprimento (cm)" autoFocus value={compTxt} style={{width: 90}}
+                    onFocus={e => { const el = e.target; el.setSelectionRange(el.value.length, el.value.length); }}
+                    onChange={e => setCompTxt(e.target.value)} onBlur={() => setCompTxt(null)}
+                    onKeyDown={e => {
+                      if (e.key === 'Enter') { const v = Number(compTxt.trim().replace(',', '.')); if (Number.isFinite(v) && v > 0) planta.digitarComprimento(v); setCompTxt(null); }
+                      else if (e.key === 'Escape') { e.stopPropagation(); setCompTxt(null); }
+                    }} /><span>cm · Enter</span></label>
+              </div>
+            )}
+            {vista === 'planta' && (
+              <label className="check" style={{fontSize: 14, minHeight: 36, marginLeft: 'auto'}} title="Liga e desliga o encaixe na malha (F9)">
+                <input type="checkbox" checked={malhaAtiva} onChange={e => setMalhaAtiva(e.target.checked)} />Malha {fmt(C.grid || 15)} cm <kbd style={{fontSize: 11, opacity: .6}}>F9</kbd></label>
+            )}
             {vista === 'planta' && (f as any).base && (
-              <label className="check" style={{fontSize: 14, minHeight: 36, marginLeft: 'auto'}}><input type="checkbox" checked={(f as any).base.visivel} onChange={e => { const v = e.target.checked; ed.editar(f.id, g => { (g as any).base.visivel = v; }); }} />Planta base</label>
+              <label className="check" style={{fontSize: 14, minHeight: 36}}><input type="checkbox" checked={(f as any).base.visivel} onChange={e => { const v = e.target.checked; ed.editar(f.id, g => { (g as any).base.visivel = v; }); }} />Planta base</label>
             )}
             {vista === 'elevacao' && R.lines.length > 0 && (
               <div style={{display: 'flex', alignItems: 'center', gap: 10, marginLeft: 'auto'}}>
@@ -336,13 +365,13 @@ export function App() {
               : vista === '3d'
               ? <Vista3D pavs={pavs3D} C={S.config} fund={fund3D} op={op} selecionado={sel3D} aoSelecionar={selecionar3D} />
               : <Planta R={R} pav={planta.pavArrasto ?? f} pavBaixo={pavBaixo} C={C} sel={sel} fiada={vista === 'fiadas' ? fiada : undefined} medidas={medidas}
-                  previa={planta.previa} interacao={planta.interacao} chave={`${f.id}:${aberturas}`} arrastando={!!planta.pavArrasto}
+                  previa={previaPlanta} interacao={planta.interacao} chave={`${f.id}:${aberturas}`} arrastando={!!planta.pavArrasto}
                   fundacao={emFundacao ? {els: planta.fundArrasto ?? planta.els, K: A.fund, Fp: S.fund} : null} nivel={nivel?.id ?? null} />}
           </div>
           <div className="rodape">
             {planta.aviso ? <span style={{color: 'var(--vermelho)', fontWeight: 700}} role="status">{planta.aviso}</span>
               : vista === 'fiadas' || vista === 'elevacao' ? <Legenda />
-              : vista === 'planta' ? <span>{nivel ? <b style={{color: 'var(--vermelho)'}}>Lançando em {nivel.name} (+{fmt(nivel.z)} cm) · </b> : null}{planta.etapaQuadrante ?? dica.dica}</span>
+              : vista === 'planta' ? <span>{nivel ? <b style={{color: 'var(--vermelho)'}}>Lançando em {nivel.name} (+{fmt(nivel.z)} cm) · </b> : null}{planta.etapaQuadrante ?? dica.dica}{planta.aceitaComprimento ? ' Ou digite o comprimento (cm) e Enter: o trecho segue na direção do cursor.' : ''}</span>
               : <span>Arraste para girar · roda do mouse: zoom · clique numa parede ou elemento para editar</span>}
             {cursor && vista === 'planta' && <span className="num" style={{color: 'var(--texto)'}}>x {fmt(cursor.x)} · y {fmt(cursor.y)} cm</span>}
             <button type="button" className={`bt-pend ${nPend ? (A.pendencias.some(p => p.gravidade === 'bloqueia') ? 'bloqueia' : '') : 'zero'}`} onClick={() => setPend({aberta: true, filtro: null})}>{nPend ? `${nPend} ${nPend === 1 ? 'pendência' : 'pendências'}` : 'Sem pendências'}</button>
