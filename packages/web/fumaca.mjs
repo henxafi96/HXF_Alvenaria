@@ -58,6 +58,18 @@ await passo('comprimento digitado e malha', async () => {
   await pg.keyboard.press('F9'); if (await malha.isChecked()) throw new Error('F9 não desligou a malha');
   await pg.keyboard.press('F9'); if (!(await malha.isChecked())) throw new Error('F9 não religou a malha');
 });
+await passo('altura das paredes do pavimento', async () => {
+  // 380 cm no pavimento: a P5 passa da laje L1 (280) e mostra a canaleta da fiada 14; Ctrl+Z volta
+  await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape'); await pg.keyboard.press('v');
+  const campo = pg.getByLabel('Altura das paredes (cm)');
+  await campo.fill('380'); await campo.press('Enter');
+  await pg.locator('[aria-label="Parede P5"] rect').first().click();
+  await pg.getByText(/apoiada na canaleta da fiada 14/).waitFor({timeout: 5000});
+  if (process.env.FUMACA_FOTOS) await pg.screenshot({path: `${process.env.FUMACA_FOTOS}/altura-pavimento.png`});
+  await pg.keyboard.press('Escape'); await pg.keyboard.press('Control+z');
+  await pg.getByLabel('Altura das paredes (cm)').waitFor({timeout: 3000});
+  if (await pg.getByLabel('Altura das paredes (cm)').inputValue() !== '') throw new Error('Ctrl+Z não voltou a altura do pavimento');
+});
 await passo('lançamento', async () => {
   await pg.keyboard.press('Escape'); await pg.mouse.move(700, 500); await pg.mouse.wheel(0, 250); await pg.waitForTimeout(150);
   await pg.keyboard.press('w'); await clique(600, 0); await clique(750, 0); await clique(750, 450); await pg.keyboard.press('Escape');
@@ -230,4 +242,4 @@ await passo('quadrante', async () => {
 await b.close(); srv.close();
 const reais = erros.filter(e => !/ERR_FAILED/.test(e));
 if (reais.length) { console.error('falhou:\n' + reais.join('\n')); process.exit(1); }
-console.log('fumaça do frontend: ok (planta, medição, largura medida, comprimento digitado, malha F9, lançamento, laje por ambiente, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, armaduras, elevação, entregáveis (.hxfd, DXF, lista, memorial), pendências, exemplo, salvar e abrir, quadrante)');
+console.log('fumaça do frontend: ok (planta, medição, largura medida, comprimento digitado, malha F9, altura do pavimento, lançamento, laje por ambiente, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, armaduras, elevação, entregáveis (.hxfd, DXF, lista, memorial), pendências, exemplo, salvar e abrir, quadrante)');

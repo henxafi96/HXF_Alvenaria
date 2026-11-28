@@ -80,6 +80,7 @@ export interface Linha {
   x1: number; y1: number; x2: number; y2: number; ops: AberturaLinha[]; gr: GrauteLinha[];
   L: number; label: string; key: string; startO: Linha[]; endO: Linha[]; nodes: No[];
   sup: {s: LajePag; r: [number, number]}[]; topSrc: string; top: number; nC: number; ajuste: number; gap: number; ref?: number;
+  /** nível da laje principal mais alta apoiada na parede (null sem laje) */ slabTop?: number | null;
   ajusteBlocos?: {name: string; n: number}; ajusteViga?: number;
   /** respaldo com bloco J 19/9 numa fiada a mais, no lugar da fiada de compensação de 9 cm */ j19?: boolean;
   /** J baixo usado nessa fiada a mais (ex.: '19/9', '19/11') */ jBaixo?: string;
@@ -326,7 +327,8 @@ export function migrate(S: any): any {
   return S;
 }
 /** visão de um pavimento no formato que a paginação espera */
-export const floorView = (S: any, f: any): any => ({config: S.config, walls: f.walls, openings: f.openings, slabs: f.slabs, beams: f.beams, stairs: f.stairs, grout: f.grout, pillars: f.pillars, niveis: f.niveis || []});
+export const floorView = (S: any, f: any): any => ({config: S.config, walls: f.walls, openings: f.openings, slabs: f.slabs, beams: f.beams, stairs: f.stairs, grout: f.grout, pillars: f.pillars, niveis: f.niveis || [],
+  ...(Number(f.h) > 0 ? {hPav: Number(f.h)} : {})});
 /** altura do pavimento: respaldo mais alto + espessura da laje nesse nível (10 cm sem laje) */
 export function floorHeight(res: {lines: {top: number}[]; slabs: {level: number; esp: number}[]}, C: {wallH: number}): number {
   if (!res.lines.length) return C.wallH + 10;
@@ -717,9 +719,14 @@ export function paginate(S: any): ResultadoPaginacao {
     // lajes de nível intermediário (patamares) não definem o respaldo da parede
     const main = l.sup.filter(x => !x.s.nv);
     const slabTop = main.length ? Math.max(...main.map(x => x.s.level)) : null;
-    l.topSrc = l.hSet != null ? 'manual' : slabTop != null ? 'laje ' + main.filter(x => x.s.level === slabTop).map(x => x.s.name).join(', ') : 'padrão';
+    // altura das paredes do pavimento (pedido do dono, 28/11/2026): quando definida, a parede vai até ela, passe ou não
+    // da laje; a laje mais baixa fica apoiada na cinta da fiada dela (faixas, passo 2) e o que sobra acima é platibanda.
+    // Sem ela, como antes: a laje que a parede apoia, ou o pé-direito padrão (e a linha fica igual à da 0.11.0).
+    const hPav: number | null = Number(S.hPav) > 0 ? Number(S.hPav) : null;
+    if (hPav != null) l.slabTop = slabTop;
+    l.topSrc = l.hSet != null ? 'manual' : hPav != null ? 'pavimento' : slabTop != null ? 'laje ' + main.filter(x => x.s.level === slabTop).map(x => x.s.name).join(', ') : 'padrão';
     if (est) {
-      l.top = l.hSet ?? slabTop ?? C.wallH;
+      l.top = l.hSet ?? hPav ?? slabTop ?? C.wallH;
       l.nC = Math.max(1, Math.floor(l.top / ch + 1e-9));
       const r = l.top - l.nC * ch;
       l.ajuste = r > 0.5 ? r : 0;
@@ -741,7 +748,7 @@ export function paginate(S: any): ResultadoPaginacao {
       } else if (l.ajuste && !(l.vr > 0)) W('warn', l.label, `Respaldo a ${fmt(l.top)} cm não é múltiplo da fiada (${fmt(ch)} cm): complemento de ${fmt(l.ajuste)} cm na cinta`);
       l.gap = 0;
     } else {
-      const ref = l.hSet ?? slabTop ?? C.wallH;
+      const ref = l.hSet ?? hPav ?? slabTop ?? C.wallH;
       l.nC = Math.max(1, Math.floor((ref + j - C.folgaVed) / ch + 1e-9));
       l.top = l.nC * ch - j; l.ajuste = 0; l.gap = ref - l.top; l.ref = ref;
       if (l.gap > 5) W('warn', l.label, `Vedação: folga de ${fmt(l.gap)} cm até o respaldo — prever fiada de compensação ou encunhamento reforçado`);
@@ -846,7 +853,9 @@ export function paginate(S: any): ResultadoPaginacao {
     const ends: [number, number, number][] = [[bm.x1, bm.y1, -1], [bm.x2, bm.y2, 1]];
     const sup: {l: Linha; d: number; ei: number; sg: number}[] = [];
     ends.forEach(([x, y, sg], ei) => lines.forEach(l => { const d = onLine(l, x, y); if (d !== null) sup.push({l, d, ei, sg}); }));
-    const top: number = bm.top ?? (sup.length ? Math.min(...sup.map(s => s.l.top)) : C.wallH);
+    // com a altura do pavimento, a parede pode passar da laje: a viga sem topo definido fica no nível da laje do apoio
+    const topoApoio = (l: Linha) => l.topSrc === 'pavimento' && l.slabTop != null ? Math.min(l.top, l.slabTop) : l.top;
+    const top: number = bm.top ?? (sup.length ? Math.min(...sup.map(s => topoApoio(s.l))) : C.wallH);
     const bot = top - bm.h;
     const endsOk = [0, 1].map(ei => sup.some(s => s.ei === ei));
     if (!endsOk[0] || !endsOk[1]) W('warn', null, `Viga ${bm.name}: ${!endsOk[0] && !endsOk[1] ? 'as duas extremidades estão' : 'uma extremidade está'} sem apoio em parede`);

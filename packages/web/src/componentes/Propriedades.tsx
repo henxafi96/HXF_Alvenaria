@@ -125,12 +125,21 @@ function PainelParede(p: P) {
       </Dois>
       <Dois>
         <Campo rotulo="Espessura" sufixo="cm" valor={w.t} vazio faixa="t" ph={`${fmt(C.t)} (padrão)`} aoMudar={v => set('t', v)} />
-        <Campo rotulo={ved ? 'Topo de referência' : 'Respaldo'} sufixo="cm" valor={w.h} vazio faixa="wallH" ph={l ? `${fmt(ved ? l.ref ?? l.top : l.top)} (auto)` : 'auto'} aoMudar={v => set('h', v)} />
+        <Campo rotulo={ved ? 'Topo de referência' : 'Respaldo'} sufixo="cm" valor={w.h} vazio faixa="wallH" ph={l ? `${fmt(ved ? l.ref ?? l.top : l.top)} (${l.topSrc === 'pavimento' ? 'pavimento' : 'auto'})` : 'auto'} aoMudar={v => set('h', v)} />
       </Dois>
       {!ved && lajeBase != null && (
         <Campo rotulo="Platibanda acima da laje" sufixo="cm" valor={plat?.hp ?? null} vazio ph="sem platibanda"
           validar={v => (v != null && v <= 0 ? 'Informe a altura acima da laje' : null)}
           aoMudar={v => set('h', v == null ? null : lajeBase + v)} />
+      )}
+      {l && !ved && l.sup.some(x => !x.s.nv) && (
+        // onde cada laje se apoia nesta parede: no respaldo ou na canaleta da fiada dela (parede que passa da laje)
+        <div className="vazio" style={{fontSize: 13}} aria-label="Lajes apoiadas na parede">
+          {l.sup.filter(x => !x.s.nv).sort((a, b) => a.s.level - b.s.level).map(x => {
+            const k = Math.round(x.s.level / R.ch);
+            return <div key={x.s.id ?? x.s.name}>Laje <b>{x.s.name}</b> a {fmt(x.s.level)} cm: {x.s.level >= l.top - 1 ? <>no respaldo ({l.nC} fiadas)</> : <>apoiada na canaleta da fiada <b>{k}</b>; a parede segue até {fmt(l.top)} cm ({l.nC} fiadas, {fmt(l.top - x.s.level)} cm acima da laje)</>}</div>;
+          })}
+        </div>
       )}
       <Coordenadas o={w} ortogonal aoMudar={set} />
       <NivelDoElemento p={p} lista="walls" tipo="parede" o={w} />
@@ -426,9 +435,10 @@ function SemSelecao(p: Props) {
     const N = JSON.parse(JSON.stringify(S)); N.floors.splice(i, 1); numerarPavimentos(N);
     const nf = N.floors[Math.max(0, i - 1)]; sincronizarAtivo(N, nf.id); trocar(N); aoPavimento(nf.id);
   };
-  const mudarPav = (k: 'name' | 'repeat', v: any) => {
+  const mudarPav = (k: 'name' | 'repeat' | 'h', v: any) => {
     const N = JSON.parse(JSON.stringify(S)), f = N.floors[i];
-    f[k] = k === 'repeat' ? Math.max(1, Math.round(v)) : v; trocar(N);
+    if (k === 'h' && v == null) delete f.h; else f[k] = k === 'repeat' ? Math.max(1, Math.round(v)) : v;
+    sincronizarAtivo(N, N.active); trocar(N);
   };
   const outros: [TipoElemento, any, string][] = [
     ...pav.slabs.map(x => ['laje', x, `laje · h ${fmt(x.esp)} · nível ${fmt(x.level)}`] as [TipoElemento, any, string]),
@@ -446,6 +456,10 @@ function SemSelecao(p: Props) {
       <Dois>
         <Campo rotulo="Nome do pavimento" texto valor={pav.name} aoMudar={v => mudarPav('name', v)} />
         <Campo rotulo="Repetições (tipo)" valor={pav.repeat} validar={v => v < 1 ? 'Mínimo 1' : null} aoMudar={v => mudarPav('repeat', v)} />
+      </Dois>
+      <Dois>
+        <Campo rotulo="Altura das paredes" sufixo="cm" valor={pav.h ?? null} vazio faixa="wallH" ph="pela laje (auto)" aoMudar={v => mudarPav('h', v)} />
+        <p className="vazio" style={{margin: 0, fontSize: 13, alignSelf: 'end'}}>Com valor, as paredes vão até essa altura; a laje mais baixa apoia na canaleta da fiada dela e o que passa vira platibanda. O respaldo de cada parede continua valendo.</p>
       </Dois>
       <div className="acoes">
         <button type="button" className="bt-secundario" onClick={() => novoPav(true)}>+ Pavimento acima (cópia)</button>
