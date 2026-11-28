@@ -4,8 +4,8 @@
  * Funções puras: a interface só chama `analisar` quando o projeto muda.
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import {migrate, floorView, paginate, calcStructure, concAll, fundAll, nPavs, LIMITE_PAV, avisosEcologico, type ResultadoAlvenaria, type ResultadoConcreto, type ResultadoFundacao, type ResultadoPaginacao} from '@hxf/core/motor';
-import {atualizarCriterios, avisosPlacasRadier, conferirEntradas, fmt, numerarPavimentos, verificacoesInvalidas} from '@hxf/core';
+import {migrate, moduleOf, floorView, paginate, calcStructure, concAll, fundAll, nPavs, LIMITE_PAV, avisosEcologico, type ResultadoAlvenaria, type ResultadoConcreto, type ResultadoFundacao, type ResultadoPaginacao} from '@hxf/core/motor';
+import {armadurasDoProjeto, atualizarCriterios, avisosPlacasRadier, conferirEntradas, fmt, numerarPavimentos, verificacoesInvalidas} from '@hxf/core';
 
 export type Gravidade = 'bloqueia' | 'decisao' | 'conferir';
 export type EtapaId = 'lancamento' | 'paginacao' | 'alvenaria' | 'concreto' | 'fundacoes' | 'entregaveis';
@@ -115,11 +115,14 @@ export function levantarPendencias(S: any, pag: Record<string, ResultadoPaginaca
   }
   if (alv) {
     // verificações que não passam bloqueiam; armadura pedida pelo cálculo é uma decisão
+    const pendArm = new Set(armadurasDoProjeto(S, (alv.levels ?? []).filter(Boolean) as any, pag as any, moduleOf(S.config)).map(a => `${a.pavimento}|${a.trecho}`));
     for (const lv of alv.levels ?? []) {
       if (!lv) continue;
       const falha = lv.rows.filter((r) => !r.ok), armar = lv.rows.filter((r) => r.ok && r.checks.some((c) => c.arm));
       if (falha.length) out.push({id: `alv-falha-${lv.i}`, gravidade: 'bloqueia', etapa: 'alvenaria', titulo: `${falha.length} trecho(s) de parede não atendem (${lv.name})`, itens: falha.map((r) => ({rotulo: r.p.name, valor: r.checks.filter((c) => !c.ok).map((c) => c.k).join(', ')}))});
-      if (armar.length) out.push({id: `alv-arm-${lv.i}`, gravidade: 'decisao', etapa: 'alvenaria', titulo: `${armar.length} trecho(s) pedem armadura vertical (${lv.name})`, detalhe: 'Tração por vento ou no plano acima de f_td, ou esbeltez entre 24 e 30 (armadura mínima do 12.2): o detalhamento inclui a armadura indicada.', itens: armar.map((r) => ({rotulo: r.p.name, valor: r.foraBar ?? (r.plano?.As ? `A_s = ${fmt(r.plano.As)} cm²` : '')}))});
+      // só os trechos cuja armadura ainda não está nos pontos de graute (core: armadurasDoProjeto)
+      const semPonto = armar.filter((r) => pendArm.has(`${lv.f?.id}|${r.p.name}`));
+      if (semPonto.length) out.push({id: `alv-arm-${lv.i}`, gravidade: 'decisao', etapa: 'alvenaria', titulo: `${semPonto.length} trecho(s) pedem armadura vertical ainda não lançada (${lv.name})`, detalhe: 'Tração por vento ou no plano acima de f_td, ou esbeltez entre 24 e 30 (armadura mínima do 12.2). "Aplicar armaduras", na página de Alvenaria, lança os pontos de graute com as barras.', itens: semPonto.map((r) => ({rotulo: r.p.name, valor: r.foraBar ?? r.armEsbeltez?.barra ?? (r.plano?.As ? `A_s = ${fmt(r.plano.As)} cm²` : '')}))});
       const mat = (lv.matChecks ?? []).filter((c) => !c.ok && !c.warnOnly);
       if (mat.length) out.push({id: `alv-mat-${lv.i}`, gravidade: 'bloqueia', etapa: 'alvenaria', titulo: `Especificação de materiais fora dos limites (${lv.name})`, itens: mat.map((c) => ({rotulo: c.k, valor: c.txt}))});
     }

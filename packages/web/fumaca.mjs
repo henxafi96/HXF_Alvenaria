@@ -151,6 +151,16 @@ await passo('resultados e elevação', async () => {
   await pg.getByRole('dialog', {name: 'Confirmar sugestões de vergas'}).waitFor({timeout: 3000});
   await pg.getByRole('button', {name: 'Cancelar'}).click();
   await pg.getByRole('button', {name: 'Aplicar sugestões de vergas'}).waitFor({timeout: 3000});
+  // armadura vertical do cálculo: confirmar lança os pontos de graute e o botão some (nada mais a aplicar)
+  await pg.getByRole('button', {name: 'Aplicar armaduras'}).first().click();
+  await pg.getByRole('dialog', {name: 'Confirmar armaduras verticais'}).waitFor({timeout: 3000});
+  if (process.env.FUMACA_FOTOS) await pg.screenshot({path: `${process.env.FUMACA_FOTOS}/armaduras.png`});
+  await pg.getByRole('dialog', {name: 'Confirmar armaduras verticais'}).getByRole('button', {name: 'Aplicar', exact: true}).click();
+  await pg.waitForFunction(() => !document.querySelector('.cab-projeto span')?.textContent?.includes('calculando'), null, {timeout: 30000});
+  for (let t = 0; await pg.getByRole('button', {name: 'Aplicar armaduras'}).count(); t += 200) { if (t >= 10000) throw new Error('armaduras aplicadas e o botão não sumiu'); await pg.waitForTimeout(200); }
+  await pg.getByText('armada', {exact: true}).first().waitFor({timeout: 3000});
+  if (process.env.FUMACA_FOTOS) await pg.screenshot({path: `${process.env.FUMACA_FOTOS}/armaduras-depois.png`});
+  await pg.keyboard.press('Control+z');
   await pg.locator('.etapa', {hasText: 'Concreto'}).click(); await pg.getByRole('heading', {name: /elementos de concreto atendem/}).waitFor({timeout: 5000});
   await pg.locator('.etapa', {hasText: 'Fundações'}).click(); await pg.getByRole('heading', {name: 'A fundação ainda não foi lançada'}).waitFor({timeout: 5000});
   await pg.locator('.etapa', {hasText: 'Lançamento'}).click(); await pg.keyboard.press('4');
@@ -220,4 +230,4 @@ await passo('quadrante', async () => {
 await b.close(); srv.close();
 const reais = erros.filter(e => !/ERR_FAILED/.test(e));
 if (reais.length) { console.error('falhou:\n' + reais.join('\n')); process.exit(1); }
-console.log('fumaça do frontend: ok (planta, medição, largura medida, comprimento digitado, malha F9, lançamento, laje por ambiente, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, elevação, entregáveis (.hxfd, DXF, lista, memorial), pendências, exemplo, salvar e abrir, quadrante)');
+console.log('fumaça do frontend: ok (planta, medição, largura medida, comprimento digitado, malha F9, lançamento, laje por ambiente, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, armaduras, elevação, entregáveis (.hxfd, DXF, lista, memorial), pendências, exemplo, salvar e abrir, quadrante)');
