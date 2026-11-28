@@ -38,6 +38,8 @@ export interface PavimentoL {
   id: string; name: string; repeat: number;
   /** número do pavimento na nomenclatura (0 = térreo, 1 = superior…): dá a centena dos nomes (PAR001, PAR101) */
   num?: number;
+  /** altura das paredes do pavimento (cm): vazia = a parede para na laje que apoia (pedido do dono, 28/11/2026) */
+  h?: Cm | null;
   walls: ParedeL[]; openings: AberturaL[]; slabs: LajeL[]; beams: VigaL[]; stairs: EscadaL[]; grout: GrauteL[]; pillars: PilarL[];
   niveis: NivelL[];
   /** limites de ambiente sem parede (opcional: arquivos antigos não têm) */
@@ -557,7 +559,7 @@ export function copiarPavimento(f: PavimentoL, nome: string, novoId: () => strin
   const niveis = (f.niveis ?? []).map(n => { const id = novoId(); nm.set(n.id, id); return {...n, id}; });
   const comNivel = <T extends object>(o: T): T => { const nv = (o as {nv?: unknown}).nv; return typeof nv === 'string' ? {...o, nv: nm.get(nv)} : o; };
   return {
-    id: novoId(), name: nome, repeat: 1, niveis,
+    id: novoId(), name: nome, repeat: 1, niveis, ...(f.h != null ? {h: f.h} : {}),
     walls: walls.map(comNivel),
     openings: f.openings.map(o => ({...o, id: novoId(), wallId: idm.get(o.wallId) ?? o.wallId})),
     grout: f.grout.map(g => ({...g, id: novoId(), wallId: idm.get(g.wallId) ?? g.wallId})),

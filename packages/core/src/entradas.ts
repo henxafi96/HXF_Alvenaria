@@ -37,6 +37,8 @@ export function conferirEntradas(S: Obj): ProblemaEntrada[] {
   }
   for (const f of (Array.isArray(S.floors) ? S.floors : []) as Obj[]) {
     const pv = String(f.name ?? 'pavimento'), walls = (f.walls ?? []) as Obj[];
+    // altura das paredes do pavimento: opcional (vazio = pela laje); preenchida, na faixa do pé-direito
+    if (f.h != null && f.h !== '' && !(finito(f.h) && dentroDaFaixa('wallH', f.h))) out.bloqueia.push({msg: `${pv}: altura das paredes = ${fmtN(f.h)} fora da faixa aceita (${fmtN(FAIXAS.wallH![0])} a ${fmtN(FAIXAS.wallH![1])} cm)`, pavimento: pv});
     const comp = (w: Obj) => Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
     for (const w of walls) if ([w.x1, w.y1, w.x2, w.y2].every(finito) && comp(w) < 1) out.bloqueia.push({msg: `${pv}: parede ${w.name ?? w.id} com comprimento nulo`, pavimento: pv, elemento: w.id});
     // sobreposição: mesmo alinhamento (horizontal ou vertical, mesma coordenada) e trechos com interseção > 1 cm
