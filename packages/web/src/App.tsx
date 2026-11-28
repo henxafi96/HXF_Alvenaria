@@ -93,7 +93,8 @@ export function App() {
   /** elemento selecionado no 3D (realce em laranja) */
   const sel3D = sel && sel.tipo !== 'parede' ? chaveElemento3D(sel.tipo, sel.id, ehFundacao(sel.tipo) ? 'fundacao' : pav) : null;
 
-  const planta = usePlanta({S, pav: f, pavBaixo, C, fundacao: emFundacao, nivel, editar: ed.editar, editarFund: ed.editarFund, ferramenta, setFerramenta: id => setFerramentaBruta(id), sel, setSel, quadrante, medidas: medAb});
+  const planta = usePlanta({S, pav: f, pavBaixo, C, fundacao: emFundacao, nivel, editar: ed.editar, editarFund: ed.editarFund, ferramenta, setFerramenta: id => setFerramentaBruta(id), sel, setSel, quadrante, medidas: medAb,
+    aoLargura: w => { if (ferramenta === 'porta' || ferramenta === 'janela') { const t = ferramenta; setMedAb(x => ({...x, [t]: {...x[t], w}})); } }});
   const listaFerr = emFundacao ? FERRAMENTAS_FUND : FERRAMENTAS;
   const setFerramenta = useCallback((id: FerramentaId) => {
     planta.cancelar(); setFerramentaBruta(id);
@@ -294,7 +295,8 @@ export function App() {
             {vista !== '3d' && <SeletorNivel pavs={S.floors} ativo={f.id} fundacao={emFundacao} comFundacao={vista === 'planta'} aoMudar={irPara}
               niveis={f.niveis} nivel={nivel?.id ?? null} aoNivel={id => { setNivelId(id); setSel(null); planta.cancelar(); }} />}
             {vista === 'planta' && (ferramenta === 'porta' || ferramenta === 'janela') && !emFundacao && (
-              <BarraAbertura tipo={ferramenta} C={C} valor={medAb[ferramenta]} aoMudar={m => setMedAb(x => ({...x, [ferramenta]: m}))} />
+              <BarraAbertura tipo={ferramenta} C={C} valor={medAb[ferramenta]} aoMudar={m => setMedAb(x => ({...x, [ferramenta]: m}))}
+                aoMedir={() => planta.medindoLargura ? planta.cancelar() : planta.medirLargura()} medindo={planta.medindoLargura} />
             )}
             {vista === 'planta' && quadrante.ativo && (ferramenta === 'parede' || ferramenta === 'vedacao') && !emFundacao && (
               <div className="campos-quadrante" role="group" aria-label="Deslocamento do quadrante">

@@ -11,13 +11,16 @@ import {
   moverParede, moverPonta, moverPontaViga, moverCanto, transladar, modulo,
   novoBloco, novaSapata, novaBaldrame, novoRadier, moverFundacao, moverAlcaFundacao, LISTA_FUND,
   type PavimentoL, type TipoElemento, type TipoFundacao, type Ponto, type TipoEncaixe, type ConfigLancamento, type ParedeL,
-  type NivelL, type ElementosFundacao, pontosDaBase, pontoNoQuadrante, type MedidasAbertura
+  type NivelL, type ElementosFundacao, pontosDaBase, pontoNoQuadrante, type MedidasAbertura,
+  pontosDeMedida, encaixarMedida, larguraMedida
 } from '@hxf/core';
 import type {Interacao, PontoDesenho} from '../vistas/Desenho2D';
 
 export type FerramentaId = 'selecionar' | 'parede' | 'vedacao' | 'porta' | 'janela' | 'laje' | 'barra' | 'viga' | 'escada' | 'pilar' | 'graute'
-  | 'bloco' | 'sapata' | 'baldrame' | 'radier';
+  | 'bloco' | 'sapata' | 'baldrame' | 'radier' | 'medir';
 export interface Ferramenta { id: FerramentaId; rotulo: string; tecla: string; grupo: string; dica: string; }
+/** medição (pedido do dono, 28/11/2026): só consulta, não grava nada no projeto */
+const MEDIR: Ferramenta = {id: 'medir', rotulo: 'Medir', tecla: 'M', grupo: 'Consulta', dica: 'Medir: clique em dois pontos (prende nos cantos das paredes, aberturas, lajes, pilares e na planta base). Só mostra a medida; não grava cota no projeto.'};
 const SELECIONAR: Ferramenta = {id: 'selecionar', rotulo: 'Selecionar', tecla: 'V', grupo: '', dica: 'Clique num elemento para ver e editar. Com ele selecionado, arraste o corpo ou as alças laranja.'};
 export const FERRAMENTAS: Ferramenta[] = [
   SELECIONAR,
@@ -30,7 +33,8 @@ export const FERRAMENTAS: Ferramenta[] = [
   {id: 'viga', rotulo: 'Viga', tecla: 'B', grupo: 'Concreto', dica: 'Viga aérea: clique no início e no fim, sobre o eixo das paredes de apoio.'},
   {id: 'escada', rotulo: 'Escada', tecla: 'E', grupo: 'Concreto', dica: 'Escada: clique em dois cantos opostos. Sobe no sentido do lado maior; o sentido e os níveis mudam no painel.'},
   {id: 'pilar', rotulo: 'Pilar', tecla: 'P', grupo: 'Concreto', dica: 'Pilar: clique num encontro ou sobre uma parede. Só interrompe a alvenaria; não é dimensionado.'},
-  {id: 'graute', rotulo: 'Ponto', tecla: 'G', grupo: 'Graute', dica: 'Ponto de graute: clique sobre a parede. Fica num múltiplo do módulo, com a barra padrão.'}
+  {id: 'graute', rotulo: 'Ponto', tecla: 'G', grupo: 'Graute', dica: 'Ponto de graute: clique sobre a parede. Fica num múltiplo do módulo, com a barra padrão.'},
+  MEDIR
 ];
 /** no nível Fundação a barra troca de ferramentas (como no Eberick/TQS) */
 export const FERRAMENTAS_FUND: Ferramenta[] = [
@@ -38,7 +42,8 @@ export const FERRAMENTAS_FUND: Ferramenta[] = [
   {id: 'bloco', rotulo: 'Bloco', tecla: 'K', grupo: 'Fundação', dica: 'Bloco sobre estacas: clique no ponto (prende nos encontros e nas pontas das paredes). Usa o tipo de estaca padrão do cadastro.'},
   {id: 'sapata', rotulo: 'Sapata', tecla: 'S', grupo: 'Fundação', dica: 'Sapata isolada: clique no ponto. Lado e altura saem do cálculo, pela carga e pela tensão admissível do solo.'},
   {id: 'baldrame', rotulo: 'Baldrame', tecla: 'B', grupo: 'Fundação', dica: 'Viga baldrame: clique no início e no fim, sobre os blocos ou sapatas; continua do último ponto. Esc encerra.'},
-  {id: 'radier', rotulo: 'Radier', tecla: 'R', grupo: 'Fundação', dica: 'Radier: clique em dois cantos opostos (contorno do concreto, já com o balanço além das paredes).'}
+  {id: 'radier', rotulo: 'Radier', tecla: 'R', grupo: 'Fundação', dica: 'Radier: clique em dois cantos opostos (contorno do concreto, já com o balanço além das paredes).'},
+  MEDIR
 ];
 
 export type TipoSel = TipoElemento | TipoFundacao;
@@ -59,6 +64,8 @@ export interface Previa {
   alvo: {parede: ParedeL | null; abertura?: any; graute?: any; pilar?: any; ponto?: Ponto; /** ponta de abertura sob o cursor (antes do 1º clique) */ ponta?: Ponto} | null;
   /** lançamento por quadrante: referência clicada e o ponto que sai dela no quadrante do cursor */
   quadrante?: {r: Ponto; q: Ponto} | null;
+  /** medição em andamento ou feita (ferramenta Medir) ou largura de abertura medida na planta */
+  medida?: {a: Ponto; b: Ponto; largura?: boolean} | null;
 }
 const SEM_PREVIA: Previa = {cursor: null, segmento: null, retangulo: null, alvo: null, quadrante: null};
 
@@ -90,15 +97,21 @@ interface Args {
   quadrante?: ModoQuadrante;
   /** medidas das portas e janelas a lançar */
   medidas?: MedidasAberturas;
+  /** largura da porta ou janela medida na planta (dois cliques) */
+  aoLargura?: (w: number) => void;
 }
 
-export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarFund, ferramenta, setFerramenta, sel, setSel, quadrante = QUADRANTE_PADRAO, medidas = MEDIDAS_PADRAO}: Args) {
+export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarFund, ferramenta, setFerramenta, sel, setSel, quadrante = QUADRANTE_PADRAO, medidas = MEDIDAS_PADRAO, aoLargura}: Args) {
   const [inicio, setInicio] = useState<Ponto | null>(null);
   /** referência já clicada (quadrante): o próximo clique escolhe o quadrante */
   const [refQ, setRefQ] = useState<Ponto | null>(null);
   /** abertura pela ponta: parede e ponta já clicadas; o próximo clique dá o sentido */
   const [pontaAb, setPontaAb] = useState<{wallId: string; a: number} | null>(null);
-  useEffect(() => { setPontaAb(null); }, [ferramenta, pav.id]);
+  /** ferramenta Medir: primeiro ponto e, depois do segundo clique, a medida fixa até o próximo clique */
+  const [med, setMed] = useState<{a: Ponto; b: Ponto | null} | null>(null);
+  /** largura da abertura medida na planta: null = fora do modo; {a: null} = esperando o primeiro ponto */
+  const [largura, setLargura] = useState<{a: Ponto | null} | null>(null);
+  useEffect(() => { setPontaAb(null); setMed(null); setLargura(null); }, [ferramenta, pav.id]);
   const porQuadrante = quadrante.ativo && (ferramenta === 'parede' || ferramenta === 'vedacao') && !fundacao;
   const [previa, setPrevia] = useState<Previa>(SEM_PREVIA);
   const [pavArrasto, setPavArrasto] = useState<PavimentoL | null>(null);
@@ -115,8 +128,12 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
   const refs = useMemo(() => comBase(referenciasDeEncaixe([...pav.walls, ...pav.beams, ...(fundacao ? els.baldrames : []), ...(pavBaixo?.walls ?? [])])), [pav, pavBaixo, fundacao, els, comBase]);
   const refsSem = useCallback((id: string) => comBase(referenciasDeEncaixe([...pav.walls.filter(w => w.id !== id), ...pav.beams.filter(b => b.id !== id), ...(fundacao ? els.baldrames.filter(b => b.id !== id) : []), ...(pavBaixo?.walls ?? [])])), [pav, pavBaixo, fundacao, els, comBase]);
   const prender = useCallback((p: PontoDesenho, r = refs) => encaixar(p, r, TOL_PX / p.s, malha), [refs, malha]);
+  // medição: cantos dos elementos do pavimento e vértices da planta base, sem malha
+  const ptsMedida = useMemo(() => [...pontosDeMedida(pav, C), ...vBase], [pav, C, vBase]);
+  const prenderMedida = useCallback((p: PontoDesenho) => { const q = encaixarMedida(p, ptsMedida, TOL_PX / p.s); return {x: q.x, y: q.y, tipo: (q.preso ? 'ponta' : 'malha') as TipoEncaixe}; }, [ptsMedida]);
+  const medindo = ferramenta === 'medir' || !!largura;
 
-  const cancelar = useCallback(() => { setInicio(null); setRefQ(null); setPontaAb(null); setPrevia(p => ({...SEM_PREVIA, cursor: p.cursor})); }, []);
+  const cancelar = useCallback(() => { setInicio(null); setRefQ(null); setPontaAb(null); setMed(null); setLargura(null); setPrevia(p => ({...SEM_PREVIA, cursor: p.cursor})); }, []);
   const passo = (v: number) => Math.round(v / malha) * malha;
 
   /** operação de arrasto de um elemento de fundação */
@@ -217,6 +234,12 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
       if (ehFundacao(a.sel.tipo)) editarFund(a.op); else editar(pav.id, a.op);
     },
     aoPairar: p => {
+      if (medindo) {
+        const q = prenderMedida(p), a = largura ? largura.a : med?.a;
+        const medida = med?.b && !largura ? {a: med.a, b: med.b} : a ? {a, b: q, largura: !!largura} : null;
+        setPrevia({...SEM_PREVIA, cursor: q, medida});
+        return;
+      }
       if (ferramenta === 'selecionar') { if (previa.cursor) setPrevia(SEM_PREVIA); return; }
       const q = prender(p);
       if (porQuadrante) {
@@ -243,6 +266,23 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
     aoSair: () => setPrevia(p => ({...p, cursor: null, alvo: null})),
     aoClicar: (p, alvo) => {
       setAviso(null);
+      if (largura) {
+        // largura da abertura: dois pontos na planta base; vale a maior componente (o vão corre em x ou em y)
+        const q = prenderMedida(p);
+        if (!largura.a) { setLargura({a: {x: q.x, y: q.y}}); return; }
+        const w = larguraMedida(largura.a, q);
+        if (w <= 0) { setAviso('Os dois pontos coincidem: clique na outra ombreira do vão.'); return; }
+        aoLargura?.(w); setLargura(null); setPrevia(x => ({...x, medida: null}));
+        return;
+      }
+      if (ferramenta === 'medir') {
+        // 1º clique: início; 2º: a medida fica na tela; o 3º começa outra
+        const q = prenderMedida(p), ponto = {x: q.x, y: q.y};
+        if (!med || med.b) { setMed({a: ponto, b: null}); setPrevia({...SEM_PREVIA, cursor: q}); return; }
+        if (ponto.x === med.a.x && ponto.y === med.a.y) return;
+        setMed({a: med.a, b: ponto}); setPrevia({...SEM_PREVIA, cursor: q, medida: {a: med.a, b: ponto}});
+        return;
+      }
       if (ferramenta === 'selecionar') {
         const el = alvo.closest('[data-el]')?.getAttribute('data-el');
         if (el) { const [tipo, id] = el.split(':') as [TipoSel, string]; setSel({tipo, id}); return; }
@@ -361,13 +401,19 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
       setPontaAb({wallId: w.id, a});
     },
     aoCancelar: () => {
+      if (largura) { setLargura(null); setPrevia(x => ({...x, medida: null})); return true; }
+      if (med) { setMed(null); setPrevia(x => ({...x, medida: null})); return true; }
       if (refQ) { setRefQ(null); setPrevia(p => ({...p, quadrante: null})); return true; }
       if (pontaAb) { setPontaAb(null); return true; }
       if (!inicio) return false; cancelar(); return true;
     }
   };
   /** etapa do lançamento por quadrante, para a dica do rodapé */
-  const etapaAbertura = ferramenta !== 'porta' && ferramenta !== 'janela' ? null
+  const etapaMedida = largura ? (largura.a ? 'Largura: clique na outra ombreira do vão. Vale a maior componente (x ou y). Esc cancela.' : 'Largura: clique numa ombreira do vão na planta base (prende nos vértices). Esc cancela.')
+    : ferramenta !== 'medir' ? null
+    : med?.b ? 'Clique para começar outra medida. Esc limpa.'
+    : med ? 'Clique no segundo ponto. Esc cancela.' : null;
+  const etapaAbertura = etapaMedida ? etapaMedida : ferramenta !== 'porta' && ferramenta !== 'janela' ? null
     : pontaAb ? 'Mova o mouse para o lado em que o vão segue e clique. Esc cancela.'
     : `${ferramenta === 'porta' ? 'Porta' : 'Janela'}: clique numa ponta do vão sobre a parede (a ponta cai na junta mais próxima).`;
   const etapaQuadrante = !porQuadrante ? etapaAbertura
@@ -378,8 +424,11 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
   return {
     interacao, inicio, pavArrasto, fundArrasto, aviso, cancelar, els, etapaQuadrante,
     /** há lançamento em andamento (Esc cancela em vez de tirar a seleção) */
-    emAndamento: !!(inicio || refQ || pontaAb),
-    previa: {...previa, segmento: inicio ? previa.segmento : null, retangulo: inicio || ferramenta === 'laje' ? previa.retangulo : null, partes: ferramenta === 'laje' && !inicio ? previa.partes : null}
+    emAndamento: !!(inicio || refQ || pontaAb || med || largura),
+    /** liga a medição da largura da porta ou janela a lançar (dois cliques na planta) */
+    medirLargura: () => { setPontaAb(null); setLargura({a: null}); setPrevia(x => ({...x, alvo: null})); },
+    medindoLargura: !!largura,
+    previa: {...previa, medida: medindo ? previa.medida : null, segmento: inicio ? previa.segmento : null, retangulo: inicio || ferramenta === 'laje' ? previa.retangulo : null, partes: ferramenta === 'laje' && !inicio ? previa.partes : null}
   };
 }
 export {LISTA_FUND};

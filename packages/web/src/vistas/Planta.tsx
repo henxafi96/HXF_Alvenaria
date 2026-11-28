@@ -2,7 +2,7 @@
 import type {ReactNode} from 'react';
 import type {Linha, ResultadoPaginacao, Peca} from '@hxf/core/motor';
 import {pillarRect, stairInfo, estType} from '@hxf/core/motor';
-import {fmt, comprimento, horizontal, paraProjeto, type PavimentoL, type ConfigLancamento, type ElementosFundacao} from '@hxf/core';
+import {fmt, comprimento, horizontal, paraProjeto, medir, type PavimentoL, type ConfigLancamento, type ElementosFundacao, type Ponto} from '@hxf/core';
 import {Desenho2D, type Interacao} from './Desenho2D';
 import {BasePlanta, MarcaOrigem} from './BasePlanta';
 import {corPeca, furos, limites, retParede} from './geometria';
@@ -332,6 +332,22 @@ function PreviaDesenho({previa, C}: {previa: Previa; C: ConfigLancamento}) {
           <rect x={r.x - 3} y={r.y - 3} width={6} height={6} fill="none" stroke="#c9a227" strokeWidth={1.6} vectorEffect="non-scaling-stroke" />
           <path d={`M${r.x} ${r.y}H${q.x}V${q.y}`} stroke={cor} strokeWidth={1} strokeDasharray="2 2" fill="none" vectorEffect="non-scaling-stroke" />
           <circle cx={q.x} cy={q.y} r={4} fill={cor} stroke="#fff" strokeWidth={1.2} vectorEffect="non-scaling-stroke" />
+        </g>;
+      })()}
+      {previa.medida && (() => {
+        // medição: linha tracejada com traços nas pontas e o valor (só na tela)
+        const {a, b, largura} = previa.medida, m = medir(a, b);
+        if (!m.d) return null;
+        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, ang = Math.atan2(b.y - a.y, b.x - a.x), nx = -Math.sin(ang), ny = Math.cos(ang);
+        const traco = (q: Ponto) => `M${q.x - nx * 8} ${q.y - ny * 8}L${q.x + nx * 8} ${q.y + ny * 8}`;
+        const txt = largura ? `largura ${fmt(Math.max(m.dx, m.dy), 1)} cm` : `${fmt(m.d, 1)} cm`;
+        const det = !largura && m.dx && m.dy ? `Δx ${fmt(m.dx, 1)} · Δy ${fmt(m.dy, 1)}` : '';
+        return <g aria-label={`Medida ${txt}`}>
+          <path d={`M${a.x} ${a.y}L${b.x} ${b.y}`} stroke="#c9a227" strokeWidth={1.6} strokeDasharray="6 4" fill="none" vectorEffect="non-scaling-stroke" />
+          <path d={traco(a) + traco(b)} stroke="#c9a227" strokeWidth={1.6} fill="none" vectorEffect="non-scaling-stroke" />
+          {largura && <path d={`M${a.x} ${a.y}H${b.x}V${b.y}`} stroke="#c9a227" strokeWidth={0.8} strokeDasharray="2 3" fill="none" vectorEffect="non-scaling-stroke" />}
+          {cota(mx + nx * 16, my + ny * 16 + 4, txt)}
+          {det && cota(mx + nx * 16, my + ny * 16 + 18, det)}
         </g>;
       })()}
       {cursor && (cursor.tipo === 'ponta'

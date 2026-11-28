@@ -27,6 +27,21 @@ await passo('planta', async () => { await pg.locator('[aria-label="Parede P5"] r
 // clique em coordenadas da planta (cm)
 const tela = (x, y) => pg.evaluate(([x, y]) => { const s = document.querySelector('.desenho svg'), p = s.createSVGPoint(); p.x = x; p.y = y; const q = p.matrixTransform(s.getScreenCTM()); return [q.x, q.y]; }, [x, y]);
 const clique = async (x, y) => { const [a, b] = await tela(x, y); await pg.mouse.move(a + 1, b + 1); await pg.mouse.click(a + 1, b + 1); await pg.waitForTimeout(150); };
+await passo('medir', async () => {
+  // ferramenta Medir: dois cliques nas pontas da parede de 600 cm; nada vai para o projeto
+  await pg.keyboard.press('Escape'); await pg.keyboard.press('m');
+  await clique(0, 0); await clique(600, 0);
+  await pg.locator('[aria-label="Medida 600 cm"]').waitFor({timeout: 3000});
+  if (process.env.FUMACA_FOTOS) { await clique(0, 0); await pg.mouse.move(...(await tela(600, 450))); await pg.waitForTimeout(200); await pg.screenshot({path: `${process.env.FUMACA_FOTOS}/medir.png`}); }
+  // largura da porta pela planta: dois cliques (pontas do eixo em x = 0 e x = 300) → 300 cm no campo
+  await pg.keyboard.press('Escape'); await pg.keyboard.press('d');
+  await pg.getByRole('button', {name: 'Medir na planta'}).click();
+  await clique(0, 0); await clique(300, 0);
+  const w = await pg.getByLabel('Largura (cm)').inputValue();
+  if (w !== '300') throw new Error(`largura medida ${w}, esperado 300`);
+  await pg.getByRole('button', {name: 'Padrão', exact: true}).click();
+  await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape');
+});
 await passo('lançamento', async () => {
   await pg.keyboard.press('Escape'); await pg.mouse.move(700, 500); await pg.mouse.wheel(0, 250); await pg.waitForTimeout(150);
   await pg.keyboard.press('w'); await clique(600, 0); await clique(750, 0); await clique(750, 450); await pg.keyboard.press('Escape');
@@ -189,4 +204,4 @@ await passo('quadrante', async () => {
 await b.close(); srv.close();
 const reais = erros.filter(e => !/ERR_FAILED/.test(e));
 if (reais.length) { console.error('falhou:\n' + reais.join('\n')); process.exit(1); }
-console.log('fumaça do frontend: ok (planta, lançamento, laje por ambiente, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, elevação, entregáveis (.hxfd, DXF, lista, memorial), pendências, exemplo, salvar e abrir, quadrante)');
+console.log('fumaça do frontend: ok (planta, medição, largura medida, lançamento, laje por ambiente, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, elevação, entregáveis (.hxfd, DXF, lista, memorial), pendências, exemplo, salvar e abrir, quadrante)');
