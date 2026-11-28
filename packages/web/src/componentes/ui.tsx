@@ -63,6 +63,7 @@ export const ICONES: Record<string, ReactNode> = {
   sapata: <><path d="M3 18h18l-4-6H7z" /><path d="M10 12V5h4v7" /></>,
   baldrame: <><path d="M3 12h18v5H3z" /><path d="M6 17v3M18 17v3" /></>,
   radier: <><path d="M3 15l9-4 9 4-9 4z" /><path d="M3 15v2l9 4 9-4v-2" /></>,
+  medir: <><path d="M3 15l12-12 6 6-12 12z" /><path d="M7 11l2 2M10 8l2 2M13 5l2 2" /></>,
   desfazer: <><path d="M9 14L4 9l5-5" /><path d="M4 9h11a5 5 0 010 10h-3" /></>,
   refazer: <><path d="M15 14l5-5-5-5" /><path d="M20 9H9a5 5 0 000 10h3" /></>,
   planta: <><rect x="3" y="3" width="18" height="18" /><path d="M12 3v18M3 12h9" /></>,

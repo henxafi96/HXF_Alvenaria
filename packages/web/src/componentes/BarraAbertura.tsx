@@ -24,14 +24,19 @@ function CampoMedida({k, valor, padrao, aoMudar}: {k: Chave; valor: number | nul
   );
 }
 
-export function BarraAbertura({tipo, C, valor, aoMudar}: {tipo: 'porta' | 'janela'; C: ConfigLancamento; valor: MedidasAbertura; aoMudar: (m: MedidasAbertura) => void}) {
+export function BarraAbertura({tipo, C, valor, aoMudar, aoMedir, medindo}: {
+  tipo: 'porta' | 'janela'; C: ConfigLancamento; valor: MedidasAbertura; aoMudar: (m: MedidasAbertura) => void;
+  /** largura pela planta base: dois cliques nas ombreiras (pedido do dono, 28/11/2026) */
+  aoMedir?: () => void; medindo?: boolean;
+}) {
   const pad = medidasPadrao(C, tipo);
   const chaves: Chave[] = tipo === 'porta' ? ['w', 'h'] : ['w', 'h', 'sill'];
   const alterado = chaves.some(k => valor[k] != null);
   return (
     <div className="campos-quadrante" role="group" aria-label={`Medidas da ${tipo} a lançar`}>
       <span>{tipo === 'porta' ? 'Porta' : 'Janela'} a lançar</span>
-      {chaves.map(k => <CampoMedida key={k} k={k} valor={valor[k]} padrao={k === 'h' && tipo === 'janela' ? pad.h + pad.sill - (valor.sill ?? pad.sill) : pad[k]} aoMudar={v => aoMudar({...valor, [k]: v})} />)}
+      {chaves.map(k => <span key={k} style={{display: 'contents'}}><CampoMedida k={k} valor={valor[k]} padrao={k === 'h' && tipo === 'janela' ? pad.h + pad.sill - (valor.sill ?? pad.sill) : pad[k]} aoMudar={v => aoMudar({...valor, [k]: v})} />
+        {k === 'w' && aoMedir && <button type="button" className="bt-secundario" aria-pressed={!!medindo} onClick={aoMedir} title="Clique nas duas ombreiras do vão na planta base">{medindo ? 'Medindo…' : 'Medir na planta'}</button>}</span>)}
       {alterado && <button type="button" className="bt-link" onClick={() => aoMudar({})}>Padrão</button>}
     </div>
   );

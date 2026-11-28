@@ -25,6 +25,7 @@ export * from './alvenaria/vigaParede';
 export * from './alvenaria/grupos';
 export * from './lancamento/edicao';
 export * from './lancamento/fundacao';
+export * from './lancamento/medicao';
 export * from './premissas';
 export * from './importacao/dxf';
 export * from './assistente';
