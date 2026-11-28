@@ -23,6 +23,7 @@ export * from './alvenaria/combinacoes';
 export * from './alvenaria/portico';
 export * from './alvenaria/vigaParede';
 export * from './alvenaria/grupos';
+export * from './alvenaria/aplicarArmaduras';
 export * from './lancamento/edicao';
 export * from './lancamento/fundacao';
 export * from './lancamento/medicao';

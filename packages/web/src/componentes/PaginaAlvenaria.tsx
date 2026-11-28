@@ -6,9 +6,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import {Notacao} from './ui';
 import {useState} from 'react';
-import {fmt, memoriaTrecho, quantitativoAlvenaria, sincronizarAtivo} from '@hxf/core';
-import {FBK_LIST, matSpec, parseFiadas, type ContravergaAlvenaria, type Coxim, type LinhaVerif, type NivelMeta, type NivelResultado, type ResultadoAlvenaria, type VergaAlvenaria} from '@hxf/core/motor';
+import {fmt, memoriaTrecho, quantitativoAlvenaria, sincronizarAtivo, armadurasDoProjeto, gravarArmaduras, type AcaoArmadura} from '@hxf/core';
+import {FBK_LIST, matSpec, parseFiadas, moduleOf, type ContravergaAlvenaria, type Coxim, type LinhaVerif, type NivelMeta, type NivelResultado, type ResultadoAlvenaria, type VergaAlvenaria} from '@hxf/core/motor';
 import type {Analise} from '../estado/analise';
+import {novoId} from '../estado/lancamento';
 import {Cartoes, Conclusao, PremissasUsadas, Situacao, Tabela, f2, f3, milhar, type Coluna} from './ResultadoComum';
 
 export interface PropsPagina { A: Analise; S: any; trocar: (N: any) => void; irPara: (destino: string) => void; aoParede: (rotulo: string) => void; }
@@ -20,6 +21,7 @@ export function PaginaAlvenaria({A, S, trocar, irPara, aoParede}: PropsPagina) {
   const [nivel, setNivel] = useState<number>(() => levels[0]?.i ?? 0);
   const [confirmar, setConfirmar] = useState(false);
   const [confirmarCis, setConfirmarCis] = useState(false);
+  const [confirmarArm, setConfirmarArm] = useState(false);
   if (!R) return (
     <div className="resultado">
       <Conclusao etapa="Etapa 3 de 6 · Alvenaria estrutural · NBR 16868-1" tom="info" titulo="Dimensionamento da alvenaria indisponível" texto={A.calculoBloqueado ?? 'Lance paredes estruturais e lajes para dimensionar.'} />
@@ -31,6 +33,16 @@ export function PaginaAlvenaria({A, S, trocar, irPara, aoParede}: PropsPagina) {
   const vergasAj = R.vergas.filter((v) => !v.canaleta && !v.viaViga && ((v.sugereConcreto && v.o.verga !== 'concreto') || (!v.sugereConcreto && v.nSug > (v.o.vergaN || 1))));
   // paredes de contraventamento com canaleta armada ao cisalhamento ainda não lançada (motor: plano.canaletas.faltam)
   const canaletasAj = rows.filter(r => r.plano?.canaletas?.faltam.length);
+  // armadura vertical pedida pelo cálculo e ainda sem ponto de graute com a barra (core: aplicarArmaduras)
+  const acoesArm: AcaoArmadura[] = armadurasDoProjeto(S, R.levels as any, A.pag as any, moduleOf(S.config));
+  const pendArm = new Set(acoesArm.map(a => `${a.pavimento}|${a.trecho}`));
+  const armPend = armar.filter(r => pendArm.has(`${r.nivel.f?.id}|${r.p.name}`));
+  /** resumo por trecho para a confirmação: pontos novos e trocas de barra */
+  const resumoArm = [...acoesArm.reduce((m, a) => {
+    const k = `${a.pavimento}|${a.trecho}`, x = m.get(k) ?? {pav: S.floors.find((f: any) => f.id === a.pavimento)?.name ?? '', trecho: a.trecho, novos: new Map<string, number>(), trocas: new Map<string, number>(), motivos: new Set<string>()};
+    const g = a.id ? x.trocas : x.novos; g.set(a.bar, (g.get(a.bar) ?? 0) + 1); x.motivos.add(a.motivo); m.set(k, x); return m;
+  }, new Map<string, {pav: string; trecho: string; novos: Map<string, number>; trocas: Map<string, number>; motivos: Set<string>}>()).values()];
+  const listaBarras = (g: Map<string, number>) => [...g].map(([b, n]) => `${n} × ${b}`).join(', ');
   const tom = falha.length ? 'nok' : armar.length || vergasAj.length || canaletasAj.length ? 'arm' : 'ok';
   const fbks = levels.map(L => eco ? `f_pk ≥ ${f3(L.fbkReq)}` : `${R.levels[L.i - 1]!.fbkReq}`);
   // um valor só quando todos os níveis usam o mesmo bloco; senão, de baixo para cima
@@ -38,7 +50,7 @@ export function PaginaAlvenaria({A, S, trocar, irPara, aoParede}: PropsPagina) {
   const titulo = falha.length ? `${falha.length} trecho(s) de parede não atendem` : !rows.length ? 'Nenhum trecho de parede estrutural para verificar'
     : eco ? 'As paredes atendem com o prisma informado' : `As paredes atendem com bloco de ${fbkTxt}`;
   const texto = falha.length ? 'Veja abaixo quais verificações falham; aumente o f_bk, graute os trechos ou mude a geometria.'
-    : [armar.length ? `${armar.length} trecho(s) pedem armadura vertical (já no detalhamento).` : '', vergasAj.length ? `${vergasAj.length} verga(s) precisam de mais fiadas ou de concreto.` : '', canaletasAj.length ? `${canaletasAj.length} trecho(s) pedem canaletas armadas ao cisalhamento ainda não lançadas.` : ''].filter(Boolean).join(' ') || 'Compressão, cisalhamento, flexão e vergas verificados.';
+    : [armPend.length ? `${armPend.length} trecho(s) pedem armadura vertical ainda não lançada.` : armar.length ? `${armar.length} trecho(s) armados (barras nos pontos de graute).` : '', vergasAj.length ? `${vergasAj.length} verga(s) precisam de mais fiadas ou de concreto.` : '', canaletasAj.length ? `${canaletasAj.length} trecho(s) pedem canaletas armadas ao cisalhamento ainda não lançadas.` : ''].filter(Boolean).join(' ') || 'Compressão, cisalhamento, flexão e vergas verificados.';
   const L = levels.find(x => x.i === nivel) ?? levels[0];
 
   const nConcDe = (v: VergaAlvenaria) => A.conc?.vergas.find(x => x.v.o.id === v.o.id && x.floor?.id === v.floor?.id)?.nFiadas;
@@ -64,6 +76,11 @@ export function PaginaAlvenaria({A, S, trocar, irPara, aoParede}: PropsPagina) {
     }
     sincronizarAtivo(N, N.active); trocar(N);
   };
+  const aplicarArmaduras = () => {
+    const N = JSON.parse(JSON.stringify(S));
+    gravarArmaduras(N, acoesArm, novoId);
+    sincronizarAtivo(N, N.active); trocar(N);
+  };
   const setMat = (lk: string, k: string, v: number | null) => {
     const N = JSON.parse(JSON.stringify(S)), m = N.calc.matLv = N.calc.matLv || {};
     m[lk] = m[lk] || {}; if (v == null) delete m[lk][k]; else m[lk][k] = v;
@@ -82,7 +99,8 @@ export function PaginaAlvenaria({A, S, trocar, irPara, aoParede}: PropsPagina) {
     {t: 'Vento fora do plano', v: r => r.fora ? (r.fora.tens > r.fora.ftd ? <Situacao tom="arm">{r.foraBar}</Situacao> : `${f3(r.fora.tens)} ≤ ${f3(r.fora.ftd)}`) : '—', ess: false},
     {t: 'Cisalhamento', v: r => !r.plano ? '—' : r.plano.hor ? <Situacao tom="arm">{r.plano.hor.txt}</Situacao> : `${f3(r.plano.tau)} ≤ ${f3(r.plano.fvd)}`, ess: false},
     {t: 'Flexão no plano', v: r => r.plano ? (r.plano.As ? <Situacao tom="arm">A<sub>s</sub> {f2(r.plano.As)} cm²/borda</Situacao> : 'sem tração') : '—', ess: false},
-    {t: 'Situação', v: r => !r.ok ? <Situacao tom="nok">não atende</Situacao> : r.checks.some((c) => c.arm) ? <Situacao tom="arm">armar</Situacao> : <Situacao tom="ok">OK</Situacao>},
+    {t: 'Situação', v: r => !r.ok ? <Situacao tom="nok">não atende</Situacao> : !r.checks.some((c) => c.arm) ? <Situacao tom="ok">OK</Situacao>
+      : pendArm.has(`${(r as any).nivel?.f?.id ?? L?.f?.id}|${r.p.name}`) || r.plano?.canaletas?.faltam.length ? <Situacao tom="arm">armar</Situacao> : <Situacao tom="info">armada</Situacao>},
     {t: '', v: r => <button type="button" className="bt-link" onClick={e => { e.stopPropagation(); aoParede(r.p.l?.label ?? r.p.name); }}>na planta</button>}
   ];
   const colVergas: Coluna<VergaAlvenaria>[] = [
@@ -100,10 +118,30 @@ export function PaginaAlvenaria({A, S, trocar, irPara, aoParede}: PropsPagina) {
 
   return (
     <div className="resultado">
-      <Conclusao etapa="Etapa 3 de 6 · Alvenaria estrutural · NBR 16868-1" tom={tom} titulo={titulo} texto={texto} acao={vergasAj.length || canaletasAj.length ? <>
+      <Conclusao etapa="Etapa 3 de 6 · Alvenaria estrutural · NBR 16868-1" tom={tom} titulo={titulo} texto={texto} acao={vergasAj.length || canaletasAj.length || acoesArm.length ? <>
+        {acoesArm.length ? <button type="button" className="bt-principal" onClick={() => setConfirmarArm(true)}>Aplicar armaduras</button> : null}
         {vergasAj.length ? <button type="button" className="bt-principal" onClick={() => setConfirmar(true)}>Aplicar sugestões de vergas</button> : null}
         {canaletasAj.length ? <button type="button" className="bt-principal" onClick={() => setConfirmarCis(true)}>Aplicar canaletas</button> : null}
       </> : undefined} />
+      {confirmarArm && (
+        <div className="fundo-modal centro" role="dialog" aria-modal="true" aria-label="Confirmar armaduras verticais" onKeyDown={e => { if (e.key === 'Escape') setConfirmarArm(false); }}>
+          <div className="dialogo" style={{width: 'min(720px, 100%)'}}>
+            <h2>Lançar a armadura vertical em {resumoArm.length} trecho(s)?</h2>
+            <p className="vazio" style={{margin: 0}}>Entram pontos de graute com a barra pedida pelo cálculo, na malha de juntas e sem passar do espaçamento; pontos lançados com barra menor trocam de barra. O detalhamento e o quadro de ferros passam a ter essas barras. Dá para desfazer com Ctrl+Z.</p>
+            <table className="ct"><thead><tr><th>Trecho</th><th>Pontos novos</th><th>Troca de barra</th><th>Motivo</th></tr></thead>
+              <tbody>{resumoArm.map(x => <tr key={x.pav + x.trecho}>
+                <td>{S.floors.length > 1 ? `${x.pav} · ` : ''}{x.trecho}</td>
+                <td><b>{listaBarras(x.novos) || '—'}</b></td>
+                <td>{listaBarras(x.trocas) || '—'}</td>
+                <td>{[...x.motivos].join('; ')}</td>
+              </tr>)}</tbody></table>
+            <div className="acoes" style={{justifyContent: 'flex-end'}}>
+              <button type="button" className="bt-secundario" onClick={() => setConfirmarArm(false)} autoFocus>Cancelar</button>
+              <button type="button" className="bt-principal" onClick={() => { aplicarArmaduras(); setConfirmarArm(false); }}>Aplicar</button>
+            </div>
+          </div>
+        </div>
+      )}
       {confirmarCis && (
         <div className="fundo-modal centro" role="dialog" aria-modal="true" aria-label="Confirmar canaletas armadas ao cisalhamento" onKeyDown={e => { if (e.key === 'Escape') setConfirmarCis(false); }}>
           <div className="dialogo" style={{width: 'min(640px, 100%)'}}>
@@ -173,7 +211,10 @@ export function PaginaAlvenaria({A, S, trocar, irPara, aoParede}: PropsPagina) {
       )}
       <Tabela<LinhaVerif> titulo={`Paredes${levels.length > 1 ? ` · ${L!.name}` : ''}`} linhas={L?.rows ?? []} colunas={colParedes} chave={r => r.p.key ?? r.p.name}
         atencao={r => !r.ok || r.checks.some((c) => c.arm)} memorial={r => <MemoParede r={r} L={L!} R={R} eco={eco} />}
-        extra={levels.length > 1 ? <select aria-label="Nível das paredes" value={L!.i} onChange={e => setNivel(+e.target.value)}>{levels.slice().reverse().map(x => <option key={x.i} value={x.i}>{x.name}</option>)}</select> : undefined}
+        extra={<>
+          {levels.length > 1 ? <select aria-label="Nível das paredes" value={L!.i} onChange={e => setNivel(+e.target.value)}>{levels.slice().reverse().map(x => <option key={x.i} value={x.i}>{x.name}</option>)}</select> : null}
+          {acoesArm.length ? <button type="button" className="bt-principal" onClick={() => setConfirmarArm(true)}>Aplicar armaduras</button> : null}
+        </>}
         nota="Esforços na base do nível. σ_d = 1,4(n_g + n_q)/t; R = 1 − (λ/40)³; f_pk ≥ σ_d·γm/(0,7·R) (NBR 16868-1, γm = 2,0)." vazio="Nenhuma parede estrutural neste nível." />
       <Tabela<VergaAlvenaria> titulo="Vergas" linhas={R.vergas} colunas={colVergas} chave={v => v.o.id + (v.floor?.id ?? '')}
         atencao={v => !v.viaViga && !v.canaleta && v.o.verga !== 'concreto' && (v.sugereConcreto || (v.o.vergaN || 1) < v.nSug)} memorial={v => <MemoVerga v={v} R={R} apoio={S.config.apoio} />}
