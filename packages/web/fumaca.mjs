@@ -84,7 +84,14 @@ await passo('assistente com planta base', async () => {
   await pg.getByText('teste.dxf').waitFor({timeout: 3000});
   if (await pg.getByLabel('Fator (cm por unidade do desenho)').inputValue() !== '0,1') throw new Error('escala do DXF em mm não detectada');
   await pg.getByRole('button', {name: 'Canto inferior esquerdo'}).click();
-  await pg.getByRole('button', {name: 'Avançar →'}).click(); await pg.getByRole('button', {name: 'Avançar →'}).click();
+  await pg.getByRole('button', {name: 'Avançar →'}).click();
+  // local da obra: UF e município (lista carregada sob demanda) vão para o resumo
+  await pg.getByLabel('Estado').selectOption('RS');
+  await pg.getByLabel('Município').fill('porto alegre');
+  await pg.getByText(/Porto Alegre\/RS|ainda não está no programa/).first().waitFor({timeout: 5000});
+  if (process.env.FUMACA_FOTOS) await pg.screenshot({path: `${process.env.FUMACA_FOTOS}/local-obra.png`});
+  await pg.getByRole('button', {name: 'Avançar →'}).click();
+  await pg.getByText('Porto Alegre/RS').waitFor({timeout: 3000});
   await pg.getByRole('button', {name: 'Criar projeto'}).click();
   await pg.getByRole('group', {name: 'Nível da planta'}).getByRole('button', {name: '1º pavimento'}).waitFor({timeout: 5000});
   await pg.locator('[aria-label="Planta base teste.dxf"]').waitFor({timeout: 3000});

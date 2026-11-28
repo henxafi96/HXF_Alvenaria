@@ -8,6 +8,7 @@ export * from './criterios';
 export type * from './tipos';
 export * from './validacao';
 export * from './norma/nbr6118';
+export * from './norma/nbr6123';
 export * from './concreto/flexao';
 export * from './concreto/detalhamento';
 export * from './alvenaria/materiais';
