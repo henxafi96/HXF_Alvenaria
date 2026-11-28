@@ -42,6 +42,22 @@ await passo('medir', async () => {
   await pg.getByRole('button', {name: 'Padrão', exact: true}).click();
   await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape');
 });
+await passo('comprimento digitado e malha', async () => {
+  // parede de 87 cm digitada (fora da malha de 15): início em (60, 300), dentro da sala, cursor para +x, "87" e Enter
+  await pg.keyboard.press('Escape'); await pg.keyboard.press('w');
+  await clique(60, 300); const [mx, my] = await tela(200, 300); await pg.mouse.move(mx, my); await pg.waitForTimeout(100);
+  await pg.keyboard.type('87'); await pg.getByLabel('Comprimento (cm)').waitFor({timeout: 2000});
+  await pg.getByText('87 cm', {exact: true}).waitFor({timeout: 2000});
+  if (process.env.FUMACA_FOTOS) await pg.screenshot({path: `${process.env.FUMACA_FOTOS}/comprimento.png`});
+  await pg.keyboard.press('Enter');
+  if (await pg.getByLabel('X final (cm)').inputValue() !== '147') throw new Error('comprimento digitado não aplicado');
+  await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape');
+  await pg.keyboard.press('Control+z');
+  // F9 liga e desliga o encaixe na malha
+  const malha = pg.getByRole('checkbox', {name: /Malha/});
+  await pg.keyboard.press('F9'); if (await malha.isChecked()) throw new Error('F9 não desligou a malha');
+  await pg.keyboard.press('F9'); if (!(await malha.isChecked())) throw new Error('F9 não religou a malha');
+});
 await passo('lançamento', async () => {
   await pg.keyboard.press('Escape'); await pg.mouse.move(700, 500); await pg.mouse.wheel(0, 250); await pg.waitForTimeout(150);
   await pg.keyboard.press('w'); await clique(600, 0); await clique(750, 0); await clique(750, 450); await pg.keyboard.press('Escape');
@@ -204,4 +220,4 @@ await passo('quadrante', async () => {
 await b.close(); srv.close();
 const reais = erros.filter(e => !/ERR_FAILED/.test(e));
 if (reais.length) { console.error('falhou:\n' + reais.join('\n')); process.exit(1); }
-console.log('fumaça do frontend: ok (planta, medição, largura medida, lançamento, laje por ambiente, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, elevação, entregáveis (.hxfd, DXF, lista, memorial), pendências, exemplo, salvar e abrir, quadrante)');
+console.log('fumaça do frontend: ok (planta, medição, largura medida, comprimento digitado, malha F9, lançamento, laje por ambiente, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, elevação, entregáveis (.hxfd, DXF, lista, memorial), pendências, exemplo, salvar e abrir, quadrante)');
