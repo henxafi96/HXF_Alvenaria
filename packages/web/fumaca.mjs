@@ -68,7 +68,8 @@ await passo('altura das paredes do pavimento', async () => {
   if (process.env.FUMACA_FOTOS) await pg.screenshot({path: `${process.env.FUMACA_FOTOS}/altura-pavimento.png`});
   await pg.keyboard.press('Escape'); await pg.keyboard.press('Control+z');
   await pg.getByLabel('Altura das paredes (cm)').waitFor({timeout: 3000});
-  if (await pg.getByLabel('Altura das paredes (cm)').inputValue() !== '') throw new Error('Ctrl+Z não voltou a altura do pavimento');
+  // o valor volta depois da nova renderização: espera até 3 s em vez de ler logo após o Ctrl+Z
+  for (let t = 0; await pg.getByLabel('Altura das paredes (cm)').inputValue() !== ''; t += 100) { if (t >= 3000) throw new Error('Ctrl+Z não voltou a altura do pavimento'); await pg.waitForTimeout(100); }
 });
 await passo('lançamento', async () => {
   await pg.keyboard.press('Escape'); await pg.mouse.move(700, 500); await pg.mouse.wheel(0, 250); await pg.waitForTimeout(150);
