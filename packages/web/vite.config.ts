@@ -10,7 +10,7 @@ import {readFileSync} from 'node:fs';
  * pasta quando o marcador pede o lado nativo dele (`nativo`) e avisa "Recarregar" quando o build da pasta muda.
  * NATIVO tem de acompanhar a constante de packages/desktop/src-tauri/src/main.rs.
  */
-const NATIVO = 1;
+const NATIVO = 2;
 const versao = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')).version as string;
 let commit = process.env.GITHUB_SHA?.slice(0, 7) ?? '';
 if (!commit) try { commit = execSync('git rev-parse --short HEAD', {stdio: ['ignore', 'pipe', 'ignore']}).toString().trim(); } catch { commit = ''; }

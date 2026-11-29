@@ -59,4 +59,13 @@ export interface Plataforma {
   gravarRecentes(lista: string[]): void;
   /** interface carregada da pasta ou embutida (desktop); null no navegador */
   infoInterface(): Promise<InfoInterface | null>;
+  /** versão nova publicada no GitHub (desktop); null sem versão nova, sem internet ou no navegador */
+  verificarAtualizacao(): Promise<AtualizacaoDisponivel | null>;
+}
+
+/** versão nova do programa: instalar baixa, confere a assinatura, instala e reinicia */
+export interface AtualizacaoDisponivel {
+  versao: string; atual: string; notas: string | null;
+  /** `progresso` recebe a fração baixada (0 a 1), quando o tamanho é conhecido */
+  instalar(progresso?: (fracao: number | null) => void): Promise<void>;
 }

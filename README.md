@@ -47,6 +47,11 @@ roda todo em TypeScript, e o lado nativo (Rust) só oferece as caixas de diálog
   "Interface nova disponível — Recarregar". Como o cálculo roda na interface, quase toda mudança chega assim; só
   mudanças no lado nativo (Rust, plugins, permissões) pedem instalador novo, e então `NATIVO` sobe em `main.rs` e em
   `packages/web/vite.config.ts`. Apagar a pasta, ou `HXF_ALVENARIA_INTERFACE=embutida`, volta à interface do instalador.
+- **Atualização automática do programa:** a cada versão nova no `main` (campo `version` do `tauri.conf.json`), o
+  workflow `Desktop` publica o Release `v<versão>` com o instalador, a assinatura e o `latest.json`. O programa instalado
+  consulta o `latest.json` ao abrir e a cada 30 min e oferece "Instalar e reiniciar"; o instalador baixado é conferido
+  pela chave pública do `tauri.conf.json`. A chave privada fica no segredo `TAURI_SIGNING_PRIVATE_KEY` do repositório
+  (sem senha); sem ele, a CI gera os instaladores sem os arquivos de atualização e não publica o Release.
 - **Para compilar localmente:** é preciso o Rust (rustup) e, no Linux, as bibliotecas do WebKitGTK
   (`libwebkit2gtk-4.1-dev`, `libsoup-3.0-dev`, `librsvg2-dev`, `libayatana-appindicator3-dev`).
 

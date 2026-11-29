@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "padrao",
-  "description": "Permissões da janela principal: título, fechar com confirmação, caixas de diálogo e só os tipos de arquivo que o programa usa (projeto .json; .hxfd para o HXF_OPD, DXF, .xlsx e .docx só para gravar). Os caminhos escolhidos nas caixas de diálogo entram no escopo sozinhos; as regras abaixo valem para os recentes e a cópia de segurança.",
+  "description": "Permissões da janela principal: atualização pelo GitHub (updater, reinício), título, fechar com confirmação, caixas de diálogo e só os tipos de arquivo que o programa usa (projeto .json; .hxfd para o HXF_OPD, DXF, .xlsx e .docx só para gravar). Os caminhos escolhidos nas caixas de diálogo entram no escopo sozinhos; as regras abaixo valem para os recentes e a cópia de segurança.",
   "windows": ["main"],
   "permissions": [
     "core:default",
@@ -11,6 +11,8 @@
     "dialog:allow-save",
     "dialog:allow-ask",
     "dialog:allow-message",
+    "updater:default",
+    "process:allow-restart",
     {"identifier": "fs:allow-read-text-file", "allow": [{"path": "**/*.json"}]},
     {"identifier": "fs:allow-write-text-file", "allow": [{"path": "**/*.json"}]},
     {"identifier": "fs:allow-write-file", "allow": [{"path": "**/*.hxfd"}, {"path": "**/*.dxf"}, {"path": "**/*.xlsx"}, {"path": "**/*.docx"}]},
