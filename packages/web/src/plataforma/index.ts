@@ -8,5 +8,5 @@ import {desktop} from './desktop';
 export const emDesktop = (): boolean => typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 export const plataforma: Plataforma = emDesktop() ? desktop : navegador;
 
-export type {ArquivoAberto, ArquivoSalvo, FiltroArquivo, Plataforma} from './tipos';
+export type {ArquivoAberto, ArquivoSalvo, FiltroArquivo, Plataforma, InfoInterface} from './tipos';
 export * from './documento';
