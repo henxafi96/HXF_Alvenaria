@@ -20,6 +20,17 @@ export interface FiltroArquivo {
   tipo: string;
 }
 
+/** de onde veio a interface do app desktop e o marcador que está na pasta agora */
+export interface InfoInterface {
+  origem: 'pasta' | 'embutida';
+  pasta: string | null;
+  /** a pasta tem uma interface compatível com este executável */
+  valida: boolean;
+  marcador: {build?: string; versao?: string; commit?: string; data?: string; nativo?: number} | null;
+  /** versão do lado nativo e do executável instalado */
+  nativo: number; versao: string;
+}
+
 export interface Plataforma {
   readonly desktop: boolean;
   /** escolher e ler um projeto; null se o usuário cancelar */
@@ -46,4 +57,6 @@ export interface Plataforma {
   /** lista de recentes guardada entre as sessões */
   lerRecentes(): string[];
   gravarRecentes(lista: string[]): void;
+  /** interface carregada da pasta ou embutida (desktop); null no navegador */
+  infoInterface(): Promise<InfoInterface | null>;
 }

@@ -23,6 +23,7 @@ import {Entregaveis} from './componentes/Entregaveis';
 import {Planta} from './vistas/Planta';
 import {chaveElemento3D, Vista3D, type Fund3D, type Opcoes3D} from './vistas/Vista3D';
 import {CHAVE, guardarReserva} from './estado/armazenamento';
+import {useInterfaceNova, recarregarInterface, lerRecarga} from './estado/interface';
 import {plataforma, nomeSugerido, serializarProjeto, atualizarRecentes, tituloJanela, type ArquivoSalvo} from './plataforma';
 import casa from './exemplos/casa-29.json';
 import sobrado from './exemplos/sobrado-blc39.json';
@@ -48,8 +49,11 @@ export function App() {
   const ed = useEditor(inicial);
   const S = ed.S;
   /** arquivo do projeto em edição (desktop: caminho no disco) e o projeto como estava na última gravação ou abertura */
-  const [doc, setDoc] = useState<ArquivoSalvo>({nome: '', caminho: null});
-  const [salvo, setSalvo] = useState<any>(() => S);
+  // depois de "Recarregar" (interface nova na pasta), o arquivo aberto e o "alterado" voltam como estavam
+  const [recarga] = useState(lerRecarga);
+  const [doc, setDoc] = useState<ArquivoSalvo>(() => recarga?.doc ?? {nome: '', caminho: null});
+  const [salvo, setSalvo] = useState<any>(() => (recarga?.alterado ? null : S));
+  const iface = useInterfaceNova();
   const [recentes, setRecentes] = useState<string[]>(() => plataforma.lerRecentes());
   const alterado = S !== salvo;
   const [pav, setPav] = useState<string>(() => S.active ?? S.floors[0].id);
@@ -282,7 +286,13 @@ export function App() {
   return (
     <Tooltip.Provider delayDuration={300}>
     <div className="app">
-      <Cabecalho nome={S.meta?.descricao || 'Projeto sem nome'} detalhe={`família ${S.config.family} · ${nPav} pavimento(s) · cálculo ${CALC_VERSION}${calculando ? ' · calculando…' : ''}`}
+      {iface.nova && (
+        <div className="aviso-interface" role="status">
+          <span>Interface nova disponível na pasta (<b>{iface.nova}</b>).</span>
+          <button type="button" className="bt-principal" onClick={() => recarregarInterface(doc, alterado)}>Recarregar</button>
+        </div>
+      )}
+      <Cabecalho nome={S.meta?.descricao || 'Projeto sem nome'} detalhe={`família ${S.config.family} · ${nPav} pavimento(s) · cálculo ${CALC_VERSION}${iface.info?.origem === 'pasta' ? ' · interface da pasta' : ''}${calculando ? ' · calculando…' : ''}`}
         alterado={alterado} aoAbrir={() => { void abrir(); }}
         aoSalvarComo={plataforma.desktop ? () => { void salvar(true); } : undefined}
         recentes={plataforma.desktop ? recentes : undefined} aoRecente={c => { void abrirRecente(c); }}

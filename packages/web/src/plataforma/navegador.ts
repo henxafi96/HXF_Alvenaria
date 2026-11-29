@@ -34,5 +34,6 @@ export const navegador: Plataforma = {
   aoPedirFechar: () => () => {},
   copiaDeSeguranca: async () => {},
   lerRecentes: () => [],
-  gravarRecentes: () => {}
+  gravarRecentes: () => {},
+  infoInterface: async () => null
 };

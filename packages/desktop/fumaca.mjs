@@ -5,7 +5,7 @@
 // Uso: xvfb-run -a node packages/desktop/fumaca.mjs [caminho do executável]
 // Precisa de: tauri-driver (cargo install tauri-driver), WebKitWebDriver (pacote webkit2gtk-driver) e xwininfo (x11-utils).
 import {spawn, execFileSync} from 'node:child_process';
-import {mkdtempSync, readFileSync, writeFileSync, existsSync} from 'node:fs';
+import {mkdtempSync, readFileSync, writeFileSync, existsSync, cpSync, mkdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -16,7 +16,9 @@ if (!existsSync(app)) { console.error(`executável não encontrado: ${app} (rode
 
 // pasta de dados isolada: armazenamento da janela e cópia de segurança não se misturam com o uso normal
 const tmp = mkdtempSync(join(tmpdir(), 'hxf-desktop-')), dados = join(tmp, 'dados');
-const driver = spawn('tauri-driver', ['--port', '4444'], {stdio: ['ignore', 'ignore', 'inherit'], env: {...process.env, XDG_DATA_HOME: dados}});
+// pasta da interface de fora (HXF_ALVENARIA_INTERFACE): vazia no começo, então vale a interface embutida
+const pastaInterface = join(tmp, 'interface');
+const driver = spawn('tauri-driver', ['--port', '4444'], {stdio: ['ignore', 'ignore', 'inherit'], env: {...process.env, XDG_DATA_HOME: dados, HXF_ALVENARIA_INTERFACE: pastaInterface}});
 const URL = 'http://127.0.0.1:4444';
 const pausa = ms => new Promise(r => setTimeout(r, ms));
 
@@ -125,6 +127,22 @@ try {
     for (let t = 0; t < 60 && !existsSync(copia); t++) await pausa(250);
     if (!existsSync(copia)) throw new Error('não gravou ' + copia);
     if (!JSON.parse(readFileSync(copia, 'utf8')).floors?.length) throw new Error('cópia sem pavimentos');
+  });
+  await passo('interface da pasta e aviso de interface nova', async () => {
+    // cópia da interface compilada na pasta: depois de recarregar, a janela usa os arquivos dela
+    mkdirSync(pastaInterface, {recursive: true});
+    cpSync(join(aqui, '../web/dist'), pastaInterface, {recursive: true});
+    await js('location.reload()');
+    await esperar('cabeçalho com a interface da pasta', `return !!document.querySelector('.cab-projeto')?.textContent.includes('interface da pasta')`);
+    if (await js(`return !!document.querySelector('.aviso-interface')`)) throw new Error('aviso de interface nova sem mudança na pasta');
+    // build novo na pasta: o aviso aparece em até 5 s
+    const m = JSON.parse(readFileSync(join(pastaInterface, 'hxf-interface.json'), 'utf8'));
+    writeFileSync(join(pastaInterface, 'hxf-interface.json'), JSON.stringify({...m, build: m.build + '-teste'}));
+    await esperar('aviso de interface nova', `return !!document.querySelector('.aviso-interface')?.textContent.includes('-teste')`);
+    // marcador de outro lado nativo: a pasta deixa de valer e volta a interface embutida
+    writeFileSync(join(pastaInterface, 'hxf-interface.json'), JSON.stringify({...m, nativo: 999}));
+    await js('location.reload()');
+    await esperar('volta à interface embutida', `return !!document.querySelector('.cab-projeto') && !document.querySelector('.cab-projeto').textContent.includes('interface da pasta')`);
   });
 } catch (e) {
   erros.push('sessão: ' + e.message);

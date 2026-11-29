@@ -40,6 +40,13 @@ roda todo em TypeScript, e o lado nativo (Rust) só oferece as caixas de diálog
 
 - **No Windows:** os instaladores (.exe e .msi) saem da CI (workflow `Desktop`), como artefato de cada execução e,
   numa tag `v*`, num Release em rascunho.
+- **Interface de fora, sem reinstalar (como no HXF_OPD):** se a pasta
+  `Documentos\Projetos Software\HXF_Alvenaria\interface` (ou a de `HXF_ALVENARIA_INTERFACE`) tem uma interface
+  compilada (`npm run build:web`, o conteúdo de `packages/web/dist`) com o marcador `hxf-interface.json` do mesmo lado
+  nativo (`nativo`), o programa usa os arquivos dela em vez dos do instalador. Quando o build da pasta muda, aparece
+  "Interface nova disponível — Recarregar". Como o cálculo roda na interface, quase toda mudança chega assim; só
+  mudanças no lado nativo (Rust, plugins, permissões) pedem instalador novo, e então `NATIVO` sobe em `main.rs` e em
+  `packages/web/vite.config.ts`. Apagar a pasta, ou `HXF_ALVENARIA_INTERFACE=embutida`, volta à interface do instalador.
 - **Para compilar localmente:** é preciso o Rust (rustup) e, no Linux, as bibliotecas do WebKitGTK
   (`libwebkit2gtk-4.1-dev`, `libsoup-3.0-dev`, `librsvg2-dev`, `libayatana-appindicator3-dev`).
 

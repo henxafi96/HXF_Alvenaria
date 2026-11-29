@@ -3,7 +3,7 @@
  * salvar, gravação direta no disco, título da janela, confirmação ao fechar e cópia de segurança na pasta de dados do
  * programa. Os módulos do Tauri só são carregados aqui, então a versão do navegador não os baixa.
  */
-import type {ArquivoAberto, Plataforma} from './tipos';
+import type {ArquivoAberto, InfoInterface, Plataforma} from './tipos';
 import {nomeDoCaminho} from './documento';
 
 const CHAVE_RECENTES = 'hxf-desktop-recentes';
@@ -77,5 +77,9 @@ export const desktop: Plataforma = {
   },
   gravarRecentes(lista) {
     try { localStorage.setItem(CHAVE_RECENTES, JSON.stringify(lista)); } catch { /* sem armazenamento */ }
+  },
+  async infoInterface() {
+    try { const {invoke} = await import('@tauri-apps/api/core'); return await invoke<InfoInterface>('interface_info'); }
+    catch { return null; /* executável antigo, sem o comando */ }
   }
 };
