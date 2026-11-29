@@ -1,4 +1,4 @@
-/** Operações que dependem de onde o programa roda: navegador (site de demonstração) ou app desktop (Tauri). */
+/** Operações que dependem de onde o programa roda: navegador (desenvolvimento e testes) ou app desktop (Tauri). */
 
 export interface ArquivoAberto {
   texto: string;

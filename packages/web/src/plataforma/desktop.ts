@@ -1,7 +1,7 @@
 /**
  * Plataforma do app desktop (Tauri 2, decisão do dono de 22/11/2026): caixas de diálogo do sistema para abrir e
  * salvar, gravação direta no disco, título da janela, confirmação ao fechar e cópia de segurança na pasta de dados do
- * programa. Os módulos do Tauri só são carregados aqui, então o site do navegador não os baixa.
+ * programa. Os módulos do Tauri só são carregados aqui, então a versão do navegador não os baixa.
  */
 import type {ArquivoAberto, Plataforma} from './tipos';
 import {nomeDoCaminho} from './documento';

@@ -61,7 +61,7 @@ jobs:
             packages/desktop/src-tauri/target/release/bundle/msi/*.msi
       - name: Instaladores do main na branch instaladores
         # a cada merge no main, o .exe e o .msi mais recentes ficam na branch `instaladores` (um commit só, sobrescrito),
-        # como o site na branch `site`: dá para baixar por git, sem os artefatos da execução
+        # para baixar por git, sem os artefatos da execução
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
         run: |

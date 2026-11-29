@@ -35,7 +35,7 @@ npm run check            # tudo acima
 
 ## App desktop (Tauri)
 
-O programa é distribuído como aplicativo para computador. A interface é a mesma do site (`packages/web`): o cálculo
+O programa é distribuído como aplicativo para computador. A interface é a de `packages/web`, que também roda no navegador em desenvolvimento: o cálculo
 roda todo em TypeScript, e o lado nativo (Rust) só oferece as caixas de diálogo e o acesso aos arquivos.
 
 - **No Windows:** os instaladores (.exe e .msi) saem da CI (workflow `Desktop`), como artefato de cada execução e,

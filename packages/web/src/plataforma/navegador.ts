@@ -1,5 +1,5 @@
 /**
- * Plataforma do navegador (site de demonstração): abrir por seletor de arquivo, salvar por download. O projeto em
+ * Plataforma do navegador (desenvolvimento e testes): abrir por seletor de arquivo, salvar por download. O projeto em
  * edição já fica no armazenamento do navegador (App.tsx), então não há cópia de segurança à parte nem recentes.
  */
 import type {Plataforma} from './tipos';
