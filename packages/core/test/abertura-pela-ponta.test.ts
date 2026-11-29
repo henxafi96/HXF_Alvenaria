@@ -31,3 +31,17 @@ describe('abertura lançada pela ponta', () => {
     expect(aberturaPelaPonta(C, w, 'porta', 100, 1, {w: 81, sill: 50}, 'a')).toMatchObject({w: 81, sill: 0, h: 220}); // porta sem peitoril
   });
 });
+
+describe('abertura pela ponta com a malha desligada (dono, 29/11/2026)', () => {
+  it('a ponta fica onde foi clicada: 107,3 para a direita → início 107,3; 200 para a esquerda → 200 − 91 = 109', () => {
+    expect(aberturaPelaPonta(C, w, 'porta', 107.3, 1, {}, 'a', false).pos).toBe(107.3);
+    expect(aberturaPelaPonta(C, w, 'porta', 200, -1, {}, 'a', false).pos).toBe(109);
+  });
+  it('com a malha ligada, a mesma ponta vai para a junta: 107,3 − 7 = 100,3 → 105 → 112', () => {
+    expect(aberturaPelaPonta(C, w, 'porta', 107.3, 1, {}, 'a').pos).toBe(112);
+  });
+  it('sem malha o vão continua dentro da parede (590 para a direita → 502; 3 para a esquerda → 7)', () => {
+    expect(aberturaPelaPonta(C, w, 'porta', 590, 1, {}, 'a', false).pos).toBe(502);
+    expect(aberturaPelaPonta(C, w, 'porta', 3, -1, {}, 'a', false).pos).toBe(7);
+  });
+});

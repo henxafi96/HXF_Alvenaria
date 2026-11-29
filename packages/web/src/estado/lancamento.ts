@@ -136,6 +136,15 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
   const ptsMedida = useMemo(() => [...pontosDeMedida(pav, C), ...vBase], [pav, C, vBase]);
   const prenderMedida = useCallback((p: PontoDesenho) => { const q = encaixarMedida(p, ptsMedida, TOL_PX / p.s); return {x: q.x, y: q.y, tipo: (q.preso ? 'ponta' : 'malha') as TipoEncaixe}; }, [ptsMedida]);
   const medindo = ferramenta === 'medir' || !!largura;
+  /**
+   * ponta do vão ao longo da parede: com a malha desligada, presa nos vértices da planta base e nos cantos dos
+   * elementos (e a abertura fica ali); com a malha ligada, onde clicou (aberturaPelaPonta leva à junta)
+   */
+  const pontaDoVao = (w: ParedeL, p: PontoDesenho) => {
+    if (malhaAtiva) return posicaoNaParede(w, p);
+    const q = encaixarMedida(p, ptsMedida, TOL_PX / p.s);
+    return Math.round(posicaoNaParede(w, q) * 10) / 10;
+  };
 
   const cancelar = useCallback(() => { setInicio(null); setRefQ(null); setPontaAb(null); setMed(null); setLargura(null); setPrevia(p => ({...SEM_PREVIA, cursor: p.cursor})); }, []);
   const passo = (v: number) => malha > 0 ? Math.round(v / malha) * malha : Math.round(v * 10) / 10;
@@ -196,16 +205,16 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
   const previaDoAlvo = useCallback((p: PontoDesenho): Previa['alvo'] => {
     if (pontaAb && (ferramenta === 'porta' || ferramenta === 'janela')) {
       const wa = pav.walls.find(x => x.id === pontaAb.wallId);
-      if (wa) { const a2 = posicaoNaParede(wa, p); return {parede: wa, abertura: aberturaPelaPonta(C, wa, ferramenta, pontaAb.a, a2 >= pontaAb.a ? 1 : -1, medidas[ferramenta], 'previa')}; }
+      if (wa) { const a2 = posicaoNaParede(wa, p); return {parede: wa, abertura: aberturaPelaPonta(C, wa, ferramenta, pontaAb.a, a2 >= pontaAb.a ? 1 : -1, medidas[ferramenta], 'previa', malhaAtiva)}; }
     }
     const w = paredeEm(pav.walls, C, p, TOL_PX / p.s);
     if (ferramenta === 'bloco' || ferramenta === 'sapata') return {parede: null, ponto: prender(p)};
     if (ferramenta === 'pilar') { const q = prender(p); return {parede: w, pilar: novoPilar(pav, C, q, paredeEm(pav.walls, C, q, TOL_PX / p.s), 'previa')}; }
     if (!w) return {parede: null};
     const a = posicaoNaParede(w, p);
-    if (ferramenta === 'porta' || ferramenta === 'janela') return {parede: w, ponta: pontoDaParede(w, a)};
+    if (ferramenta === 'porta' || ferramenta === 'janela') return {parede: w, ponta: pontoDaParede(w, pontaDoVao(w, p))};
     return {parede: w, graute: novoPontoGraute(C, w, a, 'previa')};
-  }, [pav, C, ferramenta, prender, pontaAb, medidas]);
+  }, [pav, C, ferramenta, prender, pontaAb, medidas, malhaAtiva, ptsMedida]);
 
   /** trechos (paredes, barras, vigas, baldrames): fecha o trecho do início até `b` (já horizontal ou vertical) */
   const ehTrecho = ferramenta === 'parede' || ferramenta === 'vedacao' || ferramenta === 'viga' || ferramenta === 'barra' || ferramenta === 'baldrame';
@@ -406,7 +415,7 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
         const tipo = ferramenta, wa = pav.walls.find(k => k.id === pontaAb.wallId), id = novoId();
         if (!wa) { setPontaAb(null); return; }
         const sentido = posicaoNaParede(wa, p) >= pontaAb.a ? 1 : -1;
-        editar(pav.id, f => { const x = f.walls.find(k => k.id === wa.id); if (x) f.openings.push(aberturaPelaPonta(C, x, tipo, pontaAb.a, sentido, medidas[tipo], id)); });
+        editar(pav.id, f => { const x = f.walls.find(k => k.id === wa.id); if (x) f.openings.push(aberturaPelaPonta(C, x, tipo, pontaAb.a, sentido, medidas[tipo], id, malhaAtiva)); });
         setPontaAb(null); setSel({tipo: 'abertura', id}); return;
       }
       const w = paredeEm(pav.walls, C, p, TOL_PX / p.s);
@@ -414,7 +423,7 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
       const id = novoId(), a = posicaoNaParede(w, p);
       if (ferramenta === 'graute') { editar(pav.id, f => { const x = f.walls.find(k => k.id === w.id); if (x) f.grout.push(novoPontoGraute(C, x, a, id)); }); setSel({tipo: 'graute', id}); return; }
       // 1º clique: a ponta do vão (o 2º, do sentido, é tratado acima e vale fora da parede)
-      setPontaAb({wallId: w.id, a});
+      setPontaAb({wallId: w.id, a: pontaDoVao(w, p)});
     },
     aoCancelar: () => {
       if (largura) { setLargura(null); setPrevia(x => ({...x, medida: null})); return true; }
@@ -431,7 +440,7 @@ export function usePlanta({S, pav, pavBaixo, C, fundacao, nivel, editar, editarF
     : med ? 'Clique no segundo ponto. Esc cancela.' : null;
   const etapaAbertura = etapaMedida ? etapaMedida : ferramenta !== 'porta' && ferramenta !== 'janela' ? null
     : pontaAb ? 'Mova o mouse para o lado em que o vão segue e clique. Esc cancela.'
-    : `${ferramenta === 'porta' ? 'Porta' : 'Janela'}: clique numa ponta do vão sobre a parede (a ponta cai na junta mais próxima).`;
+    : `${ferramenta === 'porta' ? 'Porta' : 'Janela'}: clique numa ponta do vão sobre a parede (${malhaAtiva ? 'a ponta cai na junta mais próxima; F9 desliga a malha e ela fica onde clicar' : 'malha desligada: a ponta fica onde clicar, presa nos vértices da planta base'}).`;
   const etapaQuadrante = !porQuadrante ? etapaAbertura
     : refQ ? `Clique no quadrante em que fica o eixo (deslocamento ${fmtCm(quadrante.dx)} × ${fmtCm(quadrante.dy)} da referência).`
     : inicio ? 'Próximo trecho: clique na referência do fim (canto da face na planta base). Esc encerra a cadeia.'
