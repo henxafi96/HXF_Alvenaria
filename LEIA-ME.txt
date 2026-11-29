@@ -1,0 +1,3 @@
+Instaladores do HXF Alvenaria para Windows, gerados do commit 1bb5ab2 do main.
+
+O .exe instala só para o seu usuário; o .msi é o pacote do Windows Installer. Sem assinatura digital: no aviso do Windows, use "Mais informações" e "Executar assim mesmo".
