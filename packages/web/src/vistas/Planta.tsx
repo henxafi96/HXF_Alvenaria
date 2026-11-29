@@ -2,7 +2,7 @@
 import type {ReactNode} from 'react';
 import type {Linha, ResultadoPaginacao, Peca} from '@hxf/core/motor';
 import {pillarRect, stairInfo, estType} from '@hxf/core/motor';
-import {fmt, comprimento, horizontal, paraProjeto, medir, type PavimentoL, type ConfigLancamento, type ElementosFundacao, type Ponto} from '@hxf/core';
+import {fmt, comprimento, horizontal, paraProjeto, medir, rotuloPeca, type PavimentoL, type ConfigLancamento, type ElementosFundacao, type Ponto} from '@hxf/core';
 import {Desenho2D, type Interacao} from './Desenho2D';
 import {BasePlanta, MarcaOrigem} from './BasePlanta';
 import {corPeca, furos, limites, retParede} from './geometria';
@@ -389,7 +389,7 @@ function BlocoPlanta({p, t, vertical, barras, medidas}: {p: Peca; t: number; ver
   const texto = medidas && !p.grf && L >= 9 && (
     <text x={vertical ? 0 : uc} y={vertical ? uc : 0} dy={2} fontSize={5.5} textAnchor="middle" fill="#152826" fontFamily="var(--fonte-titulo)"
       paintOrder="stroke" stroke="#ffffff" strokeWidth={1.6} pointerEvents="none"
-      transform={vertical ? `matrix(0 1 1 0 0 0) rotate(-90 0 ${uc})` : undefined}>{fmt(L)}</text>
+      transform={vertical ? `matrix(0 1 1 0 0 0) rotate(-90 0 ${uc})` : undefined}>{rotuloPeca(p)}</text>
   );
   if (p.grf) return (
     <g>

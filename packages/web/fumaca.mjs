@@ -178,6 +178,11 @@ await passo('resultados e elevação', async () => {
   await pg.locator('.etapa', {hasText: 'Fundações'}).click(); await pg.getByRole('heading', {name: 'A fundação ainda não foi lançada'}).waitFor({timeout: 5000});
   await pg.locator('.etapa', {hasText: 'Lançamento'}).click(); await pg.keyboard.press('4');
   await pg.locator('[aria-label="Elevação da parede P1"]').waitFor({timeout: 3000});
+  // tipo e medida nos blocos: letra do tipo antes do comprimento (I29, U29…)
+  await pg.getByRole('checkbox', {name: 'Tipo e medida nos blocos'}).check();
+  await pg.locator('[aria-label="Elevação da parede P1"] text', {hasText: /^U\d/}).first().waitFor({timeout: 3000});
+  if (process.env.FUMACA_FOTOS) await pg.screenshot({path: `${process.env.FUMACA_FOTOS}/siglas.png`});
+  await pg.getByRole('checkbox', {name: 'Tipo e medida nos blocos'}).uncheck();
   await pg.keyboard.press('1');
 });
 await passo('entregáveis', async () => {
@@ -243,4 +248,4 @@ await passo('quadrante', async () => {
 await b.close(); srv.close();
 const reais = erros.filter(e => !/ERR_FAILED/.test(e));
 if (reais.length) { console.error('falhou:\n' + reais.join('\n')); process.exit(1); }
-console.log('fumaça do frontend: ok (planta, medição, largura medida, comprimento digitado, malha F9, altura do pavimento, lançamento, laje por ambiente, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, armaduras, elevação, entregáveis (.hxfd, DXF, lista, memorial), pendências, exemplo, salvar e abrir, quadrante)');
+console.log('fumaça do frontend: ok (planta, medição, largura medida, comprimento digitado, malha F9, altura do pavimento, lançamento, laje por ambiente, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, armaduras, elevação, tipo nos blocos, entregáveis (.hxfd, DXF, lista, memorial), pendências, exemplo, salvar e abrir, quadrante)');

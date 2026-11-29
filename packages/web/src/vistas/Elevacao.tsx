@@ -4,7 +4,7 @@
  * no SVG, y = −z.
  */
 import type {Linha} from '@hxf/core/motor';
-import {fmt, blocosTransversais, apoiosNaElevacao} from '@hxf/core';
+import {fmt, blocosTransversais, apoiosNaElevacao, rotuloPeca} from '@hxf/core';
 import {Desenho2D} from './Desenho2D';
 import {corPeca, furos} from './geometria';
 
@@ -35,7 +35,7 @@ export function Elevacao({l, ch, bh, medidas}: {l: Linha; ch: number; bh: number
                 <g key={i}>
                   <rect x={p.x0} y={-(z0 + bh)} width={L} height={bh} fill={corPeca(p)} stroke="#3f4d49" strokeWidth={0.5} />
                   {!p.can && !p.grf && p.gc.map(g => cx[g] != null && <rect key={g} x={cx[g]! - larg / 2} y={-(z0 + bh)} width={larg} height={bh} fill="var(--verde)" opacity={0.55} />)}
-                  {medidas && L >= 9 && <text x={p.x0 + L / 2} y={-(z0 + bh / 2) + fs * 0.35} fontSize={fs * 0.8} textAnchor="middle" fill="#152826">{fmt(L)}</text>}
+                  {medidas && L >= 9 && <text x={p.x0 + L / 2} y={-(z0 + bh / 2) + fs * 0.35} fontSize={fs * 0.8} textAnchor="middle" fill="#152826">{rotuloPeca(p)}</text>}
                 </g>
               );
             })}
