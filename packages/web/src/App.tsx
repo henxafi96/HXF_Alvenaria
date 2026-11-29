@@ -347,13 +347,13 @@ export function App() {
                   <select value={linhaE?.key ?? ''} onChange={e => { setLinhaElev(e.target.value); const l = R.lines.find(x => x.key === e.target.value); setSel(l ? {tipo: 'parede', id: l.ids[0]!} : null); }}>
                     {R.lines.map(l => <option key={l.key} value={l.key}>{l.label}{l.kind === 'vedacao' ? ' (ved.)' : ''}</option>)}
                   </select></label>
-                <label className="check" style={{fontSize: 14, minHeight: 36}}><input type="checkbox" checked={medidas} onChange={e => setMedidas(e.target.checked)} />Medidas nos blocos</label>
+                <label className="check" style={{fontSize: 14, minHeight: 36}}><input type="checkbox" checked={medidas} onChange={e => setMedidas(e.target.checked)} />Tipo e medida nos blocos</label>
               </div>
             )}
             {vista === 'fiadas' && (
               <div style={{display: 'flex', alignItems: 'center', gap: 10, marginLeft: 'auto'}}>
                 <span><strong className="num" style={{fontSize: 17, color: 'var(--verde)'}}>Fiada {fiada} de {R.maxC}</strong> <span style={{fontSize: 13, color: 'var(--texto-2)'}}>· {fmt((fiada - 1) * R.ch)} a {fmt((fiada - 1) * R.ch + R.ch)} cm · {(fiada - 1) % 2 === (S.config.flip ? 1 : 0) ? 'horizontais' : 'verticais'} passam nos encontros</span></span>
-                <label className="check" style={{fontSize: 14, minHeight: 36}}><input type="checkbox" checked={medidas} onChange={e => setMedidas(e.target.checked)} />Medidas nos blocos</label>
+                <label className="check" style={{fontSize: 14, minHeight: 36}}><input type="checkbox" checked={medidas} onChange={e => setMedidas(e.target.checked)} />Tipo e medida nos blocos</label>
                 <button type="button" className="bt-secundario" aria-label="Fiada de baixo" onClick={() => setFiada(k => Math.max(1, k - 1))}>↓</button>
                 <button type="button" className="bt-secundario" aria-label="Fiada de cima" onClick={() => setFiada(k => Math.min(R.maxC, k + 1))}>↑</button>
               </div>
