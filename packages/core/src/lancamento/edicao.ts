@@ -334,14 +334,17 @@ export function medidasPadrao(C: ConfigLancamento, tipo: 'porta' | 'janela'): {w
  * início). A ponta cai na malha de juntas (face do nó + k·M), como em inicioModulado, e o vão fica dentro da parede.
  * Largura, altura e peitoril vêm das medidas escolhidas antes; sem elas, os padrões de novaAbertura. Com peitoril e sem
  * altura, o topo padrão é mantido (altura = topo − peitoril).
+ * Com `modular` = false (malha desligada, pedido do dono de 29/11/2026), a ponta fica onde foi clicada (a 0,1 cm),
+ * só limitada para o vão caber na parede.
  */
-export function aberturaPelaPonta(C: ConfigLancamento, w: ParedeL, tipo: 'porta' | 'janela', ponta: Cm, sentido: 1 | -1, m: MedidasAbertura, id: string): AberturaL {
+export function aberturaPelaPonta(C: ConfigLancamento, w: ParedeL, tipo: 'porta' | 'janela', ponta: Cm, sentido: 1 | -1, m: MedidasAbertura, id: string, modular = true): AberturaL {
   const pad = medidasPadrao(C, tipo), M = modulo(C), t = w.t ?? C.t, L = comprimento(w);
   const largura = m.w != null && m.w > 0 ? m.w : pad.w;
   const sill = tipo === 'porta' ? 0 : m.sill != null && m.sill >= 0 ? m.sill : pad.sill;
   const h = m.h != null && m.h > 0 ? m.h : pad.h + pad.sill - sill;
   const ini = sentido > 0 ? ponta : ponta - largura;
-  const pos = Math.max(t / 2, Math.min(snapMod(ini - t / 2, M) + t / 2, L - largura - t / 2));
+  const base = modular ? snapMod(ini - t / 2, M) + t / 2 : Math.round(ini * 10) / 10;
+  const pos = Math.max(t / 2, Math.min(base, L - largura - t / 2));
   return {id, wallId: w.id, type: tipo, pos, w: largura, sill, h};
 }
 /**

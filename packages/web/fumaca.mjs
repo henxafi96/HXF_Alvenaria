@@ -57,6 +57,13 @@ await passo('comprimento digitado e malha', async () => {
   const malha = pg.getByRole('checkbox', {name: /Malha/});
   await pg.keyboard.press('F9'); if (await malha.isChecked()) throw new Error('F9 não desligou a malha');
   await pg.keyboard.press('F9'); if (!(await malha.isChecked())) throw new Error('F9 não religou a malha');
+  // malha desligada: a porta começa onde se clicou (x ≈ 344 na P1), sem ir para a junta da malha de 15 (344 − 7 = 337 → 330 + 7 = 337)
+  await pg.keyboard.press('F9'); await pg.keyboard.press('d');
+  await clique(344, 0); await clique(420, 0);
+  const ini = Number((await pg.getByLabel('Início no eixo (cm)').inputValue()).replace(',', '.'));
+  if (!(Math.abs(ini - 344) < 2)) throw new Error(`porta sem malha começou em ${ini}, esperado perto de 344 (com a malha seria 337)`);
+  await pg.keyboard.press('Escape'); await pg.keyboard.press('Escape'); await pg.keyboard.press('Control+z');
+  await pg.keyboard.press('F9'); if (!(await malha.isChecked())) throw new Error('F9 não religou a malha');
 });
 await passo('altura das paredes do pavimento', async () => {
   // 380 cm no pavimento: a P5 passa da laje L1 (280) e mostra a canaleta da fiada 14; Ctrl+Z volta
@@ -248,4 +255,4 @@ await passo('quadrante', async () => {
 await b.close(); srv.close();
 const reais = erros.filter(e => !/ERR_FAILED/.test(e));
 if (reais.length) { console.error('falhou:\n' + reais.join('\n')); process.exit(1); }
-console.log('fumaça do frontend: ok (planta, medição, largura medida, comprimento digitado, malha F9, altura do pavimento, lançamento, laje por ambiente, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, armaduras, elevação, tipo nos blocos, entregáveis (.hxfd, DXF, lista, memorial), pendências, exemplo, salvar e abrir, quadrante)');
+console.log('fumaça do frontend: ok (planta, medição, largura medida, comprimento digitado, malha F9, porta sem malha, altura do pavimento, lançamento, laje por ambiente, fundação, nível, nomenclatura, fiadas, 3D, assistente, premissas, resultados, armaduras, elevação, tipo nos blocos, entregáveis (.hxfd, DXF, lista, memorial), pendências, exemplo, salvar e abrir, quadrante)');
