@@ -23,7 +23,7 @@ import {Entregaveis} from './componentes/Entregaveis';
 import {Planta} from './vistas/Planta';
 import {chaveElemento3D, Vista3D, type Fund3D, type Opcoes3D} from './vistas/Vista3D';
 import {CHAVE, guardarReserva} from './estado/armazenamento';
-import {useInterfaceNova, recarregarInterface, lerRecarga} from './estado/interface';
+import {useInterfaceNova, recarregarInterface, lerRecarga, useAtualizacao, guardarRecarga} from './estado/interface';
 import {plataforma, nomeSugerido, serializarProjeto, atualizarRecentes, tituloJanela, type ArquivoSalvo} from './plataforma';
 import casa from './exemplos/casa-29.json';
 import sobrado from './exemplos/sobrado-blc39.json';
@@ -54,6 +54,8 @@ export function App() {
   const [doc, setDoc] = useState<ArquivoSalvo>(() => recarga?.doc ?? {nome: '', caminho: null});
   const [salvo, setSalvo] = useState<any>(() => (recarga?.alterado ? null : S));
   const iface = useInterfaceNova();
+  const atualizacao = useAtualizacao();
+  const [instalando, setInstalando] = useState<number | null | false>(false);
   const [recentes, setRecentes] = useState<string[]>(() => plataforma.lerRecentes());
   const alterado = S !== salvo;
   const [pav, setPav] = useState<string>(() => S.active ?? S.floors[0].id);
@@ -286,6 +288,19 @@ export function App() {
   return (
     <Tooltip.Provider delayDuration={300}>
     <div className="app">
+      {atualizacao && (
+        <div className="aviso-interface" role="status" style={iface.nova ? {bottom: 124} : undefined}>
+          <span>Versão <b>{atualizacao.versao}</b> do programa disponível (instalada: {atualizacao.atual}).</span>
+          {instalando === false
+            ? <button type="button" className="bt-principal" onClick={() => { void (async () => {
+                if (!(await plataforma.confirmar(`Instalar a versão ${atualizacao.versao} e reiniciar o programa? O projeto em edição volta aberto, com as alterações que não foram salvas.`, 'HXF Alvenaria', 'Instalar e reiniciar', 'Depois'))) return;
+                guardarRecarga(doc, alterado); setInstalando(null);
+                try { await atualizacao.instalar(f => setInstalando(f)); }
+                catch (e) { setInstalando(false); setErro('Não foi possível instalar a atualização: ' + (e as Error).message); }
+              })(); }}>Instalar e reiniciar</button>
+            : <span>{instalando == null ? 'Baixando…' : `Baixando ${Math.round(instalando * 100)} %…`}</span>}
+        </div>
+      )}
       {iface.nova && (
         <div className="aviso-interface" role="status">
           <span>Interface nova disponível na pasta (<b>{iface.nova}</b>).</span>

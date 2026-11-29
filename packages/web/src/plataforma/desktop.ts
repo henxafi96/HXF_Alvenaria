@@ -3,7 +3,7 @@
  * salvar, gravação direta no disco, título da janela, confirmação ao fechar e cópia de segurança na pasta de dados do
  * programa. Os módulos do Tauri só são carregados aqui, então a versão do navegador não os baixa.
  */
-import type {ArquivoAberto, InfoInterface, Plataforma} from './tipos';
+import type {ArquivoAberto, AtualizacaoDisponivel, InfoInterface, Plataforma} from './tipos';
 import {nomeDoCaminho} from './documento';
 
 const CHAVE_RECENTES = 'hxf-desktop-recentes';
@@ -81,5 +81,26 @@ export const desktop: Plataforma = {
   async infoInterface() {
     try { const {invoke} = await import('@tauri-apps/api/core'); return await invoke<InfoInterface>('interface_info'); }
     catch { return null; /* executável antigo, sem o comando */ }
+  },
+  // atualização pelos Releases do GitHub (plugin updater): o instalador novo é conferido pela chave pública do
+  // tauri.conf.json; no Windows, o NSIS instala sem perguntar e o programa reinicia
+  async verificarAtualizacao(): Promise<AtualizacaoDisponivel | null> {
+    try {
+      const {check} = await import('@tauri-apps/plugin-updater');
+      const u = await check();
+      if (!u) return null;
+      return {
+        versao: u.version, atual: u.currentVersion, notas: u.body ?? null,
+        async instalar(progresso) {
+          let total = 0, baixado = 0;
+          await u.downloadAndInstall(ev => {
+            if (ev.event === 'Started') { total = ev.data.contentLength ?? 0; progresso?.(total ? 0 : null); }
+            else if (ev.event === 'Progress') { baixado += ev.data.chunkLength; progresso?.(total ? Math.min(1, baixado / total) : null); }
+          });
+          const {relaunch} = await import('@tauri-apps/plugin-process');
+          await relaunch();
+        }
+      };
+    } catch { return null; /* sem internet, sem versão publicada ou executável sem o plugin */ }
   }
 };

@@ -1,5 +1,6 @@
 // HXF Alvenaria para computador: a janela carrega a interface de packages/web (o cálculo roda todo nela, em
-// TypeScript). O lado nativo só oferece as caixas de diálogo e o acesso aos arquivos (plugins dialog e fs).
+// TypeScript). O lado nativo só oferece as caixas de diálogo, o acesso aos arquivos (plugins dialog e fs) e a atualização
+// pelos Releases do GitHub (plugins updater e process; o instalador novo é conferido pela chave pública do tauri.conf.json).
 //
 // Interface de fora (pedido do dono, 29/11/2026, como no HXF_OPD): se a pasta
 // Documentos\Projetos Software\HXF_Alvenaria\interface (ou a de HXF_ALVENARIA_INTERFACE) tem uma interface compilada
@@ -17,7 +18,8 @@ use tauri::utils::assets::{AssetKey, AssetsIter, CspHash};
 use tauri::{Assets, Runtime};
 
 /// versão do lado nativo (comandos, plugins e permissões) que a interface de fora precisa encontrar
-const NATIVO: u64 = 1;
+/// 2: plugins de atualização (updater e process), 29/11/2026
+const NATIVO: u64 = 2;
 const MARCADOR: &str = "hxf-interface.json";
 
 /// pasta candidata e se a interface dela está em uso (decidido na última carga do index.html)
@@ -109,6 +111,8 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .manage(estado)
         .invoke_handler(tauri::generate_handler![interface_info])
         .run(contexto)
